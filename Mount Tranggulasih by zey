@@ -1,0 +1,167 @@
+-- FINAL 8
+-- ZEY sakit pala tes ke 34
+
+local player = game.Players.LocalPlayer
+local char = player.Character or player.CharacterAdded:Wait()
+local root = char:WaitForChild("HumanoidRootPart")
+
+local TOTAL_CP = 23
+local isRunning = false
+local loopCount = 0
+local isMinimized = false
+
+-- ============ BANNER DULUAN, BIAR SEKETIKA MUNCUL ============
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "TestBanner"
+screenGui.ResetOnSpawn = false
+screenGui.Parent = player:WaitForChild("PlayerGui")
+
+local frame = Instance.new("Frame")
+frame.Size = UDim2.new(0, 260, 0, 110)
+frame.Position = UDim2.new(0.5, -130, 0.5, -55)
+frame.BackgroundColor3 = Color3.fromRGB(20, 20, 20)
+frame.BorderSizePixel = 0
+frame.Active = true
+frame.Draggable = true
+frame.Parent = screenGui
+
+local corner = Instance.new("UICorner")
+corner.CornerRadius = UDim.new(0, 10)
+corner.Parent = frame
+
+local title = Instance.new("TextLabel")
+title.Size = UDim2.new(1, -35, 0, 28)
+title.Position = UDim2.new(0, 10, 0, 0)
+title.BackgroundTransparency = 1
+title.Text = "Tes Sakit pala 34"
+title.TextColor3 = Color3.fromRGB(255, 255, 255)
+title.TextXAlignment = Enum.TextXAlignment.Left
+title.TextScaled = true
+title.Font = Enum.Font.GothamBold
+title.Parent = frame
+
+local miniBtn = Instance.new("TextButton")
+miniBtn.Size = UDim2.new(0, 28, 0, 28)
+miniBtn.Position = UDim2.new(1, -30, 0, 0)
+miniBtn.BackgroundColor3 = Color3.fromRGB(60, 60, 60)
+miniBtn.Text = "-"
+miniBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+miniBtn.TextScaled = true
+miniBtn.Font = Enum.Font.GothamBold
+miniBtn.Parent = frame
+
+local miniCorner = Instance.new("UICorner")
+miniCorner.CornerRadius = UDim.new(0, 8)
+miniCorner.Parent = miniBtn
+
+local status = Instance.new("TextLabel")
+status.Size = UDim2.new(1, -20, 0, 22)
+status.Position = UDim2.new(0, 10, 0, 30)
+status.BackgroundTransparency = 1
+status.Text = "Status: Ready | Loop: 0"
+status.TextColor3 = Color3.fromRGB(255, 200, 0)
+status.TextScaled = true
+status.Font = Enum.Font.Gotham
+status.Parent = frame
+
+local startBtn = Instance.new("TextButton")
+startBtn.Size = UDim2.new(0.45, 0, 0, 35)
+startBtn.Position = UDim2.new(0.03, 0, 0, 60)
+startBtn.BackgroundColor3 = Color3.fromRGB(0, 200, 80)
+startBtn.Text = "START"
+startBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+startBtn.TextScaled = true
+startBtn.Font = Enum.Font.GothamBold
+startBtn.Parent = frame
+
+local sCorner = Instance.new("UICorner")
+sCorner.CornerRadius = UDim.new(0, 7)
+sCorner.Parent = startBtn
+
+local stopBtn = Instance.new("TextButton")
+stopBtn.Size = UDim2.new(0.45, 0, 0, 35)
+stopBtn.Position = UDim2.new(0.52, 0, 0, 60)
+stopBtn.BackgroundColor3 = Color3.fromRGB(220, 30, 30)
+stopBtn.Text = "STOP"
+stopBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+stopBtn.TextScaled = true
+stopBtn.Font = Enum.Font.GothamBold
+stopBtn.Parent = frame
+
+local eCorner = Instance.new("UICorner")
+eCorner.CornerRadius = UDim.new(0, 7)
+eCorner.Parent = stopBtn
+
+-- ============ CARI MAP SETELAH BANNER MUNCUL ============
+-- CP0 diambil dari Jatuh_CP0, tapi kita anggap aja CP0 biasa, gak ada bacaan Jatuh lagi
+local CHECKPOINT_FOLDER = nil
+local CP0 = nil
+
+local ok1, r1 = pcall(function() return game:GetService("Workspace").Gameplay.Checkpoints end)
+if ok1 then CHECKPOINT_FOLDER = r1 end
+
+local ok2, r2 = pcall(function() return game:GetService("Workspace").Gameplay.Jatuh.Jatuh_CP0 end)
+if ok2 then CP0 = r2 else status.Text = "CP0 NOT FOUND!" end
+
+-- MINIMIZE
+miniBtn.MouseButton1Click:Connect(function()
+	isMinimized = not isMinimized
+	if isMinimized then
+		frame.Size = UDim2.new(0, 160, 0, 28)
+		status.Visible = false
+		startBtn.Visible = false
+		stopBtn.Visible = false
+		miniBtn.Text = "+"
+		title.Text = "🇮🇩Zeykun"
+	else
+		frame.Size = UDim2.new(0, 260, 0, 110)
+		status.Visible = true
+		startBtn.Visible = true
+		stopBtn.Visible = true
+		miniBtn.Text = "-"
+		title.Text = "🇮🇩Zey test 34"
+	end
+end)
+
+-- ============ LOGIC - CP0 DULU, BARU CP1-23 ============
+local function startTest()
+	if isRunning then return end
+	if not CHECKPOINT_FOLDER then status.Text = "Checkpoints NOT FOUND!" return end
+	isRunning = true
+	loopCount = 0
+	status.Text = "Status: Running..."
+	status.TextColor3 = Color3.fromRGB(0, 255, 100)
+
+	while isRunning do
+		loopCount += 1
+
+		-- 1. TP AWAL KE CP0 DULU, LANGSUNG TP AJA, GAK ADA BACAAN JATUH
+		if CP0 then
+			root.CFrame = CP0.CFrame + Vector3.new(0, 3, 0)
+			status.Text = "At CP0 | Loop " .. loopCount
+			task.wait(1)
+		end
+		if not isRunning then break end
+
+		-- 2. BARU CP1 -> CP23, tiap CP 1 detik
+		for i = 1, TOTAL_CP do
+			if not isRunning then break end
+			local cp = CHECKPOINT_FOLDER:FindFirstChild("CP" .. i)
+			if not cp then continue end
+			root.CFrame = cp.CFrame + Vector3.new(0, 3, 0)
+			status.Text = "At CP" .. i .. " / 23 | Loop " .. loopCount
+			task.wait(1)
+		end
+		if not isRunning then break end
+
+		-- 3. LOOPING, BALIK LAGI KE CP0
+		status.Text = "Looping to CP0..."
+		task.wait(0.5)
+	end
+
+	status.Text = "Status: Stopped | Loop: " .. loopCount
+	status.TextColor3 = Color3.fromRGB(255, 0, 0)
+end
+
+startBtn.MouseButton1Click:Connect(function() task.spawn(startTest) end)
+stopBtn.MouseButton1Click:Connect(function() isRunning = false status.Text = "Status: Stopped" end)
