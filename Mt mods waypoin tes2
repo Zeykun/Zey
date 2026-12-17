@@ -1,11 +1,12 @@
-Players = game:GetService("Players")
+local Players = game:GetService("Players")
+local UserService = game:GetService("UserService")
+local LocalizationService = game:GetService("LocalizationService")
 local UserInputService = game:GetService("UserInputService")
 local RunService = game:GetService("RunService")
 
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
 
--- Bersihkan GUI & Bot lama jika script dijalankan ulang
 if playerGui:FindFirstChild("AvatarBotGUI") then
 	playerGui.AvatarBotGUI:Destroy()
 end
@@ -14,7 +15,7 @@ if workspace:FindFirstChild("ClientAvatarBot_" .. player.Name) then
 end
 
 ---------------------------------------------------------------------
--- 1. VARIABEL STATE, ANIMATION TRACKS & MOTOR6D
+-- 1. VARIABEL STATE, ANIMATION TRACKS, MOTOR6D & JUMP WAYPOINTS
 ---------------------------------------------------------------------
 local currentBot = nil
 local isBotR6 = false
@@ -22,16 +23,126 @@ local isCarrying = false
 local isFollowing = false
 local activeCarryPreset = nil
 
-local BotMotors = {} -- { [MotorName] = { Motor = Motor6D, OrigC0 = CFrame } }
-local MyMotors = {}  -- { [MotorName] = Motor6D }
+local BotMotors = {}
+local MyMotors = {}
 local isMyCharR6 = false
 
-local BotTracks = {} -- Menyimpan AnimationTrack asli milik target user
+local BotTracks = {}
 local currentAnimState = ""
 local animTime = 0
 
+local JumpWaypoints = {}
+local jumpConn = nil
+
 ---------------------------------------------------------------------
--- 2. HELPER MOTOR6D (KHUSUS POSE CARRY - TANPA DOBEL TRANSFORM)
+-- 2. KONVERSI KODE NEGARA KE EMOJI BENDERA & SCAN PROFIL USER
+---------------------------------------------------------------------
+local function countryCodeToFlag(code)
+	if not code or #code ~= 2 then
+		return "🇮🇩"
+	end
+	code = string.upper(code)
+	local b1 = string.byte(code, 1) - 65 + 0x1F1E6
+	local b2 = string.byte(code, 2) - 65 + 0x1F1E6
+	local ok, flag = pcall(function()
+		return utf8.char(b1, b2)
+	end)
+	return (ok and flag) or "🇮🇩"
+end
+
+local function fetchUserDisplayAndFlag(userId, fallbackUsername)
+	local displayName = fallbackUsername
+	local realUsername = fallbackUsername
+	local flagEmoji = "🇮🇩"
+
+	-- 1. Ambil DisplayName & Username asli dari UserService
+	local okInfo, infos = pcall(function()
+		return UserService:GetUserInfosByUserIdsAsync({ userId })
+	end)
+	if okInfo and infos and infos[1] then
+		displayName = infos[1].DisplayName or fallbackUsername
+		realUsername = infos[1].Username or fallbackUsername
+	end
+
+	-- 2. Cek apakah player target ada di dalam server untuk scan region negaranya
+	local targetPlayerInServer = Players:GetPlayerByUserId(userId)
+	if targetPlayerInServer then
+		local okRegion, regionCode = pcall(function()
+			return LocalizationService:GetCountryRegionForPlayerAsync(targetPlayerInServer)
+		end)
+		if okRegion and regionCode and regionCode ~= "" then
+			flagEmoji = countryCodeToFlag(regionCode)
+		end
+	else
+		-- Jika offline / beda server, ikuti region lokal pemain atau default ID
+		local okLocal, localRegion = pcall(function()
+			return LocalizationService:GetCountryRegionForPlayerAsync(player)
+		end)
+		if okLocal and localRegion and localRegion ~= "" then
+			flagEmoji = countryCodeToFlag(localRegion)
+		end
+	end
+
+	return displayName, realUsername, flagEmoji
+end
+
+-- Pasang Nametag Realistis (Bendera + Display Name + @username) di atas kepala bot
+local function attachBotNametag(botModel, displayName, realUsername, flagEmoji)
+	local head = botModel:FindFirstChild("Head")
+	local hum = botModel:FindFirstChildOfClass("Humanoid")
+	if not head then return end
+
+	-- Sembunyikan nametag bawaan Humanoid agar tidak bertumpuk
+	if hum then
+		hum.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
+	end
+
+	local oldTag = head:FindFirstChild("BotRealNametag")
+	if oldTag then oldTag:Destroy() end
+
+	local billboard = Instance.new("BillboardGui")
+	billboard.Name = "BotRealNametag"
+	billboard.Adornee = head
+	billboard.Size = UDim2.new(0, 220, 0, 48)
+	billboard.StudsOffset = Vector3.new(0, 2.35, 0)
+	billboard.AlwaysOnTop = false
+	billboard.MaxDistance = 85
+	billboard.Parent = head
+
+	local container = Instance.new("Frame")
+	container.Size = UDim2.new(1, 0, 1, 0)
+	container.BackgroundTransparency = 1
+	container.Parent = billboard
+
+	-- Baris 1: Bendera Negara + Display Name
+	local topLabel = Instance.new("TextLabel")
+	topLabel.Size = UDim2.new(1, 0, 0, 24)
+	topLabel.Position = UDim2.new(0, 0, 0, 2)
+	topLabel.BackgroundTransparency = 1
+	topLabel.Text = flagEmoji .. " " .. displayName
+	topLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+	topLabel.Font = Enum.Font.GothamBold
+	topLabel.TextSize = 15
+	topLabel.TextStrokeTransparency = 0.25
+	topLabel.TextStrokeColor3 = Color3.fromRGB(15, 18, 25)
+	topLabel.Parent = container
+
+	-- Baris 2: @username (halus di bawah Display Name seperti player asli)
+	local subLabel = Instance.new("TextLabel")
+	subLabel.Size = UDim2.new(1, 0, 0, 16)
+	subLabel.Position = UDim2.new(0, 0, 0, 25)
+	subLabel.BackgroundTransparency = 1
+	subLabel.Text = "@" .. realUsername
+	subLabel.TextColor3 = Color3.fromRGB(215, 225, 240)
+	subLabel.Font = Enum.Font.GothamSemibold
+	subLabel.TextSize = 11
+	subLabel.TextStrokeTransparency = 0.4
+	subLabel.TextStrokeColor3 = Color3.fromRGB(15, 18, 25)
+	subLabel.Parent = container
+end
+
+---------------------------------------------------------------------
+-- 3. HELPER MOTOR6D (KHUSUS POSE CARRY)
 ---------------------------------------------------------------------
 local function cacheMotors(model, storageTable, saveOrigC0)
 	table.clear(storageTable)
@@ -67,24 +178,18 @@ local function resetMyTransform()
 	end
 end
 
--- Helper rotasi sendi yang akurat untuk R6 maupun R15
--- pitch: + angkat ke depan, - tarik ke belakang
--- spread: + buka ke luar samping, - rapat ke dalam
 local function getJointCFrame(isR6, side, pitchDeg, spreadDeg, twistDeg)
 	local p = math.rad(pitchDeg or 0)
 	local s = math.rad(spreadDeg or 0)
 	local tw = math.rad(twistDeg or 0)
 
 	if isR6 then
-		-- Di R6, C0 bahu & pinggul menghadap ke samping luar (+/- X):
-		-- Sumbu Z = Pitch (depan/belakang), Sumbu X = Spread (buka ke samping), Sumbu Y = Twist
 		if side == "Right" then
 			return CFrame.Angles(-s, tw, p)
 		else
 			return CFrame.Angles(-s, -tw, -p)
 		end
 	else
-		-- Di R15, sumbu X = Pitch, sumbu Z = Spread, sumbu Y = Twist
 		if side == "Right" then
 			return CFrame.Angles(p, tw, -s)
 		else
@@ -94,7 +199,6 @@ local function getJointCFrame(isR6, side, pitchDeg, spreadDeg, twistDeg)
 end
 
 local function applyCarryPoses(botPose, playerPose)
-	-- 1. Terapkan ke Bot via C0 (hanya C0, tidak didobel Transform)
 	for motorName, data in pairs(BotMotors) do
 		if data.Motor and data.Motor.Parent then
 			local rot = botPose and botPose[motorName]
@@ -102,7 +206,6 @@ local function applyCarryPoses(botPose, playerPose)
 		end
 	end
 
-	-- 2. Terapkan ke Player via Transform (menimpa animasi tangan player saat menggendong)
 	if playerPose then
 		for motorName, rot in pairs(playerPose) do
 			local motor = MyMotors[motorName]
@@ -114,7 +217,7 @@ local function applyCarryPoses(botPose, playerPose)
 end
 
 ---------------------------------------------------------------------
--- 3. PEMUAT ANIMASI ASLI MILIK AVATAR TARGET (IDLE, WALK, RUN, JUMP)
+-- 4. PEMUAT ANIMASI ASLI MILIK AVATAR TARGET (IDLE, WALK, RUN, JUMP)
 ---------------------------------------------------------------------
 local DefaultR15Anims = {
 	Idle = "rbxassetid://507766388",
@@ -166,8 +269,7 @@ local function playBotTrack(stateName, speedAdjust)
 	end
 end
 
--- Ambil ID animasi asli dari HumanoidDescription milik userId
-local function setupOriginalUserAnimations(botModel, userId)
+local function setupOriginalUserAnimations(botModel, desc)
 	table.clear(BotTracks)
 	currentAnimState = ""
 
@@ -189,12 +291,7 @@ local function setupOriginalUserAnimations(botModel, userId)
 		Fall = fallback.Fall,
 	}
 
-	-- Coba ambil HumanoidDescription dari user asli untuk menyalin animation pack-nya
-	local okDesc, desc = pcall(function()
-		return Players:GetHumanoidDescriptionFromUserId(userId)
-	end)
-
-	if okDesc and desc and not isBotR6 then
+	if desc and not isBotR6 then
 		local function resolveAssetAnim(assetId, defaultId)
 			if not assetId or assetId == 0 then return defaultId end
 			local okObj, objects = pcall(function()
@@ -216,7 +313,6 @@ local function setupOriginalUserAnimations(botModel, userId)
 		animIds.Fall = resolveAssetAnim(desc.FallAnimation, fallback.Fall)
 	end
 
-	-- Load semua track ke Animator bot
 	for state, idStr in pairs(animIds) do
 		local anim = Instance.new("Animation")
 		anim.AnimationId = idStr
@@ -234,7 +330,7 @@ local function setupOriginalUserAnimations(botModel, userId)
 end
 
 ---------------------------------------------------------------------
--- 4. DAFTAR 8 POSISI CARRY YANG RAPI & PRESISI (R6 & R15)
+-- 5. DAFTAR 8 POSISI CARRY (PRESISI R15 & R6)
 ---------------------------------------------------------------------
 local CarryPresets = {
 	{
@@ -387,32 +483,32 @@ local CarryPresets = {
 	{
 		Id = "Fireman",
 		Name = "5. Panggul di Satu Bahu (Fireman)",
-		Desc = "Bot dipanggul tengkurap di bahu kanan",
-		Offset = CFrame.new(1.1, 1.45, 0.15) * CFrame.Angles(math.rad(-85), math.rad(180), 0),
+		Desc = "Bot dipanggul tengkurap di bahu kanan (kepala di belakang, kaki di depan)",
+		Offset = CFrame.new(1.05, 1.4, -0.1) * CFrame.Angles(math.rad(-95), 0, math.rad(-8)),
 		BuildPoses = function(t, isMoving)
 			local dangle = isMoving and math.sin(t * 11) * 10 or math.sin(t * 2) * 2
 			local botMap = {}
 			local plrMap = {}
 
 			if isBotR6 then
-				botMap["Right Shoulder"] = getJointCFrame(true, "Right", 25 + dangle, 8, 0)
-				botMap["Left Shoulder"]  = getJointCFrame(true, "Left", 25 - dangle, 8, 0)
-				botMap["Right Hip"]      = getJointCFrame(true, "Right", 35 + dangle, 4, 0)
-				botMap["Left Hip"]       = getJointCFrame(true, "Left", 35 - dangle, 4, 0)
+				botMap["Right Shoulder"] = getJointCFrame(true, "Right", 35 + dangle, 8, 0)
+				botMap["Left Shoulder"]  = getJointCFrame(true, "Left", 35 - dangle, 8, 0)
+				botMap["Right Hip"]      = getJointCFrame(true, "Right", 45 + dangle, 4, 0)
+				botMap["Left Hip"]       = getJointCFrame(true, "Left", 45 - dangle, 4, 0)
 			else
-				botMap["RightShoulder"] = getJointCFrame(false, "Right", 25 + dangle, 8, 0)
-				botMap["LeftShoulder"]  = getJointCFrame(false, "Left", 25 - dangle, 8, 0)
-				botMap["RightHip"]      = getJointCFrame(false, "Right", 35 + dangle, 4, 0)
-				botMap["LeftHip"]       = getJointCFrame(false, "Left", 35 - dangle, 4, 0)
-				botMap["RightKnee"]     = CFrame.Angles(math.rad(-45), 0, 0)
-				botMap["LeftKnee"]      = CFrame.Angles(math.rad(-45), 0, 0)
+				botMap["RightShoulder"] = getJointCFrame(false, "Right", 35 + dangle, 8, 0)
+				botMap["LeftShoulder"]  = getJointCFrame(false, "Left", 35 - dangle, 8, 0)
+				botMap["RightHip"]      = getJointCFrame(false, "Right", 45 + dangle, 4, 0)
+				botMap["LeftHip"]       = getJointCFrame(false, "Left", 45 - dangle, 4, 0)
+				botMap["RightKnee"]     = CFrame.Angles(math.rad(-55), 0, 0)
+				botMap["LeftKnee"]      = CFrame.Angles(math.rad(-55), 0, 0)
 			end
 
 			if isMyCharR6 then
-				plrMap["Right Shoulder"] = getJointCFrame(true, "Right", 80, -15, 0)
+				plrMap["Right Shoulder"] = getJointCFrame(true, "Right", 85, -18, 0)
 			else
-				plrMap["RightShoulder"] = getJointCFrame(false, "Right", 80, -15, 0)
-				plrMap["RightElbow"]    = CFrame.Angles(math.rad(40), 0, 0)
+				plrMap["RightShoulder"] = getJointCFrame(false, "Right", 85, -18, 0)
+				plrMap["RightElbow"]    = CFrame.Angles(math.rad(45), 0, 0)
 			end
 			return botMap, plrMap
 		end
@@ -504,12 +600,13 @@ local CarryPresets = {
 }
 
 ---------------------------------------------------------------------
--- 5. FUNGSI SPAWN, STOP & HAPUS BOT
+-- 6. FUNGSI SPAWN (AUTO-SCAN RIG + DISPLAY NAME + BENDERA), STOP & HAPUS
 ---------------------------------------------------------------------
 local function stopAllModes()
 	isCarrying = false
 	isFollowing = false
 	activeCarryPreset = nil
+	table.clear(JumpWaypoints)
 
 	resetBotC0()
 	resetMyTransform()
@@ -539,6 +636,15 @@ local function removeBot()
 	table.clear(BotTracks)
 end
 
+local function detectUserRigType(desc)
+	if not desc then return Enum.HumanoidRigType.R15 end
+	if desc.UpperTorso ~= 0 or desc.LowerTorso ~= 0 or desc.LeftUpperArm ~= 0 or desc.RightUpperArm ~= 0
+		or desc.LeftUpperLeg ~= 0 or desc.RightUpperLeg ~= 0 or desc.RunAnimation ~= 0 or desc.WalkAnimation ~= 0 then
+		return Enum.HumanoidRigType.R15
+	end
+	return Enum.HumanoidRigType.R15
+end
+
 local function spawnAvatarByUsername(username, statusCallback)
 	if not username or username:match("^%s*$") then
 		statusCallback("Masukkan username dulu!", Color3.fromRGB(255, 110, 110))
@@ -546,7 +652,7 @@ local function spawnAvatarByUsername(username, statusCallback)
 	end
 
 	username = username:match("^%s*(.-)%s*$")
-	statusCallback("Mencari user: " .. username .. "...", Color3.fromRGB(255, 210, 90))
+	statusCallback("Scanning profil: " .. username .. "...", Color3.fromRGB(255, 210, 90))
 
 	local successId, userId = pcall(function()
 		return Players:GetUserIdFromNameAsync(username)
@@ -557,13 +663,35 @@ local function spawnAvatarByUsername(username, statusCallback)
 		return
 	end
 
-	statusCallback("Memuat avatar & animasi asli...", Color3.fromRGB(120, 200, 255))
+	statusCallback("Memindai body, animasi & negara...", Color3.fromRGB(120, 200, 255))
 
-	local successModel, botModel = pcall(function()
-		return Players:CreateHumanoidModelFromUserId(userId)
+	local displayName, realUsername, flagEmoji = fetchUserDisplayAndFlag(userId, username)
+
+	local okDesc, desc = pcall(function()
+		return Players:GetHumanoidDescriptionFromUserId(userId)
 	end)
 
-	if not successModel or not botModel then
+	local botModel = nil
+	if okDesc and desc then
+		local targetRig = detectUserRigType(desc)
+		local okCreate, created = pcall(function()
+			return Players:CreateHumanoidModelFromDescription(desc, targetRig)
+		end)
+		if okCreate and created then
+			botModel = created
+		end
+	end
+
+	if not botModel then
+		local okFallback, fallbackModel = pcall(function()
+			return Players:CreateHumanoidModelFromUserId(userId)
+		end)
+		if okFallback and fallbackModel then
+			botModel = fallbackModel
+		end
+	end
+
+	if not botModel then
 		statusCallback("Gagal memuat model avatar!", Color3.fromRGB(255, 100, 100))
 		return
 	end
@@ -575,7 +703,7 @@ local function spawnAvatarByUsername(username, statusCallback)
 	local botRoot = botModel:FindFirstChild("HumanoidRootPart")
 
 	if botHum then
-		botHum.DisplayName = username
+		botHum.DisplayName = displayName
 		botHum.WalkSpeed = 16
 		botHum.JumpPower = 50
 		botHum.UseJumpPower = true
@@ -586,7 +714,8 @@ local function spawnAvatarByUsername(username, statusCallback)
 	local myChar = player.Character
 	local myRoot = myChar and myChar:FindFirstChild("HumanoidRootPart")
 	if myRoot and botRoot then
-		botModel:PivotTo(myRoot.CFrame * CFrame.new(2.5, 1.5, -2))
+		local spawnPos = (myRoot.CFrame * CFrame.new(3, 1.5, -2.5)).Position
+		botModel:PivotTo(CFrame.lookAt(spawnPos, Vector3.new(myRoot.Position.X, spawnPos.Y, myRoot.Position.Z)))
 	end
 
 	for _, part in ipairs(botModel:GetDescendants()) do
@@ -606,18 +735,61 @@ local function spawnAvatarByUsername(username, statusCallback)
 	botModel.Parent = workspace
 	currentBot = botModel
 
+	-- Pasang Nametag dengan Bendera Negara + Display Name di atas kepala bot
+	attachBotNametag(currentBot, displayName, realUsername, flagEmoji)
+
 	isBotR6 = cacheMotors(currentBot, BotMotors, true)
 	isMyCharR6 = cacheMotors(player.Character, MyMotors, false)
 
-	-- Pasang animasi asli milik userId
-	setupOriginalUserAnimations(currentBot, userId)
+	setupOriginalUserAnimations(currentBot, desc)
 
 	local rigTag = isBotR6 and " [R6]" or " [R15]"
-	statusCallback("Bot aktif: " .. username .. rigTag, Color3.fromRGB(110, 240, 140))
+	statusCallback("Aktif: " .. flagEmoji .. " " .. displayName .. rigTag, Color3.fromRGB(110, 240, 140))
 end
 
 ---------------------------------------------------------------------
--- 6. FUNGSI AKTIFKAN POSISI CARRY & FOLLOW MODE
+-- 7. LISTENER LOMPATAN PEMAIN (SMART JUMP WAYPOINTS)
+---------------------------------------------------------------------
+local function bindPlayerJumpTracker(char)
+	if jumpConn then
+		jumpConn:Disconnect()
+		jumpConn = nil
+	end
+	if not char then return end
+	local hum = char:WaitForChild("Humanoid", 5)
+	local root = char:WaitForChild("HumanoidRootPart", 5)
+	if not hum or not root then return end
+
+	jumpConn = hum.StateChanged:Connect(function(_, newState)
+		if newState == Enum.HumanoidStateType.Jumping and isFollowing and currentBot and currentBot.Parent then
+			local botRoot = currentBot:FindFirstChild("HumanoidRootPart")
+			local botHum = currentBot:FindFirstChildOfClass("Humanoid")
+			if not botRoot or not botHum then return end
+
+			local dist = (Vector3.new(root.Position.X, botRoot.Position.Y, root.Position.Z) - botRoot.Position).Magnitude
+			if dist <= 7.5 then
+				if botHum.FloorMaterial ~= Enum.Material.Air then
+					botHum.Jump = true
+				end
+			else
+				table.insert(JumpWaypoints, {
+					Pos = root.Position,
+					Time = tick()
+				})
+				if #JumpWaypoints > 8 then
+					table.remove(JumpWaypoints, 1)
+				end
+			end
+		end
+	end)
+end
+
+if player.Character then
+	bindPlayerJumpTracker(player.Character)
+end
+
+---------------------------------------------------------------------
+-- 8. FUNGSI AKTIFKAN POSISI CARRY & FOLLOW MODE
 ---------------------------------------------------------------------
 local function activateCarryPreset(preset, statusCallback)
 	if not currentBot or not currentBot.Parent then
@@ -636,7 +808,8 @@ local function activateCarryPreset(preset, statusCallback)
 	end
 
 	isFollowing = false
-	stopAllBotTracks() -- Hentikan track jalan agar pose carry C0 bersih
+	table.clear(JumpWaypoints)
+	stopAllBotTracks()
 	resetBotC0()
 	resetMyTransform()
 	isMyCharR6 = cacheMotors(myChar, MyMotors, false)
@@ -668,6 +841,7 @@ local function toggleFollowMode(enable, statusCallback)
 	if enable then
 		stopAllModes()
 		isFollowing = true
+		table.clear(JumpWaypoints)
 
 		local myChar = player.Character
 		local myRoot = myChar and myChar:FindFirstChild("HumanoidRootPart")
@@ -696,13 +870,13 @@ local function toggleFollowMode(enable, statusCallback)
 		end
 
 		if myRoot and botRoot then
-			if (botRoot.Position - myRoot.Position).Magnitude > 35 or botRoot.Position.Y < myRoot.Position.Y - 3 then
-				currentBot:PivotTo(myRoot.CFrame * CFrame.new(0, 1.5, 4))
+			if (botRoot.Position - myRoot.Position).Magnitude > 40 or botRoot.Position.Y < myRoot.Position.Y - 4 then
+				currentBot:PivotTo(myRoot.CFrame * CFrame.new(2.5, 1.5, 2.5))
 			end
 		end
 
 		playBotTrack("Idle", 1)
-		statusCallback("Mode: Follow (Animasi Asli)", Color3.fromRGB(95, 205, 255))
+		statusCallback("Mode: Follow (Zona Dekat)", Color3.fromRGB(95, 205, 255))
 		return true
 	else
 		stopAllModes()
@@ -712,8 +886,10 @@ local function toggleFollowMode(enable, statusCallback)
 end
 
 ---------------------------------------------------------------------
--- 7. RENDERSTEPPED LOOP (POSISI CARRY + PEMUTAR ANIMASI ASLI BOT)
+-- 9. RENDERSTEPPED LOOP (CARRY + SMART ZONE FOLLOW + JUMP WAYPOINTS)
 ---------------------------------------------------------------------
+local isBotMovingInZone = false
+
 RunService.RenderStepped:Connect(function(dt)
 	animTime += dt
 
@@ -726,7 +902,6 @@ RunService.RenderStepped:Connect(function(dt)
 
 	if not myRoot or not myHum or not botRoot or not botHum then return end
 
-	-- 1. MODE CARRY (POSISI RAPI + POSE C0 PRESISI)
 	if isCarrying and activeCarryPreset then
 		botRoot.Anchored = true
 		botRoot.CFrame = myRoot.CFrame * activeCarryPreset.Offset
@@ -737,29 +912,51 @@ RunService.RenderStepped:Connect(function(dt)
 			applyCarryPoses(botMap, plrMap)
 		end
 
-	-- 2. MODE FOLLOW (MEMUTAR ANIMATION TRACK ASLI MILIK AVATAR BOT)
 	elseif isFollowing then
-		local targetPos = (myRoot.CFrame * CFrame.new(0, 0, 4.2)).Position
-		local flatTarget = Vector3.new(targetPos.X, botRoot.Position.Y, targetPos.Z)
-		local dist = (flatTarget - botRoot.Position).Magnitude
-
 		botHum.WalkSpeed = myHum.WalkSpeed
 
-		if dist > 45 then
-			currentBot:PivotTo(myRoot.CFrame * CFrame.new(0, 1.5, 4))
-		elseif dist > 1.8 then
-			botHum:MoveTo(targetPos)
+		local flatPlayerPos = Vector3.new(myRoot.Position.X, botRoot.Position.Y, myRoot.Position.Z)
+		local distToPlayer = (flatPlayerPos - botRoot.Position).Magnitude
+
+		if distToPlayer > 55 then
+			table.clear(JumpWaypoints)
+			currentBot:PivotTo(myRoot.CFrame * CFrame.new(2.5, 1.5, 2.5))
+			return
+		end
+
+		while #JumpWaypoints > 0 and (tick() - JumpWaypoints[1].Time > 5) do
+			table.remove(JumpWaypoints, 1)
+		end
+
+		if #JumpWaypoints > 0 then
+			local wp = JumpWaypoints[1]
+			local flatWp = Vector3.new(wp.Pos.X, botRoot.Position.Y, wp.Pos.Z)
+			local distToWp = (flatWp - botRoot.Position).Magnitude
+
+			botHum:MoveTo(wp.Pos)
+
+			if distToWp <= 2.4 then
+				if botHum.FloorMaterial ~= Enum.Material.Air then
+					botHum.Jump = true
+				end
+				table.remove(JumpWaypoints, 1)
+			end
 		else
-			botHum:MoveTo(botRoot.Position)
+			if distToPlayer > 6.5 then
+				isBotMovingInZone = true
+			elseif distToPlayer <= 4.5 then
+				isBotMovingInZone = false
+			end
+
+			if isBotMovingInZone then
+				botHum:MoveTo(myRoot.Position)
+			else
+				botHum:MoveTo(botRoot.Position)
+				local lookCFrame = CFrame.lookAt(botRoot.Position, flatPlayerPos)
+				botRoot.CFrame = botRoot.CFrame:Lerp(lookCFrame, math.clamp(dt * 6, 0, 1))
+			end
 		end
 
-		-- Ikut loncat saat player loncat
-		local isPlayerJumping = (myHum:GetState() == Enum.HumanoidStateType.Jumping) or (myRoot.Position.Y - botRoot.Position.Y > 2.2)
-		if isPlayerJumping and botHum.FloorMaterial ~= Enum.Material.Air then
-			botHum.Jump = true
-		end
-
-		-- Pilih animasi asli bot berdasarkan kecepatan gerak & status udara
 		local horizSpeed = Vector3.new(botRoot.AssemblyLinearVelocity.X, 0, botRoot.AssemblyLinearVelocity.Z).Magnitude
 		local vertVel = botRoot.AssemblyLinearVelocity.Y
 		local botInAir = (botHum.FloorMaterial == Enum.Material.Air)
@@ -778,7 +975,6 @@ RunService.RenderStepped:Connect(function(dt)
 			playBotTrack("Idle", 1)
 		end
 
-	-- 3. MODE DIAM BEBAS (IDLE ASLI)
 	else
 		playBotTrack("Idle", 1)
 	end
@@ -788,13 +984,14 @@ player.CharacterAdded:Connect(function(newChar)
 	local newRoot = newChar:WaitForChild("HumanoidRootPart", 5)
 	task.wait(0.25)
 	isMyCharR6 = cacheMotors(newChar, MyMotors, false)
+	bindPlayerJumpTracker(newChar)
 	if newRoot and isCarrying and activeCarryPreset and currentBot and currentBot.Parent then
 		activateCarryPreset(activeCarryPreset, function() end)
 	end
 end)
 
 ---------------------------------------------------------------------
--- 8. PEMBUATAN GUI 1 (UTAMA) & GUI 2 (MENU POSISI CARRY)
+-- 10. PEMBUATAN GUI 1 (UTAMA) & GUI 2 (MENU POSISI CARRY)
 ---------------------------------------------------------------------
 local screenGui = Instance.new("ScreenGui")
 screenGui.Name = "AvatarBotGUI"
@@ -896,7 +1093,7 @@ local titleLbl = Instance.new("TextLabel")
 titleLbl.Size = UDim2.new(1, -45, 1, 0)
 titleLbl.Position = UDim2.new(0, 12, 0, 0)
 titleLbl.BackgroundTransparency = 1
-titleLbl.Text = "Avatar Bot & Carry V7"
+titleLbl.Text = "Avatar Bot & Carry V9"
 titleLbl.TextColor3 = Color3.fromRGB(255, 255, 255)
 titleLbl.Font = Enum.Font.GothamBold
 titleLbl.TextSize = 14
@@ -944,7 +1141,7 @@ local btnFollow    = createButton(body, "Follow (Ikut Jalan): OFF", Color3.fromR
 local btnDelete    = createButton(body, "Hapus Bot", Color3.fromRGB(150, 50, 55), UDim2.new(1, 0, 0, 32), UDim2.new(0, 0, 0, 192))
 
 ---------------------------------------------------------------------
--- 9. GUI 2: MENU POSISI CARRY (DAFTAR 8 POSISI + POSE)
+-- 11. GUI 2: MENU POSISI CARRY (DAFTAR 8 POSISI + POSE)
 ---------------------------------------------------------------------
 local carryFrame = Instance.new("Frame")
 carryFrame.Name = "CarryMenuFrame"
@@ -1002,7 +1199,7 @@ cLayout.Padding = UDim.new(0, 6)
 cLayout.Parent = carryScroll
 
 ---------------------------------------------------------------------
--- 10. KONEKSI EVENT TOMBOL GUI 1 & GUI 2
+-- 12. KONEKSI EVENT TOMBOL GUI 1 & GUI 2
 ---------------------------------------------------------------------
 local function updateStatus(text, color)
 	statusLbl.Text = text
