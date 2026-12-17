@@ -1,442 +1,289 @@
--- LocalScript: Player Lasso / Net Catch & Carry System
--- Tempatkan di: StarterPlayer > StarterPlayerScripts
+-- Script Tunggal (All-in-One Server + Auto-GUI Client)
+-- Tempatkan di: ServerScriptService
 
 local Players = game:GetService("Players")
-local UserInputService = game:GetService("UserInputService")
-local RunService = game:GetService("RunService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local player = Players.LocalPlayer
-local playerGui = player:WaitForChild("PlayerGui")
-
-if playerGui:FindFirstChild("CatchPlayerGUI") then
-	playerGui.CatchPlayerGUI:Destroy()
+-- 1. Otomatis buat RemoteEvent di ReplicatedStorage
+local carryEvent = ReplicatedStorage:FindFirstChild("AutoCarryEvent")
+if not carryEvent then
+	carryEvent = Instance.new("RemoteEvent")
+	carryEvent.Name = "AutoCarryEvent"
+	carryEvent.Parent = ReplicatedStorage
 end
 
----------------------------------------------------------------------
--- 1. VARIABEL STATE TANGKAP & CARRY
----------------------------------------------------------------------
-local selectedTargetPlayer = nil
-local isCaught = false
-local catchMode = "Panggul" -- "Panggul", "Punggung", "TaliSeret"
-local ropeBeam = nil
-local att0, att1 = nil, nil
-local savedTargetState = {}
-
-local CatchOffsets = {
-	Panggul   = CFrame.new(1.25, 1.85, -0.1) * CFrame.Angles(math.rad(-90), 0, 0),
-	Punggung  = CFrame.new(0, 0.75, 1.3),
-	TaliSeret = CFrame.new(0, 0, 4.5),
-}
+local ActiveCarries = {}
 
 ---------------------------------------------------------------------
--- 2. HELPER VISUAL TALI (ROPE BEAM) & FISIKA TARGET
+-- 2. LOGIKA SERVER (FISIKA, WELD & TALI VISUAL)
 ---------------------------------------------------------------------
-local function destroyRope()
-	if ropeBeam then ropeBeam:Destroy(); ropeBeam = nil end
-	if att0 then att0:Destroy(); att0 = nil end
-	if att1 then att1:Destroy(); att1 = nil end
-end
+local function setCharacterPhysics(char, isCarried)
+	if not char then return end
+	local hum = char:FindFirstChildOfClass("Humanoid")
+	if hum then
+		hum.PlatformStand = isCarried
+		hum.Sit = isCarried
+	end
 
-local function createRope(myRoot, targetRoot)
-	destroyRope()
-	att0 = Instance.new("Attachment")
-	att0.Position = Vector3.new(0.8, 0.2, 0)
-	att0.Parent = myRoot
-
-	att1 = Instance.new("Attachment")
-	att1.Position = Vector3.new(0, 0.5, 0)
-	att1.Parent = targetRoot
-
-	ropeBeam = Instance.new("Beam")
-	ropeBeam.Attachment0 = att0
-	ropeBeam.Attachment1 = att1
-	ropeBeam.Width0 = 0.16
-	ropeBeam.Width1 = 0.16
-	ropeBeam.FaceCamera = true
-	ropeBeam.Color = ColorSequence.new(Color3.fromRGB(255, 195, 50))
-	ropeBeam.Segments = 12
-	ropeBeam.CurveSize0 = 0.8
-	ropeBeam.CurveSize1 = -0.8
-	ropeBeam.Parent = myRoot
-end
-
-local function releaseTarget(statusCallback)
-	isCaught = false
-	destroyRope()
-
-	if selectedTargetPlayer and selectedTargetPlayer.Character then
-		local tChar = selectedTargetPlayer.Character
-		local tRoot = tChar:FindFirstChild("HumanoidRootPart")
-		local tHum = tChar:FindFirstChildOfClass("Humanoid")
-
-		for part, origCollide in pairs(savedTargetState) do
-			if part and part.Parent then
-				part.CanCollide = origCollide
-				part.Massless = false
-			end
+	for _, part in ipairs(char:GetDescendants()) do
+		if part:IsA("BasePart") then
+			part.CanCollide = not isCarried
+			part.Massless = isCarried
 		end
-		table.clear(savedTargetState)
+	end
+end
 
+local function releaseTarget(carrier)
+	local target = ActiveCarries[carrier]
+	ActiveCarries[carrier] = nil
+
+	if carrier and carrier.Character then
+		local myRoot = carrier.Character:FindFirstChild("HumanoidRootPart")
+		if myRoot then
+			local oldRope = myRoot:FindFirstChild("ServerLassoBeam")
+			if oldRope then oldRope:Destroy() end
+			local oldAtt = myRoot:FindFirstChild("LassoAtt0")
+			if oldAtt then oldAtt:Destroy() end
+		end
+	end
+
+	if target and target.Character then
+		local tRoot = target.Character:FindFirstChild("HumanoidRootPart")
 		if tRoot then
-			tRoot.Anchored = false
-			tRoot.AssemblyLinearVelocity = Vector3.zero
+			local weld = tRoot:FindFirstChild("ServerCarryWeld")
+			if weld then weld:Destroy() end
+			local oldAtt = tRoot:FindFirstChild("LassoAtt1")
+			if oldAtt then oldAtt:Destroy() end
 		end
-		if tHum then
-			tHum.PlatformStand = false
-			tHum.Sit = false
-		end
-	end
-
-	if statusCallback then
-		statusCallback("Target dilepaskan", Color3.fromRGB(175, 190, 215))
+		setCharacterPhysics(target.Character, false)
 	end
 end
 
-local function catchTarget(targetPlr, statusCallback)
-	if not targetPlr or targetPlr == player then
-		statusCallback("Pilih target player lain dulu!", Color3.fromRGB(255, 110, 110))
-		return false
+carryEvent.OnServerEvent:Connect(function(carrier, action, targetUserId, mode)
+	if action == "Release" then
+		releaseTarget(carrier)
+		return
 	end
 
-	local myChar = player.Character
-	local myRoot = myChar and myChar:FindFirstChild("HumanoidRootPart")
-	local tChar = targetPlr.Character
-	local tRoot = tChar and tChar:FindFirstChild("HumanoidRootPart")
-	local tHum = tChar and tChar:FindFirstChildOfClass("Humanoid")
+	if action == "Catch" then
+		local target = Players:GetPlayerByUserId(targetUserId)
+		if not target or target == carrier then return end
+		if not carrier.Character or not target.Character then return end
 
-	if not myRoot or not tRoot or not tHum then
-		statusCallback("Karakter target tidak ditemukan!", Color3.fromRGB(255, 110, 110))
-		return false
-	end
+		local myRoot = carrier.Character:FindFirstChild("HumanoidRootPart")
+		local tRoot = target.Character:FindFirstChild("HumanoidRootPart")
+		if not myRoot or not tRoot then return end
 
-	releaseTarget()
-	selectedTargetPlayer = targetPlr
-	isCaught = true
+		releaseTarget(carrier)
 
-	-- Simpan & matikan kolisi target agar tidak mendorong/mementalkan player
-	for _, obj in ipairs(tChar:GetDescendants()) do
-		if obj:IsA("BasePart") then
-			savedTargetState[obj] = obj.CanCollide
-			obj.CanCollide = false
-			obj.Massless = true
+		-- Jarak maksimal tangkap (bisa diubah sesuai keinginan, misal 100)
+		if (myRoot.Position - tRoot.Position).Magnitude > 100 then
+			return
 		end
-	end
 
-	createRope(myRoot, tRoot)
+		ActiveCarries[carrier] = target
+		setCharacterPhysics(target.Character, true)
 
-	if catchMode == "TaliSeret" then
-		tRoot.Anchored = false
-		tHum.Sit = true
-	else
-		tRoot.Anchored = true
-		tHum.Sit = (catchMode == "Punggung")
-	end
-
-	statusCallback("Tertangkap: " .. targetPlr.DisplayName, Color3.fromRGB(110, 240, 140))
-	return true
-end
-
----------------------------------------------------------------------
--- 3. LOOP UPDATE POSISI TARGET YANG TERTANGKAP
----------------------------------------------------------------------
-RunService.Stepped:Connect(function()
-	if isCaught and selectedTargetPlayer and selectedTargetPlayer.Character then
-		for _, obj in ipairs(selectedTargetPlayer.Character:GetDescendants()) do
-			if obj:IsA("BasePart") and obj.CanCollide then
-				obj.CanCollide = false
-			end
+		local offset = CFrame.new(0, 0.75, 1.3) -- Punggung
+		if mode == "Panggul" then
+			offset = CFrame.new(1.25, 1.85, -0.1) * CFrame.Angles(math.rad(-90), 0, 0)
 		end
-	end
-end)
 
-RunService.RenderStepped:Connect(function(dt)
-	if not isCaught or not selectedTargetPlayer then return end
-
-	local myChar = player.Character
-	local myRoot = myChar and myChar:FindFirstChild("HumanoidRootPart")
-	local tChar = selectedTargetPlayer.Character
-	local tRoot = tChar and tChar:FindFirstChild("HumanoidRootPart")
-	local tHum = tChar and tChar:FindFirstChildOfClass("Humanoid")
-
-	if not myRoot or not tRoot or not tHum then return end
-
-	if catchMode == "TaliSeret" then
-		tRoot.Anchored = false
-		local targetPos = (myRoot.CFrame * CatchOffsets.TaliSeret).Position
-		local dist = (targetPos - tRoot.Position).Magnitude
-
-		if dist > 45 then
-			tRoot.CFrame = myRoot.CFrame * CatchOffsets.TaliSeret
-		elseif dist > 2.2 then
-			-- Tarik lembut mendekati belakang pemain
-			local pullDir = (targetPos - tRoot.Position).Unit
-			tRoot.AssemblyLinearVelocity = pullDir * math.clamp(dist * 6, 12, 32)
-			tRoot.CFrame = tRoot.CFrame:Lerp(CFrame.lookAt(tRoot.Position, Vector3.new(myRoot.Position.X, tRoot.Position.Y, myRoot.Position.Z)), dt * 8)
-		else
-			tRoot.AssemblyLinearVelocity = Vector3.new(0, tRoot.AssemblyLinearVelocity.Y, 0)
-		end
-	else
-		-- Mode Panggul atau Gendong Punggung
-		tRoot.Anchored = true
-		local offset = CatchOffsets[catchMode] or CatchOffsets.Panggul
 		tRoot.CFrame = myRoot.CFrame * offset
+
+		local weld = Instance.new("WeldConstraint")
+		weld.Name = "ServerCarryWeld"
+		weld.Part0 = myRoot
+		weld.Part1 = tRoot
+		weld.Parent = tRoot
+
+		local att0 = Instance.new("Attachment")
+		att0.Name = "LassoAtt0"
+		att0.Position = Vector3.new(0.8, 0.2, 0)
+		att0.Parent = myRoot
+
+		local att1 = Instance.new("Attachment")
+		att1.Name = "LassoAtt1"
+		att1.Parent = tRoot
+
+		local beam = Instance.new("Beam")
+		beam.Name = "ServerLassoBeam"
+		beam.Attachment0 = att0
+		beam.Attachment1 = att1
+		beam.Width0 = 0.15
+		beam.Width1 = 0.15
+		beam.Color = ColorSequence.new(Color3.fromRGB(255, 195, 50))
+		beam.Parent = myRoot
 	end
 end)
 
 ---------------------------------------------------------------------
--- 4. PEMBUATAN GUI SIMPEL + FLOATING ICON "NET"
+-- 3. OTOMATIS BUAT GUI DI LAYAR SETIAP PEMAIN YANG MASUK
 ---------------------------------------------------------------------
-local screenGui = Instance.new("ScreenGui")
-screenGui.Name = "CatchPlayerGUI"
-screenGui.ResetOnSpawn = false
-screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-screenGui.Parent = playerGui
-
-local function makeDraggable(frame, dragHandle)
-	local dragging = false
-	local dragInput, dragStart, startPos
-
-	dragHandle.InputBegan:Connect(function(input)
-		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-			dragging = true
-			dragStart = input.Position
-			startPos = frame.Position
-			input.Changed:Connect(function()
-				if input.UserInputState == Enum.UserInputState.End then
-					dragging = false
-				end
-			end)
-		end
-	end)
-
-	dragHandle.InputChanged:Connect(function(input)
-		if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
-			dragInput = input
-		end
-	end)
-
-	UserInputService.InputChanged:Connect(function(input)
-		if input == dragInput and dragging then
-			local delta = input.Position - dragStart
-			frame.Position = UDim2.new(
-				startPos.X.Scale, startPos.X.Offset + delta.X,
-				startPos.Y.Scale, startPos.Y.Offset + delta.Y
-			)
-		end
-	end)
-end
-
-local function createButton(parent, text, color, size, pos)
-	local btn = Instance.new("TextButton")
-	btn.Size = size
-	btn.Position = pos
-	btn.BackgroundColor3 = color
-	btn.Text = text
-	btn.TextColor3 = Color3.fromRGB(245, 245, 245)
-	btn.Font = Enum.Font.GothamBold
-	btn.TextSize = 12
-	btn.AutoButtonColor = true
-	btn.Parent = parent
-
-	local corner = Instance.new("UICorner")
-	corner.CornerRadius = UDim.new(0, 6)
-	corner.Parent = btn
-	return btn
-end
-
--- Floating Icon saat ditutup
-local openIconBtn = createButton(screenGui, "NET", Color3.fromRGB(215, 130, 35), UDim2.new(0, 48, 0, 34), UDim2.new(0.02, 0, 0.45, 0))
-openIconBtn.Visible = false
-makeDraggable(openIconBtn, openIconBtn)
-
-local iconStroke = Instance.new("UIStroke")
-iconStroke.Color = Color3.fromRGB(255, 255, 255)
-iconStroke.Thickness = 1.2
-iconStroke.Parent = openIconBtn
-
--- Panel Utama
-local mainFrame = Instance.new("Frame")
-mainFrame.Size = UDim2.new(0, 265, 0, 320)
-mainFrame.Position = UDim2.new(0.03, 0, 0.3, 0)
-mainFrame.BackgroundColor3 = Color3.fromRGB(22, 24, 30)
-mainFrame.BorderSizePixel = 0
-mainFrame.Parent = screenGui
-
-local mainCorner = Instance.new("UICorner")
-mainCorner.CornerRadius = UDim.new(0, 10)
-mainCorner.Parent = mainFrame
-
-local mainStroke = Instance.new("UIStroke")
-mainStroke.Color = Color3.fromRGB(215, 130, 35)
-mainStroke.Thickness = 1.5
-mainStroke.Parent = mainFrame
-
-local topBar = Instance.new("Frame")
-topBar.Size = UDim2.new(1, 0, 0, 34)
-topBar.BackgroundColor3 = Color3.fromRGB(36, 32, 28)
-topBar.BorderSizePixel = 0
-topBar.Parent = mainFrame
-
-local topCorner = Instance.new("UICorner")
-topCorner.CornerRadius = UDim.new(0, 10)
-topCorner.Parent = topBar
-
-local titleLbl = Instance.new("TextLabel")
-titleLbl.Size = UDim2.new(1, -45, 1, 0)
-titleLbl.Position = UDim2.new(0, 12, 0, 0)
-titleLbl.BackgroundTransparency = 1
-titleLbl.Text = "Lasso & Tangkap Player"
-titleLbl.TextColor3 = Color3.fromRGB(255, 255, 255)
-titleLbl.Font = Enum.Font.GothamBold
-titleLbl.TextSize = 14
-titleLbl.TextXAlignment = Enum.TextXAlignment.Left
-titleLbl.Parent = topBar
-
-local btnClose = createButton(topBar, "X", Color3.fromRGB(190, 55, 55), UDim2.new(0, 26, 0, 24), UDim2.new(1, -31, 0, 5))
-makeDraggable(mainFrame, topBar)
-
-local body = Instance.new("Frame")
-body.Size = UDim2.new(1, -20, 1, -42)
-body.Position = UDim2.new(0, 10, 0, 38)
-body.BackgroundTransparency = 1
-body.Parent = mainFrame
-
-local statusLbl = Instance.new("TextLabel")
-statusLbl.Size = UDim2.new(1, 0, 0, 18)
-statusLbl.BackgroundTransparency = 1
-statusLbl.Text = "Target: Belum dipilih"
-statusLbl.TextColor3 = Color3.fromRGB(180, 195, 220)
-statusLbl.Font = Enum.Font.GothamSemibold
-statusLbl.TextSize = 12
-statusLbl.TextXAlignment = Enum.TextXAlignment.Left
-statusLbl.Parent = body
-
--- Daftar Player di Server
-local playerScroll = Instance.new("ScrollingFrame")
-playerScroll.Size = UDim2.new(1, 0, 0, 115)
-playerScroll.Position = UDim2.new(0, 0, 0, 22)
-playerScroll.BackgroundColor3 = Color3.fromRGB(16, 18, 24)
-playerScroll.BorderSizePixel = 0
-playerScroll.ScrollBarThickness = 4
-playerScroll.Parent = body
-
-local scrollCorner = Instance.new("UICorner")
-scrollCorner.CornerRadius = UDim.new(0, 6)
-scrollCorner.Parent = playerScroll
-
-local listLayout = Instance.new("UIListLayout")
-listLayout.Padding = UDim.new(0, 4)
-listLayout.Parent = playerScroll
-
--- Pilihan Gaya Tangkap (3 Tombol)
-local btnModePanggul  = createButton(body, "Panggul", Color3.fromRGB(215, 130, 35), UDim2.new(0.31, 0, 0, 30), UDim2.new(0, 0, 0, 144))
-local btnModePunggung = createButton(body, "Punggung", Color3.fromRGB(48, 54, 68), UDim2.new(0.32, 0, 0, 30), UDim2.new(0.34, 0, 0, 144))
-local btnModeTali     = createButton(body, "Tali Seret", Color3.fromRGB(48, 54, 68), UDim2.new(0.31, 0, 0, 30), UDim2.new(0.69, 0, 0, 144))
-
--- Tombol Aksi Utama
-local btnCatchNearest = createButton(body, "Tangkap Player Terdekat!", Color3.fromRGB(40, 155, 95), UDim2.new(1, 0, 0, 34), UDim2.new(0, 0, 0, 182))
-local btnCatchSelect  = createButton(body, "Tangkap Target Terpilih", Color3.fromRGB(45, 125, 210), UDim2.new(1, 0, 0, 34), UDim2.new(0, 0, 0, 220))
-local btnRelease      = createButton(body, "Lepaskan Target", Color3.fromRGB(170, 55, 60), UDim2.new(1, 0, 0, 28), UDim2.new(0, 0, 0, 258))
-
----------------------------------------------------------------------
--- 5. LOGIKA DAFTAR PLAYER & TOMBOL KONTROL
----------------------------------------------------------------------
-local function updateStatus(text, color)
-	statusLbl.Text = text
-	if color then statusLbl.TextColor3 = color end
-end
-
-local function refreshPlayerList()
-	for _, child in ipairs(playerScroll:GetChildren()) do
-		if child:IsA("TextButton") then
-			child:Destroy()
-		end
+local function createGuiForPlayer(plr)
+	local pGui = plr:WaitForChild("PlayerGui")
+	if pGui:FindFirstChild("OneScriptCarryGUI") then
+		pGui.OneScriptCarryGUI:Destroy()
 	end
 
-	local count = 0
-	for _, plr in ipairs(Players:GetPlayers()) do
-		if plr ~= player then
-			count += 1
-			local pBtn = createButton(playerScroll, plr.DisplayName .. " (@" .. plr.Name .. ")", Color3.fromRGB(34, 38, 48), UDim2.new(1, -6, 0, 26), UDim2.new(0, 3, 0, 0))
-			pBtn.TextXAlignment = Enum.TextXAlignment.Left
-			pBtn.MouseButton1Click:Connect(function()
-				if isCaught then releaseTarget() end
-				selectedTargetPlayer = plr
-				updateStatus("Target: " .. plr.DisplayName, Color3.fromRGB(255, 215, 100))
-			end)
+	local gui = Instance.new("ScreenGui")
+	gui.Name = "OneScriptCarryGUI"
+	gui.ResetOnSpawn = false
+	gui.Parent = pGui
+
+	local selectedTargetId = nil
+	local currentMode = "Panggul"
+
+	-- Tombol ikon kecil saat GUI ditutup
+	local openBtn = Instance.new("TextButton")
+	openBtn.Size = UDim2.new(0, 48, 0, 32)
+	openBtn.Position = UDim2.new(0.02, 0, 0.4, 0)
+	openBtn.BackgroundColor3 = Color3.fromRGB(215, 130, 35)
+	openBtn.Text = "NET"
+	openBtn.TextColor3 = Color3.new(1, 1, 1)
+	openBtn.Font = Enum.Font.GothamBold
+	openBtn.TextSize = 13
+	openBtn.Visible = false
+	openBtn.Parent = gui
+	Instance.new("UICorner", openBtn).CornerRadius = UDim.new(0, 6)
+
+	local frame = Instance.new("Frame")
+	frame.Size = UDim2.new(0, 240, 0, 265)
+	frame.Position = UDim2.new(0.03, 0, 0.3, 0)
+	frame.BackgroundColor3 = Color3.fromRGB(24, 26, 34)
+	frame.Active = true
+	frame.Draggable = true
+	frame.Parent = gui
+	Instance.new("UICorner", frame).CornerRadius = UDim.new(0, 8)
+
+	local title = Instance.new("TextLabel")
+	title.Size = UDim2.new(1, -36, 0, 30)
+	title.Position = UDim2.new(0, 10, 0, 0)
+	title.BackgroundTransparency = 1
+	title.Text = "Lasso & Carry"
+	title.TextColor3 = Color3.new(1, 1, 1)
+	title.Font = Enum.Font.GothamBold
+	title.TextSize = 13
+	title.TextXAlignment = Enum.TextXAlignment.Left
+	title.Parent = frame
+
+	local closeBtn = Instance.new("TextButton")
+	closeBtn.Size = UDim2.new(0, 24, 0, 22)
+	closeBtn.Position = UDim2.new(1, -28, 0, 4)
+	closeBtn.BackgroundColor3 = Color3.fromRGB(190, 55, 55)
+	closeBtn.Text = "X"
+	closeBtn.TextColor3 = Color3.new(1, 1, 1)
+	closeBtn.Font = Enum.Font.GothamBold
+	closeBtn.TextSize = 12
+	closeBtn.Parent = frame
+	Instance.new("UICorner", closeBtn).CornerRadius = UDim.new(0, 5)
+
+	local scroll = Instance.new("ScrollingFrame")
+	scroll.Size = UDim2.new(1, -16, 0, 110)
+	scroll.Position = UDim2.new(0, 8, 0, 34)
+	scroll.BackgroundColor3 = Color3.fromRGB(16, 18, 24)
+	scroll.ScrollBarThickness = 4
+	scroll.Parent = frame
+
+	local layout = Instance.new("UIListLayout")
+	layout.Padding = UDim.new(0, 4)
+	layout.Parent = scroll
+
+	local function makeBtn(text, color, size, pos)
+		local b = Instance.new("TextButton")
+		b.Size = size
+		b.Position = pos
+		b.BackgroundColor3 = color
+		b.Text = text
+		b.TextColor3 = Color3.new(1, 1, 1)
+		b.Font = Enum.Font.GothamBold
+		b.TextSize = 12
+		b.Parent = frame
+		Instance.new("UICorner", b).CornerRadius = UDim.new(0, 6)
+		return b
+	end
+
+	local btnMode    = makeBtn("Mode: Panggul", Color3.fromRGB(210, 130, 40), UDim2.new(1, -16, 0, 30), UDim2.new(0, 8, 0, 150))
+	local btnCatch   = makeBtn("Tangkap Target", Color3.fromRGB(45, 160, 95), UDim2.new(1, -16, 0, 32), UDim2.new(0, 8, 0, 186))
+	local btnRelease = makeBtn("Lepaskan", Color3.fromRGB(180, 55, 60), UDim2.new(1, -16, 0, 30), UDim2.new(0, 8, 0, 222))
+
+	local function refreshList()
+		for _, v in ipairs(scroll:GetChildren()) do
+			if v:IsA("TextButton") then v:Destroy() end
 		end
-	end
-	playerScroll.CanvasSize = UDim2.new(0, 0, 0, count * 30 + 6)
-end
+		local count = 0
+		for _, targetPlr in ipairs(Players:GetPlayers()) do
+			if targetPlr ~= plr then
+				count += 1
+				local item = Instance.new("TextButton")
+				item.Size = UDim2.new(1, -6, 0, 26)
+				item.BackgroundColor3 = Color3.fromRGB(38, 42, 54)
+				item.Text = targetPlr.DisplayName
+				item.TextColor3 = Color3.new(1, 1, 1)
+				item.Font = Enum.Font.GothamSemibold
+				item.TextSize = 12
+				item.Parent = scroll
 
-refreshPlayerList()
-Players.PlayerAdded:Connect(refreshPlayerList)
-Players.PlayerRemoving:Connect(function(leavingPlr)
-	if selectedTargetPlayer == leavingPlr then
-		releaseTarget()
-		selectedTargetPlayer = nil
-		updateStatus("Target keluar dari server", Color3.fromRGB(255, 120, 120))
-	end
-	task.wait(0.1)
-	refreshPlayerList()
-end)
-
-local function setModeButtons(mode)
-	catchMode = mode
-	btnModePanggul.BackgroundColor3  = (mode == "Panggul") and Color3.fromRGB(215, 130, 35) or Color3.fromRGB(48, 54, 68)
-	btnModePunggung.BackgroundColor3 = (mode == "Punggung") and Color3.fromRGB(215, 130, 35) or Color3.fromRGB(48, 54, 68)
-	btnModeTali.BackgroundColor3     = (mode == "TaliSeret") and Color3.fromRGB(215, 130, 35) or Color3.fromRGB(48, 54, 68)
-
-	if isCaught and selectedTargetPlayer then
-		catchTarget(selectedTargetPlayer, updateStatus)
-	end
-end
-
-btnModePanggul.MouseButton1Click:Connect(function() setModeButtons("Panggul") end)
-btnModePunggung.MouseButton1Click:Connect(function() setModeButtons("Punggung") end)
-btnModeTali.MouseButton1Click:Connect(function() setModeButtons("TaliSeret") end)
-
-btnCatchNearest.MouseButton1Click:Connect(function()
-	local myRoot = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-	if not myRoot then return end
-
-	local nearestPlr = nil
-	local shortestDist = math.huge
-
-	for _, plr in ipairs(Players:GetPlayers()) do
-		if plr ~= player and plr.Character then
-			local tRoot = plr.Character:FindFirstChild("HumanoidRootPart")
-			if tRoot then
-				local dist = (tRoot.Position - myRoot.Position).Magnitude
-				if dist < shortestDist then
-					shortestDist = dist
-					nearestPlr = plr
-				end
+				item.MouseButton1Click:Connect(function()
+					selectedTargetId = targetPlr.UserId
+					title.Text = "Target: " .. targetPlr.DisplayName
+				end)
 			end
 		end
+		scroll.CanvasSize = UDim2.new(0, 0, 0, count * 30 + 6)
 	end
 
-	if nearestPlr then
-		catchTarget(nearestPlr, updateStatus)
-	else
-		updateStatus("Tidak ada player lain di dekatmu!", Color3.fromRGB(255, 110, 110))
+	refreshList()
+	local connAdd = Players.PlayerAdded:Connect(refreshList)
+	local connRem = Players.PlayerRemoving:Connect(function()
+		task.wait(0.1)
+		refreshList()
+	end)
+
+	gui.Destroying:Connect(function()
+		connAdd:Disconnect()
+		connRem:Disconnect()
+	end)
+
+	btnMode.MouseButton1Click:Connect(function()
+		currentMode = (currentMode == "Panggul") and "Punggung" or "Panggul"
+		btnMode.Text = "Mode: " .. currentMode
+	end)
+
+	btnCatch.MouseButton1Click:Connect(function()
+		if selectedTargetId then
+			carryEvent:FireServer("Catch", selectedTargetId, currentMode)
+		end
+	end)
+
+	btnRelease.MouseButton1Click:Connect(function()
+		carryEvent:FireServer("Release")
+	end)
+
+	closeBtn.MouseButton1Click:Connect(function()
+		frame.Visible = false
+		openBtn.Visible = true
+	end)
+
+	openBtn.MouseButton1Click:Connect(function()
+		openBtn.Visible = false
+		frame.Visible = true
+	end)
+end
+
+for _, p in ipairs(Players:GetPlayers()) do
+	task.spawn(createGuiForPlayer, p)
+end
+
+Players.PlayerAdded:Connect(createGuiForPlayer)
+
+Players.PlayerRemoving:Connect(function(plr)
+	if ActiveCarries[plr] then
+		releaseTarget(plr)
 	end
-end)
-
-btnCatchSelect.MouseButton1Click:Connect(function()
-	catchTarget(selectedTargetPlayer, updateStatus)
-end)
-
-btnRelease.MouseButton1Click:Connect(function()
-	releaseTarget(updateStatus)
-end)
-
-btnClose.MouseButton1Click:Connect(function()
-	mainFrame.Visible = false
-	openIconBtn.Visible = true
-end)
-
-openIconBtn.MouseButton1Click:Connect(function()
-	openIconBtn.Visible = false
-	mainFrame.Visible = true
+	for carrier, target in pairs(ActiveCarries) do
+		if target == plr then
+			releaseTarget(carrier)
+		end
+	end
 end)
