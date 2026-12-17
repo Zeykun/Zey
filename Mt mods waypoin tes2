@@ -1,4 +1,4 @@
--- LocalScript: Avatar Bot Spawner V11 (AnimationTrack Priority.Action4 for Carry + Smooth Follow)
+-- LocalScript: Avatar Bot Spawner V12 (Zero-Collision Carry + Clean Sit/Walk Poses + Smart Follow)
 -- Tempatkan di: StarterPlayer > StarterPlayerScripts
 
 local Players = game:GetService("Players")
@@ -28,7 +28,6 @@ local activeCarryPreset = nil
 local isSpawning = false
 
 local BotTracks = {}
-local PlayerCarryTracks = {}
 local currentAnimState = ""
 local animTime = 0
 
@@ -111,32 +110,57 @@ local function attachBotNametag(botModel, displayName, realUsername, flagEmoji)
 end
 
 ---------------------------------------------------------------------
--- 3. PEMUAT ANIMASI ASLI ROBLOX (MOVEMENT + POSE CARRY)
+-- 3. HELPER FISIKA BOT (ANTI-NYANGKUT & ANTI-MENTAL)
+---------------------------------------------------------------------
+local function setBotNoCollision(botModel)
+	if not botModel then return end
+	for _, obj in ipairs(botModel:GetDescendants()) do
+		if obj:IsA("BasePart") then
+			obj.CanCollide = false
+			obj.CanTouch = false
+			obj.CanQuery = false
+			obj.Massless = true
+		end
+	end
+end
+
+local function setBotGroundCollision(botModel)
+	if not botModel then return end
+	for _, obj in ipairs(botModel:GetDescendants()) do
+		if obj:IsA("BasePart") then
+			obj.CanCollide = false
+			obj.CanTouch = true
+			obj.CanQuery = true
+			obj.Massless = false
+		end
+	end
+	for _, partName in ipairs({"Torso", "Left Leg", "Right Leg", "UpperTorso", "LowerTorso", "LeftFoot", "RightFoot"}) do
+		local p = botModel:FindFirstChild(partName)
+		if p and p:IsA("BasePart") then
+			p.CanCollide = true
+		end
+	end
+end
+
+---------------------------------------------------------------------
+-- 4. PEMUAT ANIMASI ASLI ROBLOX
 ---------------------------------------------------------------------
 local DefaultR15Anims = {
-	Idle  = "rbxassetid://507766388",
-	Walk  = "rbxassetid://507777826",
-	Run   = "rbxassetid://507767714",
-	Jump  = "rbxassetid://507765000",
-	Fall  = "rbxassetid://507767968",
-	Sit   = "rbxassetid://2506281703",
-	Cheer = "rbxassetid://507770677",
-	Wave  = "rbxassetid://507770239",
-	Point = "rbxassetid://507770453",
-	Climb = "rbxassetid://507765644",
+	Idle = "rbxassetid://507766388",
+	Walk = "rbxassetid://507777826",
+	Run  = "rbxassetid://507767714",
+	Jump = "rbxassetid://507765000",
+	Fall = "rbxassetid://507767968",
+	Sit  = "rbxassetid://2506281703",
 }
 
 local DefaultR6Anims = {
-	Idle  = "rbxassetid://180435571",
-	Walk  = "rbxassetid://180426354",
-	Run   = "rbxassetid://180426354",
-	Jump  = "rbxassetid://125750702",
-	Fall  = "rbxassetid://180436148",
-	Sit   = "rbxassetid://178130996",
-	Cheer = "rbxassetid://129423030",
-	Wave  = "rbxassetid://128777973",
-	Point = "rbxassetid://128853357",
-	Climb = "rbxassetid://180436334",
+	Idle = "rbxassetid://180435571",
+	Walk = "rbxassetid://180426354",
+	Run  = "rbxassetid://180426354",
+	Jump = "rbxassetid://125750702",
+	Fall = "rbxassetid://180436148",
+	Sit  = "rbxassetid://178130996",
 }
 
 local function stopAllBotTracks()
@@ -148,16 +172,7 @@ local function stopAllBotTracks()
 	currentAnimState = ""
 end
 
-local function stopPlayerCarryTracks()
-	for _, track in pairs(PlayerCarryTracks) do
-		if track and track.IsPlaying then
-			track:Stop(0.15)
-		end
-	end
-	table.clear(PlayerCarryTracks)
-end
-
-local function playBotTrack(stateName, speedAdjust, freezeAtTime)
+local function playBotTrack(stateName, speedAdjust)
 	local targetTrack = BotTracks[stateName]
 	if not targetTrack then return end
 
@@ -171,48 +186,8 @@ local function playBotTrack(stateName, speedAdjust, freezeAtTime)
 		targetTrack:Play(0.15)
 	end
 
-	if freezeAtTime ~= nil then
-		targetTrack.TimePosition = freezeAtTime
-		targetTrack:AdjustSpeed(0)
-	elseif speedAdjust ~= nil then
+	if speedAdjust ~= nil then
 		targetTrack:AdjustSpeed(speedAdjust)
-	end
-end
-
--- Putar animasi pose pada karakter Player saat menggendong/gandeng (Priority Action4)
-local function playPlayerPoseTrack(animKey, speedAdjust, freezeAtTime)
-	stopPlayerCarryTracks()
-	local myChar = player.Character
-	local myHum = myChar and myChar:FindFirstChildOfClass("Humanoid")
-	if not myHum then return end
-
-	local animator = myHum:FindFirstChildOfClass("Animator")
-	if not animator then
-		animator = Instance.new("Animator")
-		animator.Parent = myHum
-	end
-
-	local isMyR6 = (myHum.RigType == Enum.HumanoidRigType.R6) or (myChar:FindFirstChild("Torso") ~= nil)
-	local lib = isMyR6 and DefaultR6Anims or DefaultR15Anims
-	local animId = lib[animKey]
-	if not animId then return end
-
-	local anim = Instance.new("Animation")
-	anim.AnimationId = animId
-	local ok, track = pcall(function()
-		return animator:LoadAnimation(anim)
-	end)
-	if ok and track then
-		track.Priority = Enum.AnimationPriority.Action4
-		track.Looped = true
-		track:Play(0.15)
-		if freezeAtTime ~= nil then
-			track.TimePosition = freezeAtTime
-			track:AdjustSpeed(0)
-		elseif speedAdjust ~= nil then
-			track:AdjustSpeed(speedAdjust)
-		end
-		PlayerCarryTracks[animKey] = track
 	end
 end
 
@@ -228,7 +203,6 @@ local function loadTracksIntoAnimator(animator, animIds)
 				BotTracks[state]:Stop(0.1)
 			end
 			track.Looped = true
-			-- Gunakan Action4 agar tetap jalan mulus meskipun Humanoid dalam mode PlatformStand/Anchored
 			track.Priority = Enum.AnimationPriority.Action4
 			BotTracks[state] = track
 		end
@@ -290,121 +264,113 @@ local function setupOriginalUserAnimations(botModel, desc)
 end
 
 ---------------------------------------------------------------------
--- 4. DAFTAR 8 POSISI CARRY DENGAN ANIMATION TRACK ASLI ROBLOX
+-- 5. DAFTAR 8 POSISI CARRY (BERSIH, TANPA NYANGKUT & TANPA POSE TANGGA)
 ---------------------------------------------------------------------
 local CarryPresets = {
 	{
 		Id = "Piggyback",
 		Name = "1. Gendong Punggung (Piggyback)",
-		Desc = "Bot duduk & berpegangan di punggungmu dengan pose duduk alami",
-		BaseOffset = CFrame.new(0, 0.55, 1.15),
-		BotAnim = { Track = "Climb", Speed = 0, Freeze = 0.25 },
-		PlayerAnim = nil,
+		Desc = "Bot duduk menempel rapi di punggungmu",
+		BaseOffset = CFrame.new(0, 0.75, 1.3),
+		BotTrack = "Sit",
 		UpdateMotion = function(t, isMoving)
 			local bobY = isMoving and math.sin(t * 11) * 0.08 or math.sin(t * 2.5) * 0.02
-			return CFrame.new(0, 0.55 + bobY, 1.15)
+			return CFrame.new(0, 0.75 + bobY, 1.3)
 		end
 	},
 	{
 		Id = "Bridal",
 		Name = "2. Gendong Depan (Bridal Carry)",
-		Desc = "Bot duduk menyamping di depan dada dengan kedua tanganmu menopang",
-		BaseOffset = CFrame.new(0, 0.45, -1.35) * CFrame.Angles(0, math.rad(90), math.rad(8)),
-		BotAnim = { Track = "Sit", Speed = 1, Freeze = nil },
-		PlayerAnim = { Track = "Climb", Speed = 0, Freeze = 0.15 },
+		Desc = "Bot duduk menyamping di depan dada dengan nyaman",
+		BaseOffset = CFrame.new(0, 0.5, -1.55) * CFrame.Angles(0, math.rad(90), 0),
+		BotTrack = "Sit",
 		UpdateMotion = function(t, isMoving)
 			local swayY = isMoving and math.sin(t * 10) * 0.06 or math.sin(t * 2.2) * 0.02
-			return CFrame.new(0, 0.45 + swayY, -1.35) * CFrame.Angles(0, math.rad(90), math.rad(8))
+			return CFrame.new(0, 0.5 + swayY, -1.55) * CFrame.Angles(0, math.rad(90), 0)
 		end
 	},
 	{
 		Id = "HandHolding",
-		Name = "3. Gandeng Tangan (Hand Holding)",
-		Desc = "Berjalan berdampingan serasi dengan animasi langkah asli bot",
-		BaseOffset = CFrame.new(2.15, 0, 0),
-		BotAnim = { Track = "DynamicWalk", Speed = 1, Freeze = nil },
-		PlayerAnim = { Track = "Point", Speed = 0, Freeze = 0.35 },
+		Name = "3. Gandeng Tangan (Side by Side)",
+		Desc = "Berjalan berdampingan di sampingmu dengan langkah serasi",
+		BaseOffset = CFrame.new(2.35, 0, 0),
+		BotTrack = "DynamicWalk",
 		UpdateMotion = function(t, isMoving)
-			local stepBounce = isMoving and math.abs(math.sin(t * 9)) * 0.05 or 0
-			return CFrame.new(2.15, stepBounce, 0)
+			return CFrame.new(2.35, 0, 0)
 		end
 	},
 	{
 		Id = "ShoulderRide",
 		Name = "4. Duduk di Bahu (Shoulder Ride)",
 		Desc = "Bot duduk santai di atas kedua bahumu",
-		BaseOffset = CFrame.new(0, 2.35, 0.05),
-		BotAnim = { Track = "Sit", Speed = 1, Freeze = nil },
-		PlayerAnim = { Track = "Cheer", Speed = 0, Freeze = 0.4 },
+		BaseOffset = CFrame.new(0, 2.55, 0.05),
+		BotTrack = "Sit",
 		UpdateMotion = function(t, isMoving)
 			local bounce = isMoving and math.sin(t * 11) * 0.08 or math.sin(t * 2.5) * 0.02
-			return CFrame.new(0, 2.35 + bounce, 0.05)
+			return CFrame.new(0, 2.55 + bounce, 0.05)
 		end
 	},
 	{
 		Id = "Fireman",
-		Name = "5. Panggul di Satu Bahu (Fireman)",
-		Desc = "Bot dipanggul di bahu kanan (kepala di belakang, kaki di depan)",
-		BaseOffset = CFrame.new(1.1, 1.45, -0.1) * CFrame.Angles(math.rad(-95), 0, math.rad(-8)),
-		BotAnim = { Track = "Fall", Speed = 0.8, Freeze = nil },
-		PlayerAnim = nil,
+		Name = "5. Panggul di Bahu (Fireman)",
+		Desc = "Bot dipanggul horizontal di atas bahu kanan",
+		BaseOffset = CFrame.new(1.25, 1.85, -0.1) * CFrame.Angles(math.rad(-90), 0, 0),
+		BotTrack = "Idle",
 		UpdateMotion = function(t, isMoving)
 			local bob = isMoving and math.sin(t * 11) * 0.07 or 0
-			return CFrame.new(1.1, 1.45 + bob, -0.1) * CFrame.Angles(math.rad(-95), 0, math.rad(-8))
+			return CFrame.new(1.25, 1.85 + bob, -0.1) * CFrame.Angles(math.rad(-90), 0, 0)
 		end
 	},
 	{
 		Id = "SideHug",
 		Name = "6. Gendong Samping Pinggang",
 		Desc = "Bot duduk di sisi kanan pinggang menghadap ke arahmu",
-		BaseOffset = CFrame.new(1.4, 0.45, -0.25) * CFrame.Angles(0, math.rad(-75), 0),
-		BotAnim = { Track = "Sit", Speed = 1, Freeze = nil },
-		PlayerAnim = nil,
+		BaseOffset = CFrame.new(1.6, 0.55, -0.25) * CFrame.Angles(0, math.rad(-80), 0),
+		BotTrack = "Sit",
 		UpdateMotion = function(t, isMoving)
 			local bob = isMoving and math.sin(t * 10) * 0.06 or 0
-			return CFrame.new(1.4, 0.45 + bob, -0.25) * CFrame.Angles(0, math.rad(-75), 0)
+			return CFrame.new(1.6, 0.55 + bob, -0.25) * CFrame.Angles(0, math.rad(-80), 0)
 		end
 	},
 	{
 		Id = "BackHug",
-		Name = "7. Peluk / Rangkul dari Belakang",
-		Desc = "Bot menempel di belakangmu dengan animasi berjalan & merangkul",
-		BaseOffset = CFrame.new(0, 0, 1.05),
-		BotAnim = { Track = "DynamicWalk", Speed = 1, Freeze = nil },
-		PlayerAnim = nil,
+		Name = "7. Peluk / Ikut dari Belakang Dekat",
+		Desc = "Bot menempel tepat di belakangmu & ikut melangkah",
+		BaseOffset = CFrame.new(0, 0, 1.25),
+		BotTrack = "DynamicWalk",
 		UpdateMotion = function(t, isMoving)
-			return CFrame.new(0, 0, 1.05)
+			return CFrame.new(0, 0, 1.25)
 		end
 	},
 	{
 		Id = "HeadSit",
 		Name = "8. Duduk Santai di Kepala (Mini Top)",
-		Desc = "Bot duduk santai di atas kepala dengan animasi duduk asli",
-		BaseOffset = CFrame.new(0, 3.15, -0.05),
-		BotAnim = { Track = "Sit", Speed = 1, Freeze = nil },
-		PlayerAnim = nil,
+		Desc = "Bot duduk santai di atas kepala tanpa menghalangi pandangan",
+		BaseOffset = CFrame.new(0, 3.35, 0),
+		BotTrack = "Sit",
 		UpdateMotion = function(t, isMoving)
 			local bob = isMoving and math.sin(t * 11) * 0.06 or 0
-			return CFrame.new(0, 3.15 + bob, -0.05)
+			return CFrame.new(0, 3.35 + bob, 0)
 		end
 	}
 }
 
 ---------------------------------------------------------------------
--- 5. FUNGSI SPAWN (ANTI-MACET / NON-BLOCKING), STOP & HAPUS
+-- 6. FUNGSI SPAWN, STOP & HAPUS BOT
 ---------------------------------------------------------------------
 local function stopAllModes()
 	isCarrying = false
 	isFollowing = false
 	activeCarryPreset = nil
 	table.clear(JumpWaypoints)
-	stopPlayerCarryTracks()
 
 	if currentBot and currentBot.Parent then
 		local botRoot = currentBot:FindFirstChild("HumanoidRootPart")
 		local botHum = currentBot:FindFirstChildOfClass("Humanoid")
+		setBotGroundCollision(currentBot)
 		if botRoot then
 			botRoot.Anchored = false
+			botRoot.AssemblyLinearVelocity = Vector3.zero
 		end
 		if botHum then
 			botHum.Sit = false
@@ -501,19 +467,7 @@ local function spawnAvatarByUsername(username, statusCallback)
 			botModel:PivotTo(CFrame.lookAt(spawnPos, Vector3.new(myRoot.Position.X, spawnPos.Y, myRoot.Position.Z)))
 		end
 
-		for _, part in ipairs(botModel:GetDescendants()) do
-			if part:IsA("BasePart") then
-				part.CanCollide = false
-				part.Massless = false
-			end
-		end
-
-		for _, partName in ipairs({"Torso", "Left Leg", "Right Leg", "UpperTorso", "LowerTorso", "LeftFoot", "RightFoot"}) do
-			local p = botModel:FindFirstChild(partName)
-			if p and p:IsA("BasePart") then
-				p.CanCollide = true
-			end
-		end
+		setBotGroundCollision(botModel)
 
 		botModel.Parent = workspace
 		currentBot = botModel
@@ -568,7 +522,7 @@ local function spawnAvatarByUsername(username, statusCallback)
 end
 
 ---------------------------------------------------------------------
--- 6. LISTENER LOMPATAN PEMAIN (SMART JUMP WAYPOINTS)
+-- 7. LISTENER LOMPATAN PEMAIN (SMART JUMP WAYPOINTS)
 ---------------------------------------------------------------------
 local function bindPlayerJumpTracker(char)
 	if jumpConn then
@@ -609,7 +563,7 @@ if player.Character then
 end
 
 ---------------------------------------------------------------------
--- 7. FUNGSI AKTIFKAN POSISI CARRY & FOLLOW MODE
+-- 8. FUNGSI AKTIFKAN POSISI CARRY & FOLLOW MODE
 ---------------------------------------------------------------------
 local function activateCarryPreset(preset, statusCallback)
 	if not currentBot or not currentBot.Parent then
@@ -629,36 +583,22 @@ local function activateCarryPreset(preset, statusCallback)
 
 	isFollowing = false
 	table.clear(JumpWaypoints)
-	stopPlayerCarryTracks()
 
 	isCarrying = true
 	activeCarryPreset = preset
 
-	-- Gunakan Anchored agar tidak ditarik gravitasi saat menempel, namun Animator tetap memutar pose Action4
+	-- Matikan seluruh kolisi & sentuhan fisik bot agar tidak mendorong/mementalkan player
+	setBotNoCollision(currentBot)
+
 	botHum.PlatformStand = false
 	botRoot.Anchored = true
-
-	for _, part in ipairs(currentBot:GetDescendants()) do
-		if part:IsA("BasePart") then
-			part.CanCollide = false
-			part.Massless = true
-		end
-	end
-
+	botRoot.AssemblyLinearVelocity = Vector3.zero
 	botRoot.CFrame = myRoot.CFrame * preset.BaseOffset
 
-	-- Putar AnimationTrack asli Roblox pada bot sesuai pose carry
-	if preset.BotAnim then
-		if preset.BotAnim.Track == "DynamicWalk" then
-			playBotTrack("Idle", 1)
-		else
-			playBotTrack(preset.BotAnim.Track, preset.BotAnim.Speed, preset.BotAnim.Freeze)
-		end
-	end
-
-	-- Putar AnimationTrack pose pada karakter pemain (jika ada)
-	if preset.PlayerAnim then
-		playPlayerPoseTrack(preset.PlayerAnim.Track, preset.PlayerAnim.Speed, preset.PlayerAnim.Freeze)
+	if preset.BotTrack == "DynamicWalk" then
+		playBotTrack("Idle", 1)
+	else
+		playBotTrack(preset.BotTrack, 1)
 	end
 
 	statusCallback("Carry: " .. preset.Name:gsub("^%d+%.%s*", ""), Color3.fromRGB(110, 240, 140))
@@ -681,25 +621,16 @@ local function toggleFollowMode(enable, statusCallback)
 		local botRoot = currentBot:FindFirstChild("HumanoidRootPart")
 		local botHum = currentBot:FindFirstChildOfClass("Humanoid")
 
-		if botRoot then botRoot.Anchored = false end
+		setBotGroundCollision(currentBot)
+
+		if botRoot then
+			botRoot.Anchored = false
+			botRoot.AssemblyLinearVelocity = Vector3.zero
+		end
 		if botHum then
 			botHum.Sit = false
 			botHum.PlatformStand = false
 			if isBotR6 then botHum.HipHeight = 0 end
-		end
-
-		for _, part in ipairs(currentBot:GetDescendants()) do
-			if part:IsA("BasePart") then
-				part.Massless = false
-				part.CanCollide = false
-			end
-		end
-
-		for _, partName in ipairs({"Torso", "Left Leg", "Right Leg", "UpperTorso", "LowerTorso", "LeftFoot", "RightFoot"}) do
-			local p = currentBot:FindFirstChild(partName)
-			if p and p:IsA("BasePart") then
-				p.CanCollide = true
-			end
 		end
 
 		if myRoot and botRoot then
@@ -719,9 +650,21 @@ local function toggleFollowMode(enable, statusCallback)
 end
 
 ---------------------------------------------------------------------
--- 8. RENDERSTEPPED LOOP (CARRY ANIMATED + SMART ZONE FOLLOW)
+-- 9. STEPPED & RENDERSTEPPED LOOP (ANTI-COLLISION + SMOOTH FOLLOW)
 ---------------------------------------------------------------------
 local isBotMovingInZone = false
+
+-- Pastikan setiap frame fisika (Stepped), bot tetap tanpa kolisi saat Carry
+RunService.Stepped:Connect(function()
+	if isCarrying and currentBot and currentBot.Parent then
+		for _, obj in ipairs(currentBot:GetDescendants()) do
+			if obj:IsA("BasePart") and obj.CanCollide then
+				obj.CanCollide = false
+				obj.CanTouch = false
+			end
+		end
+	end
+end)
 
 RunService.RenderStepped:Connect(function(dt)
 	animTime += dt
@@ -735,15 +678,14 @@ RunService.RenderStepped:Connect(function(dt)
 
 	if not myRoot or not myHum or not botRoot or not botHum then return end
 
-	-- 1. MODE CARRY (POSISI + ANIMATION TRACK ASLI)
+	-- 1. MODE CARRY (POSISI PRESISI + TANPA NYANGKUT)
 	if isCarrying and activeCarryPreset then
 		botRoot.Anchored = true
 		local isMoving = myHum.MoveDirection.Magnitude > 0.05
 		local offset = activeCarryPreset.UpdateMotion and activeCarryPreset.UpdateMotion(animTime, isMoving) or activeCarryPreset.BaseOffset
 		botRoot.CFrame = myRoot.CFrame * offset
 
-		-- Untuk pose yang ikut berjalan berdampingan (Gandeng Tangan & Peluk Belakang)
-		if activeCarryPreset.BotAnim and activeCarryPreset.BotAnim.Track == "DynamicWalk" then
+		if activeCarryPreset.BotTrack == "DynamicWalk" then
 			local myHorizSpeed = Vector3.new(myRoot.AssemblyLinearVelocity.X, 0, myRoot.AssemblyLinearVelocity.Z).Magnitude
 			if myHum.FloorMaterial == Enum.Material.Air then
 				playBotTrack("Jump", 1)
@@ -836,7 +778,7 @@ player.CharacterAdded:Connect(function(newChar)
 end)
 
 ---------------------------------------------------------------------
--- 9. PEMBUATAN GUI 1 (UTAMA) & GUI 2 (MENU POSISI CARRY)
+-- 10. PEMBUATAN GUI 1 (UTAMA) & GUI 2 (MENU POSISI CARRY)
 ---------------------------------------------------------------------
 local screenGui = Instance.new("ScreenGui")
 screenGui.Name = "AvatarBotGUI"
@@ -938,7 +880,7 @@ local titleLbl = Instance.new("TextLabel")
 titleLbl.Size = UDim2.new(1, -45, 1, 0)
 titleLbl.Position = UDim2.new(0, 12, 0, 0)
 titleLbl.BackgroundTransparency = 1
-titleLbl.Text = "Avatar Bot & Carry V11"
+titleLbl.Text = "Avatar Bot & Carry V12"
 titleLbl.TextColor3 = Color3.fromRGB(255, 255, 255)
 titleLbl.Font = Enum.Font.GothamBold
 titleLbl.TextSize = 14
@@ -989,7 +931,7 @@ local btnFollow    = createButton(body, "Follow (Ikut Jalan): OFF", Color3.fromR
 local btnDelete    = createButton(body, "Hapus Bot", Color3.fromRGB(150, 50, 55), UDim2.new(1, 0, 0, 32), UDim2.new(0, 0, 0, 192))
 
 ---------------------------------------------------------------------
--- 10. GUI 2: MENU POSISI CARRY (DAFTAR 8 POSISI + POSE)
+-- 11. GUI 2: MENU POSISI CARRY (DAFTAR 8 POSISI + POSE)
 ---------------------------------------------------------------------
 local carryFrame = Instance.new("Frame")
 carryFrame.Name = "CarryMenuFrame"
@@ -1047,7 +989,7 @@ cLayout.Padding = UDim.new(0, 6)
 cLayout.Parent = carryScroll
 
 ---------------------------------------------------------------------
--- 11. KONEKSI EVENT TOMBOL GUI 1 & GUI 2
+-- 12. KONEKSI EVENT TOMBOL GUI 1 & GUI 2
 ---------------------------------------------------------------------
 local function updateStatus(text, color)
 	statusLbl.Text = text
