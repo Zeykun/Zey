@@ -1,3 +1,6 @@
+-- LocalScript: Full Graphics & Shader Studio V2 (Glossy Avatar + Vignette + Water + Keybind)
+-- Tempatkan di: StarterPlayer > StarterPlayerScripts
+
 local Players = game:GetService("Players")
 local Lighting = game:GetService("Lighting")
 local UserInputService = game:GetService("UserInputService")
@@ -6,6 +9,7 @@ local RunService = game:GetService("RunService")
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
 local camera = workspace.CurrentCamera
+local terrain = workspace:FindFirstChildOfClass("Terrain")
 
 -- Hapus GUI lama jika script dijalankan ulang
 if playerGui:FindFirstChild("GraphicsProGUI") then
@@ -29,9 +33,16 @@ local DefaultLighting = {
 	OutdoorAmbient = Lighting.OutdoorAmbient,
 }
 
+local DefaultWater = {
+	Reflectance = terrain and terrain.WaterReflectance or 0.5,
+	Transparency = terrain and terrain.WaterTransparency or 0.3,
+	WaveSize = terrain and terrain.WaterWaveSize or 0.15,
+}
+
 local DefaultFOV = camera.FieldOfView
 local SavedMaterials = {}
 local SavedTextures = {}
+local SavedAvatarParts = {}
 
 ---------------------------------------------------------------------
 -- 2. INISIALISASI POST-PROCESSING EFFECTS (CLIENT-SIDE)
@@ -55,10 +66,124 @@ local Blur = getOrCreateEffect("BlurEffect", "CustomGFX_Blur")
 local Atmo = getOrCreateEffect("Atmosphere", "CustomGFX_Atmo")
 
 ---------------------------------------------------------------------
--- 3. DATA & KONFIGURASI PENGATURAN PRO MODE
+-- 3. FUNGSI AVATAR MENGKILAP (GLOSSY / WET SHADER EFFECT)
 ---------------------------------------------------------------------
--- Struktur setiap parameter grafik
+local currentGlossLevel = 0
+
+local function applyAvatarGloss(level)
+	currentGlossLevel = level
+	local char = player.Character
+	if not char then return end
+
+	for _, part in ipairs(char:GetDescendants()) do
+		if part:IsA("BasePart") and part.Name ~= "HumanoidRootPart" then
+			if not SavedAvatarParts[part] then
+				SavedAvatarParts[part] = {
+					Material = part.Material,
+					Reflectance = part.Reflectance
+				}
+			end
+
+			if level <= 0 then
+				-- Kembalikan ke tampilan asli avatar
+				part.Material = SavedAvatarParts[part].Material
+				part.Reflectance = SavedAvatarParts[part].Reflectance
+			else
+				-- SmoothPlastic / Foil + Reflectance bikin pantulan cahaya tajam di badan & aksesoris
+				part.Material = (level >= 0.65) and Enum.Material.Foil or Enum.Material.SmoothPlastic
+				part.Reflectance = math.clamp(level * 0.65, 0, 0.75)
+			end
+		end
+	end
+end
+
+-- Otomatis terapkan ulang kilau jika karakter respawn
+player.CharacterAdded:Connect(function()
+	task.wait(0.5)
+	table.clear(SavedAvatarParts)
+	if currentGlossLevel > 0 then
+		applyAvatarGloss(currentGlossLevel)
+	end
+end)
+
+---------------------------------------------------------------------
+-- 4. BUAT GUI UTAMA & OVERLAY VIGNETTE
+---------------------------------------------------------------------
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "GraphicsProGUI"
+screenGui.ResetOnSpawn = false
+screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+screenGui.Parent = playerGui
+
+-- Overlay Vignette (Pinggiran layar gelap sinematik)
+local vignetteFrame = Instance.new("Frame")
+vignetteFrame.Name = "VignetteOverlay"
+vignetteFrame.Size = UDim2.new(1, 0, 1, 0)
+vignetteFrame.BackgroundColor3 = Color3.new(0, 0, 0)
+vignetteFrame.BackgroundTransparency = 1
+vignetteFrame.BorderSizePixel = 0
+vignetteFrame.ZIndex = 0
+vignetteFrame.Active = false
+vignetteFrame.Parent = screenGui
+
+local vignetteStroke = Instance.new("UIStroke")
+vignetteStroke.Color = Color3.new(0, 0, 0)
+vignetteStroke.Thickness = 0
+vignetteStroke.Transparency = 1
+vignetteStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+vignetteStroke.Parent = vignetteFrame
+
+local vignetteGradient = Instance.new("UIGradient")
+vignetteGradient.Transparency = NumberSequence.new({
+	NumberSequenceKeypoint.new(0, 1),
+	NumberSequenceKeypoint.new(0.65, 1),
+	NumberSequenceKeypoint.new(1, 0)
+})
+vignetteGradient.Parent = vignetteFrame
+
+local function applyVignette(intensity)
+	-- Menggelapkan sudut & tepi layar secara halus tanpa menghalangi sentuhan
+	if intensity <= 0 then
+		vignetteFrame.BackgroundTransparency = 1
+		vignetteStroke.Thickness = 0
+		vignetteStroke.Transparency = 1
+	else
+		vignetteFrame.BackgroundTransparency = 1 - (intensity * 0.22)
+		vignetteStroke.Thickness = intensity * 65
+		vignetteStroke.Transparency = 1 - (intensity * 0.75)
+	end
+end
+
+---------------------------------------------------------------------
+-- 5. DATA & KONFIGURASI PENGATURAN PRO MODE (LENGKAP)
+---------------------------------------------------------------------
 local SettingsList = {
+	{
+		Id = "AvatarGloss",
+		Name = "Avatar Mengkilap (Glossy)",
+		Category = "Karakter",
+		Min = 0, Max = 1, Default = 0, Step = 0.05,
+		Apply = function(val) applyAvatarGloss(val) end
+	},
+	{
+		Id = "Vignette",
+		Name = "Vignette (Pinggiran Sinematik)",
+		Category = "Layar",
+		Min = 0, Max = 1, Default = 0, Step = 0.05,
+		Apply = function(val) applyVignette(val) end
+	},
+	{
+		Id = "WaterReflect",
+		Name = "Water Reflectance (Pantulan Air)",
+		Category = "Dunia",
+		Min = 0, Max = 1, Default = DefaultWater.Reflectance, Step = 0.05,
+		Apply = function(val)
+			if terrain then
+				terrain.WaterReflectance = val
+				terrain.WaterTransparency = math.clamp(0.4 - (val * 0.25), 0.1, 0.8)
+			end
+		end
+	},
 	{
 		Id = "FOV",
 		Name = "Kamera Jauh / Dekat (FOV)",
@@ -226,7 +351,6 @@ local SettingsList = {
 	}
 }
 
--- Simpan nilai aktif saat ini
 local CurrentValues = {}
 for _, item in ipairs(SettingsList) do
 	CurrentValues[item.Id] = item.Default
@@ -236,7 +360,6 @@ local function applySettingById(id, value)
 	for _, item in ipairs(SettingsList) do
 		if item.Id == id then
 			local clamped = math.clamp(value, item.Min, item.Max)
-			-- Bulatkan sesuai presisi step
 			clamped = math.floor((clamped / item.Step) + 0.5) * item.Step
 			clamped = tonumber(string.format("%.2f", clamped))
 			CurrentValues[id] = clamped
@@ -248,7 +371,7 @@ local function applySettingById(id, value)
 end
 
 ---------------------------------------------------------------------
--- 4. FUNGSI 4 MODE UTAMA (ANTI-LAG, NORMAL, HD/DLSS5, PRO)
+-- 6. FUNGSI 4 MODE UTAMA (ANTI-LAG, NORMAL, HD/DLSS5, PRO)
 ---------------------------------------------------------------------
 local isAntiLagActive = false
 
@@ -256,7 +379,7 @@ local function togglePotatoTextures(enable)
 	if enable and not isAntiLagActive then
 		isAntiLagActive = true
 		for _, obj in ipairs(workspace:GetDescendants()) do
-			if obj:IsA("BasePart") then
+			if obj:IsA("BasePart") and (not player.Character or not obj:IsDescendantOf(player.Character)) then
 				SavedMaterials[obj] = obj.Material
 				obj.Material = Enum.Material.SmoothPlastic
 				obj.CastShadow = false
@@ -299,6 +422,9 @@ local function setModeAntiLag()
 	Blur.Enabled = false
 	Atmo.Density = 0
 	
+	applySettingById("AvatarGloss", 0)
+	applySettingById("Vignette", 0)
+	applySettingById("WaterReflect", 0)
 	applySettingById("ShadowSoftness", 0)
 	applySettingById("Brightness", 1.5)
 	applySettingById("Saturation", 0)
@@ -309,6 +435,10 @@ local function setModeNormal()
 	togglePotatoTextures(false)
 	for prop, val in pairs(DefaultLighting) do
 		Lighting[prop] = val
+	end
+	if terrain then
+		terrain.WaterReflectance = DefaultWater.Reflectance
+		terrain.WaterTransparency = DefaultWater.Transparency
 	end
 	camera.FieldOfView = DefaultFOV
 	
@@ -324,6 +454,9 @@ local function setModeNormal()
 	Blur.Enabled = false
 	Atmo.Density = 0.25
 
+	applyAvatarGloss(0)
+	applyVignette(0)
+
 	for _, item in ipairs(SettingsList) do
 		CurrentValues[item.Id] = item.Default
 	end
@@ -332,12 +465,12 @@ end
 local function setModeHD_DLSS5()
 	togglePotatoTextures(false)
 	
-	-- Simulasi Fake DLSS5 / Next-Gen Color Grading & Sharp Lighting
+	-- Color Grading & RayTracing Lighting ala DLSS 5
 	CC.Enabled = true
 	applySettingById("Contrast", 0.28)
 	applySettingById("Saturation", 0.32)
 	applySettingById("CCBrightness", 0.03)
-	applySettingById("ColorTemp", 0.15) -- Sedikit warm golden cinematic
+	applySettingById("ColorTemp", 0.15)
 	
 	applySettingById("Brightness", 2.6)
 	applySettingById("Exposure", 0.15)
@@ -345,12 +478,17 @@ local function setModeHD_DLSS5()
 	applySettingById("Diffuse", 1)
 	applySettingById("Specular", 1)
 	
-	-- Bloom & SunRays halus ala RayTracing
+	-- Kilau Avatar, Air & Vignette Otomatis Aktif di Mode HD
+	applySettingById("AvatarGloss", 0.45)
+	applySettingById("WaterReflect", 1)
+	applySettingById("Vignette", 0.35)
+	
+	-- Bloom & SunRays halus
 	applySettingById("BloomIntensity", 0.45)
 	applySettingById("BloomThreshold", 1.2)
 	applySettingById("SunRays", 0.25)
 	
-	-- Bokeh halus di kejauhan agar terlihat tajam di dekat karakter
+	-- Bokeh halus di kejauhan
 	applySettingById("BokehIntensity", 0.2)
 	applySettingById("BokehNear", 0)
 	applySettingById("BokehFocus", 35)
@@ -359,15 +497,8 @@ local function setModeHD_DLSS5()
 end
 
 ---------------------------------------------------------------------
--- 5. SISTEM PEMBUAT GUI (FREEFORM DRAGGABLE + MINIMIZE + CLOSE)
+-- 7. HELPER GUI (DRAGGABLE + BUTTON STYLING)
 ---------------------------------------------------------------------
-local screenGui = Instance.new("ScreenGui")
-screenGui.Name = "GraphicsProGUI"
-screenGui.ResetOnSpawn = false
-screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-screenGui.Parent = playerGui
-
--- Helper fungsi untuk membuat Frame bisa digeser bebas (Support PC & Mobile)
 local function makeDraggable(frame, dragHandle)
 	local dragging = false
 	local dragInput, dragStart, startPos
@@ -403,7 +534,6 @@ local function makeDraggable(frame, dragHandle)
 	end)
 end
 
--- Helper membuat tombol modern
 local function createStyledButton(parent, text, bgColor, size, pos)
 	local btn = Instance.new("TextButton")
 	btn.Size = size
@@ -423,14 +553,28 @@ local function createStyledButton(parent, text, bgColor, size, pos)
 end
 
 ---------------------------------------------------------------------
--- 6. GUI 1: MENU UTAMA (4 MODE)
+-- 8. TOMBOL BUKA ULANG (FLOATING MINI ICON SAAT GUI DITUTUP)
+---------------------------------------------------------------------
+local reopenBtn = createStyledButton(screenGui, "GFX", Color3.fromRGB(35, 115, 185), UDim2.new(0, 48, 0, 32), UDim2.new(0.02, 0, 0.15, 0))
+reopenBtn.Visible = false
+reopenBtn.ZIndex = 10
+makeDraggable(reopenBtn, reopenBtn)
+
+local reopenStroke = Instance.new("UIStroke")
+reopenStroke.Color = Color3.fromRGB(255, 255, 255)
+reopenStroke.Thickness = 1.2
+reopenStroke.Parent = reopenBtn
+
+---------------------------------------------------------------------
+-- 9. GUI 1: MENU UTAMA (4 MODE)
 ---------------------------------------------------------------------
 local mainFrame = Instance.new("Frame")
 mainFrame.Name = "MainFrame"
-mainFrame.Size = UDim2.new(0, 260, 0, 245)
+mainFrame.Size = UDim2.new(0, 265, 0, 260)
 mainFrame.Position = UDim2.new(0.03, 0, 0.25, 0)
 mainFrame.BackgroundColor3 = Color3.fromRGB(22, 24, 30)
 mainFrame.BorderSizePixel = 0
+mainFrame.ZIndex = 2
 mainFrame.Parent = screenGui
 
 local mainCorner = Instance.new("UICorner")
@@ -442,7 +586,6 @@ mainStroke.Color = Color3.fromRGB(60, 65, 80)
 mainStroke.Thickness = 1.5
 mainStroke.Parent = mainFrame
 
--- Top Bar GUI Utama
 local mainTopBar = Instance.new("Frame")
 mainTopBar.Size = UDim2.new(1, 0, 0, 34)
 mainTopBar.BackgroundColor3 = Color3.fromRGB(32, 35, 45)
@@ -469,7 +612,6 @@ local btnCloseMain = createStyledButton(mainTopBar, "X", Color3.fromRGB(190, 55,
 
 makeDraggable(mainFrame, mainTopBar)
 
--- Kontainer Isi GUI Utama
 local mainBody = Instance.new("Frame")
 mainBody.Size = UDim2.new(1, -20, 1, -44)
 mainBody.Position = UDim2.new(0, 10, 0, 38)
@@ -485,30 +627,39 @@ statusLabel.Font = Enum.Font.GothamSemibold
 statusLabel.TextSize = 12
 statusLabel.Parent = mainBody
 
--- 4 Tombol Mode
-local btnAntiLag = createStyledButton(mainBody, "1. Anti-Lag (Grafik Burik FPS)", Color3.fromRGB(48, 54, 68), UDim2.new(1, 0, 0, 38), UDim2.new(0, 0, 0, 25))
-local btnNormal  = createStyledButton(mainBody, "2. Normal (Reset Awal)", Color3.fromRGB(48, 54, 68), UDim2.new(1, 0, 0, 38), UDim2.new(0, 0, 0, 70))
-local btnHD      = createStyledButton(mainBody, "3. HD (Fake DLSS 5 + CC)", Color3.fromRGB(35, 115, 185), UDim2.new(1, 0, 0, 38), UDim2.new(0, 0, 0, 115))
-local btnPro     = createStyledButton(mainBody, "4. Pro Mode (Full Custom) >", Color3.fromRGB(125, 65, 195), UDim2.new(1, 0, 0, 38), UDim2.new(0, 0, 0, 160))
+local btnAntiLag = createStyledButton(mainBody, "1. Anti-Lag (Grafik Burik FPS)", Color3.fromRGB(48, 54, 68), UDim2.new(1, 0, 0, 36), UDim2.new(0, 0, 0, 24))
+local btnNormal  = createStyledButton(mainBody, "2. Normal (Reset Awal)", Color3.fromRGB(48, 54, 68), UDim2.new(1, 0, 0, 36), UDim2.new(0, 0, 0, 66))
+local btnHD      = createStyledButton(mainBody, "3. HD (DLSS 5 + Glossy Avatar)", Color3.fromRGB(35, 115, 185), UDim2.new(1, 0, 0, 36), UDim2.new(0, 0, 0, 108))
+local btnPro     = createStyledButton(mainBody, "4. Pro Mode (Full Custom) >", Color3.fromRGB(125, 65, 195), UDim2.new(1, 0, 0, 36), UDim2.new(0, 0, 0, 150))
 
--- Logika Minimize & Close GUI Utama
+local keyHintLabel = Instance.new("TextLabel")
+keyHintLabel.Size = UDim2.new(1, 0, 0, 18)
+keyHintLabel.Position = UDim2.new(0, 0, 0, 192)
+keyHintLabel.BackgroundTransparency = 1
+keyHintLabel.Text = "Keybind Hide/Show: [K] atau [RightCtrl]"
+keyHintLabel.TextColor3 = Color3.fromRGB(120, 130, 150)
+keyHintLabel.Font = Enum.Font.Gotham
+keyHintLabel.TextSize = 11
+keyHintLabel.Parent = mainBody
+
 local isMainMinimized = false
 btnMinMain.MouseButton1Click:Connect(function()
 	isMainMinimized = not isMainMinimized
 	mainBody.Visible = not isMainMinimized
-	mainFrame.Size = isMainMinimized and UDim2.new(0, 260, 0, 34) or UDim2.new(0, 260, 0, 245)
+	mainFrame.Size = isMainMinimized and UDim2.new(0, 265, 0, 34) or UDim2.new(0, 265, 0, 260)
 	btnMinMain.Text = isMainMinimized and "+" or "-"
 end)
 
 ---------------------------------------------------------------------
--- 7. GUI 2: PANEL PRO MODE (DAFTAR LENGKAP PENGATURAN GRAFIK)
+-- 10. GUI 2: PANEL PRO MODE (DAFTAR LENGKAP PENGATURAN GRAFIK)
 ---------------------------------------------------------------------
 local proFrame = Instance.new("Frame")
 proFrame.Name = "ProFrame"
-proFrame.Size = UDim2.new(0, 290, 0, 360)
-proFrame.Position = UDim2.new(0.24, 0, 0.2, 0)
+proFrame.Size = UDim2.new(0, 295, 0, 365)
+proFrame.Position = UDim2.new(0.25, 0, 0.2, 0)
 proFrame.BackgroundColor3 = Color3.fromRGB(22, 24, 30)
 proFrame.Visible = false
+proFrame.ZIndex = 2
 proFrame.Parent = screenGui
 
 local proCorner = Instance.new("UICorner")
@@ -562,7 +713,7 @@ local isProMinimized = false
 btnMinPro.MouseButton1Click:Connect(function()
 	isProMinimized = not isProMinimized
 	proScroll.Visible = not isProMinimized
-	proFrame.Size = isProMinimized and UDim2.new(0, 290, 0, 34) or UDim2.new(0, 290, 0, 360)
+	proFrame.Size = isProMinimized and UDim2.new(0, 295, 0, 34) or UDim2.new(0, 295, 0, 365)
 	btnMinPro.Text = isProMinimized and "+" or "-"
 end)
 
@@ -571,14 +722,15 @@ btnClosePro.MouseButton1Click:Connect(function()
 end)
 
 ---------------------------------------------------------------------
--- 8. GUI 3: POP-UP EDITOR PENGATURAN (SWIPE KIRI-KANAN + INPUT MANUAL)
+-- 11. GUI 3: POP-UP EDITOR PENGATURAN (SWIPE KIRI-KANAN + INPUT MANUAL)
 ---------------------------------------------------------------------
 local editorFrame = Instance.new("Frame")
 editorFrame.Name = "EditorFrame"
 editorFrame.Size = UDim2.new(0, 300, 0, 175)
-editorFrame.Position = UDim2.new(0.48, 0, 0.3, 0)
+editorFrame.Position = UDim2.new(0.49, 0, 0.3, 0)
 editorFrame.BackgroundColor3 = Color3.fromRGB(25, 28, 36)
 editorFrame.Visible = false
+editorFrame.ZIndex = 2
 editorFrame.Parent = screenGui
 
 local edCorner = Instance.new("UICorner")
@@ -634,7 +786,6 @@ btnCloseEd.MouseButton1Click:Connect(function()
 	editorFrame.Visible = false
 end)
 
--- Elemen di dalam Editor (Info Range, Kotak Ketik Angka, & Slider Swap Kiri-Kanan)
 local rangeInfoLabel = Instance.new("TextLabel")
 rangeInfoLabel.Size = UDim2.new(1, 0, 0, 20)
 rangeInfoLabel.BackgroundTransparency = 1
@@ -662,7 +813,6 @@ boxCorner.Parent = valueTextBox
 
 local btnResetSingle = createStyledButton(edBody, "Reset", Color3.fromRGB(70, 75, 90), UDim2.new(0.32, 0, 0, 32), UDim2.new(0.68, 0, 0, 24))
 
--- Area Slider (Swap Kiri - Kanan)
 local sliderBg = Instance.new("Frame")
 sliderBg.Size = UDim2.new(1, 0, 0, 26)
 sliderBg.Position = UDim2.new(0, 0, 0, 72)
@@ -704,7 +854,7 @@ swipeHint.TextSize = 11
 swipeHint.Parent = edBody
 
 ---------------------------------------------------------------------
--- 9. LOGIKA SINKRONISASI SLIDER, TEXTBOX & TOMBOL PRO
+-- 12. LOGIKA SINKRONISASI SLIDER, TEXTBOX & TOMBOL PRO
 ---------------------------------------------------------------------
 local activeSetting = nil
 local isSliding = false
@@ -739,7 +889,6 @@ local function openSettingEditor(settingItem)
 	updateEditorVisuals(CurrentValues[settingItem.Id])
 end
 
--- Fungsi hitung nilai dari posisi sentuhan/mouse pada slider
 local function processSliderInput(inputPos)
 	if not activeSetting then return end
 	local relX = inputPos.X - sliderBg.AbsolutePosition.X
@@ -768,7 +917,6 @@ UserInputService.InputEnded:Connect(function(input)
 	end
 end)
 
--- Input angka manual via keyboard
 valueTextBox.FocusLost:Connect(function()
 	if not activeSetting then return end
 	local num = tonumber(valueTextBox.Text)
@@ -780,14 +928,12 @@ valueTextBox.FocusLost:Connect(function()
 	end
 end)
 
--- Reset nilai parameter aktif ke default
 btnResetSingle.MouseButton1Click:Connect(function()
 	if not activeSetting then return end
 	local applied = applySettingById(activeSetting.Id, activeSetting.Default)
 	updateEditorVisuals(applied)
 end)
 
--- Generate tombol-tombol di GUI 2 (Pro Mode)
 for _, item in ipairs(SettingsList) do
 	local rowBtn = Instance.new("TextButton")
 	rowBtn.Size = UDim2.new(1, -6, 0, 36)
@@ -841,8 +987,17 @@ local function refreshAllProLabels()
 end
 
 ---------------------------------------------------------------------
--- 10. EVENT TOMBOL 4 MODE UTAMA & TUTUP SEMUA GUI
+-- 13. EVENT TOMBOL 4 MODE, HIDE/SHOW & KEYBIND
 ---------------------------------------------------------------------
+local function toggleMainVisibility(show)
+	mainFrame.Visible = show
+	reopenBtn.Visible = not show
+	if not show then
+		proFrame.Visible = false
+		editorFrame.Visible = false
+	end
+end
+
 btnAntiLag.MouseButton1Click:Connect(function()
 	setModeAntiLag()
 	statusLabel.Text = "Mode Aktif: Anti-Lag (FPS Boost)"
@@ -857,7 +1012,7 @@ end)
 
 btnHD.MouseButton1Click:Connect(function()
 	setModeHD_DLSS5()
-	statusLabel.Text = "Mode Aktif: HD (Fake DLSS 5)"
+	statusLabel.Text = "Mode Aktif: HD (DLSS 5 + Glossy)"
 	refreshAllProLabels()
 end)
 
@@ -867,6 +1022,19 @@ btnPro.MouseButton1Click:Connect(function()
 	refreshAllProLabels()
 end)
 
+-- Tombol X pada GUI Utama menyembunyikan menu & memunculkan ikon kecil "GFX"
 btnCloseMain.MouseButton1Click:Connect(function()
-	screenGui:Destroy()
+	toggleMainVisibility(false)
+end)
+
+reopenBtn.MouseButton1Click:Connect(function()
+	toggleMainVisibility(true)
+end)
+
+-- Keybind Keyboard (K atau RightCtrl) untuk memunculkan/menyembunyikan GUI
+UserInputService.InputBegan:Connect(function(input, gameProcessed)
+	if gameProcessed then return end
+	if input.KeyCode == Enum.KeyCode.K or input.KeyCode == Enum.KeyCode.RightControl then
+		toggleMainVisibility(not mainFrame.Visible)
+	end
 end)
