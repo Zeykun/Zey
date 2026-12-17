@@ -5,7 +5,7 @@ local RunService = game:GetService("RunService")
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
 
--- Hapus GUI & Bot lama jika script dijalankan ulang
+-- Bersihkan GUI & Bot lama jika script dijalankan ulang
 if playerGui:FindFirstChild("AvatarBotGUI") then
 	playerGui.AvatarBotGUI:Destroy()
 end
@@ -14,26 +14,265 @@ if workspace:FindFirstChild("ClientAvatarBot_" .. player.Name) then
 end
 
 ---------------------------------------------------------------------
--- 1. VARIABEL STATE BOT & CARRY
+-- 1. VARIABEL STATE & PENYIMPAN MOTOR6D ASLI
 ---------------------------------------------------------------------
 local currentBot = nil
 local carryWeld = nil
 local isCarrying = false
-local carryMode = "Punggung" -- "Punggung" atau "Samping"
+local isFollowing = false
+local activeCarryPreset = nil
+
+local SavedBotMotors = {}
+local SavedMyMotors = {}
+local animTime = 0
 
 ---------------------------------------------------------------------
--- 2. FUNGSI SPAWN & HAPUS AVATAR BOT DARI USERNAME
+-- 2. DAFTAR 8 POSISI CARRY & POSE CUSTOM (TIDAK KAKU)
 ---------------------------------------------------------------------
-local function removeBot()
+local CarryPresets = {
+	{
+		Id = "Piggyback",
+		Name = "1. Gendong Punggung (Piggyback)",
+		Desc = "Bot duduk di punggung dengan tangan merangkul leher",
+		Offset = CFrame.new(0, 0.35, 1.15),
+		Sit = true,
+		AnimateJoints = function(t, isMoving)
+			local bob = isMoving and math.sin(t * 12) * 0.06 or math.sin(t * 2.5) * 0.02
+			return {
+				-- Pose Bot
+				Bot = {
+					RightShoulder = CFrame.Angles(math.rad(115 + bob * 30), math.rad(-15), math.rad(-25)),
+					LeftShoulder  = CFrame.Angles(math.rad(115 + bob * 30), math.rad(15), math.rad(25)),
+					RightHip      = CFrame.Angles(math.rad(75), math.rad(15), math.rad(18)),
+					LeftHip       = CFrame.Angles(math.rad(75), math.rad(-15), math.rad(-18)),
+					Neck          = CFrame.Angles(math.rad(-10), math.rad(math.sin(t * 1.5) * 8), 0),
+				},
+				-- Pose Pemain (Tangan ke belakang menahan kaki bot)
+				Player = {
+					RightShoulder = CFrame.Angles(math.rad(-35), math.rad(10), math.rad(15)),
+					LeftShoulder  = CFrame.Angles(math.rad(-35), math.rad(-10), math.rad(-15)),
+				}
+			}
+		end
+	},
+	{
+		Id = "Bridal",
+		Name = "2. Gendong Depan (Bridal Carry)",
+		Desc = "Bot digendong menyamping di depan dada ala pasangan",
+		Offset = CFrame.new(0, 0.25, -1.25) * CFrame.Angles(0, math.rad(90), math.rad(12)),
+		Sit = true,
+		AnimateJoints = function(t, isMoving)
+			local sway = isMoving and math.sin(t * 11) * 0.05 or math.sin(t * 2) * 0.02
+			return {
+				Bot = {
+					RightShoulder = CFrame.Angles(math.rad(95), math.rad(20), math.rad(-35)),
+					LeftShoulder  = CFrame.Angles(math.rad(65), math.rad(-10), math.rad(20)),
+					RightHip      = CFrame.Angles(math.rad(85), math.rad(5), math.rad(8)),
+					LeftHip       = CFrame.Angles(math.rad(80), math.rad(-5), math.rad(-8)),
+					Neck          = CFrame.Angles(math.rad(5), math.rad(-25 + sway * 40), math.rad(-10)),
+				},
+				Player = {
+					RightShoulder = CFrame.Angles(math.rad(75 + sway * 25), math.rad(-15), math.rad(-20)),
+					LeftShoulder  = CFrame.Angles(math.rad(75 + sway * 25), math.rad(15), math.rad(20)),
+				}
+			}
+		end
+	},
+	{
+		Id = "HandHolding",
+		Name = "3. Gandeng Tangan (Hand Holding)",
+		Desc = "Berjalan berdampingan sambil bergandengan tangan & ayunan alami",
+		Offset = CFrame.new(2.15, 0, 0.1),
+		Sit = false,
+		AnimateJoints = function(t, isMoving)
+			local swing = isMoving and math.sin(t * 9) * 0.35 or math.sin(t * 2.2) * 0.06
+			local legSwing = isMoving and math.sin(t * 9) * 0.55 or 0
+			return {
+				Bot = {
+					-- Tangan kiri bot menggandeng tangan kanan player
+					LeftShoulder  = CFrame.Angles(math.rad(32 + swing * 25), 0, math.rad(-18)),
+					RightShoulder = CFrame.Angles(-legSwing * 0.7, 0, math.rad(8)),
+					RightHip      = CFrame.Angles(legSwing, 0, 0),
+					LeftHip       = CFrame.Angles(-legSwing, 0, 0),
+					Neck          = CFrame.Angles(0, math.rad(12 + math.sin(t * 1.5) * 6), 0),
+				},
+				Player = {
+					RightShoulder = CFrame.Angles(math.rad(32 + swing * 25), 0, math.rad(18)),
+				}
+			}
+		end
+	},
+	{
+		Id = "ShoulderRide",
+		Name = "4. Duduk di Bahu (Shoulder Ride)",
+		Desc = "Bot duduk tinggi di atas kedua bahumu",
+		Offset = CFrame.new(0, 2.35, 0.15),
+		Sit = true,
+		AnimateJoints = function(t, isMoving)
+			local bounce = isMoving and math.sin(t * 11) * 0.08 or math.sin(t * 2) * 0.02
+			return {
+				Bot = {
+					RightShoulder = CFrame.Angles(math.rad(145 + bounce * 30), 0, math.rad(15)),
+					LeftShoulder  = CFrame.Angles(math.rad(145 - bounce * 30), 0, math.rad(-15)),
+					RightHip      = CFrame.Angles(math.rad(85), math.rad(12), math.rad(12)),
+					LeftHip       = CFrame.Angles(math.rad(85), math.rad(-12), math.rad(-12)),
+				},
+				Player = {
+					RightShoulder = CFrame.Angles(math.rad(135), 0, math.rad(-15)),
+					LeftShoulder  = CFrame.Angles(math.rad(135), 0, math.rad(15)),
+				}
+			}
+		end
+	},
+	{
+		Id = "Fireman",
+		Name = "5. Panggul di Satu Bahu (Fireman)",
+		Desc = "Bot dipanggul tengkurap di bahu kanan",
+		Offset = CFrame.new(1.05, 1.35, 0.2) * CFrame.Angles(math.rad(-85), math.rad(180), math.rad(10)),
+		Sit = false,
+		AnimateJoints = function(t, isMoving)
+			local dangle = isMoving and math.sin(t * 12) * 0.18 or math.sin(t * 2) * 0.04
+			return {
+				Bot = {
+					RightShoulder = CFrame.Angles(math.rad(25 + dangle * 20), 0, math.rad(12)),
+					LeftShoulder  = CFrame.Angles(math.rad(25 - dangle * 20), 0, math.rad(-12)),
+					RightHip      = CFrame.Angles(math.rad(35 + dangle * 25), 0, 0),
+					LeftHip       = CFrame.Angles(math.rad(35 - dangle * 25), 0, 0),
+				},
+				Player = {
+					RightShoulder = CFrame.Angles(math.rad(85), math.rad(-20), math.rad(-15)),
+				}
+			}
+		end
+	},
+	{
+		Id = "SideHug",
+		Name = "6. Gendong Samping Pinggang",
+		Desc = "Bot digendong di sisi kanan pinggang sambil berpegangan",
+		Offset = CFrame.new(1.35, 0.35, -0.35) * CFrame.Angles(0, math.rad(-55), 0),
+		Sit = true,
+		AnimateJoints = function(t, isMoving)
+			local bob = isMoving and math.sin(t * 11) * 0.05 or 0
+			return {
+				Bot = {
+					LeftShoulder  = CFrame.Angles(math.rad(105 + bob * 25), math.rad(15), math.rad(25)),
+					RightShoulder = CFrame.Angles(math.rad(20), 0, math.rad(15)),
+					RightHip      = CFrame.Angles(math.rad(80), math.rad(15), math.rad(10)),
+					LeftHip       = CFrame.Angles(math.rad(80), math.rad(-15), math.rad(-10)),
+				},
+				Player = {
+					RightShoulder = CFrame.Angles(math.rad(55), math.rad(-25), math.rad(-20)),
+				}
+			}
+		end
+	},
+	{
+		Id = "BackHug",
+		Name = "7. Peluk dari Belakang (Back Hug)",
+		Desc = "Bot menempel di belakang memeluk pinggangmu sambil ikut jalan",
+		Offset = CFrame.new(0, 0, 0.95),
+		Sit = false,
+		AnimateJoints = function(t, isMoving)
+			local step = isMoving and math.sin(t * 10) * 0.45 or 0
+			return {
+				Bot = {
+					RightShoulder = CFrame.Angles(math.rad(75), math.rad(-20), math.rad(-28)),
+					LeftShoulder  = CFrame.Angles(math.rad(75), math.rad(20), math.rad(28)),
+					RightHip      = CFrame.Angles(step, 0, 0),
+					LeftHip       = CFrame.Angles(-step, 0, 0),
+					Neck          = CFrame.Angles(0, math.rad(15), math.rad(-8)),
+				},
+				Player = {}
+			}
+		end
+	},
+	{
+		Id = "HeadSit",
+		Name = "8. Duduk Santai di Kepala (Mini Top)",
+		Desc = "Bot duduk santai di atas kepala sambil menggoyangkan kaki",
+		Offset = CFrame.new(0, 3.15, -0.1),
+		Sit = true,
+		AnimateJoints = function(t, isMoving)
+			local kick = math.sin(t * 4) * 0.25
+			return {
+				Bot = {
+					RightShoulder = CFrame.Angles(math.rad(-15), 0, math.rad(22)),
+					LeftShoulder  = CFrame.Angles(math.rad(-15), 0, math.rad(-22)),
+					RightHip      = CFrame.Angles(math.rad(85) + kick, 0, math.rad(6)),
+					LeftHip       = CFrame.Angles(math.rad(85) - kick, 0, math.rad(-6)),
+				},
+				Player = {}
+			}
+		end
+	}
+}
+
+---------------------------------------------------------------------
+-- 3. HELPER MOTOR6D (MENGATUR POSE SENDI R6 & R15 SECARA HALUS)
+---------------------------------------------------------------------
+local function cacheMotors(model, storageTable)
+	table.clear(storageTable)
+	if not model then return end
+	for _, desc in ipairs(model:GetDescendants()) do
+		if desc:IsA("Motor6D") then
+			storageTable[desc.Name] = {
+				Motor = desc,
+				OrigC0 = desc.C0
+			}
+		end
+	end
+end
+
+local function resetMotors(storageTable)
+	for _, data in pairs(storageTable) do
+		if data.Motor and data.Motor.Parent then
+			data.Motor.C0 = data.OrigC0
+		end
+	end
+end
+
+local function applyJointRotations(storageTable, poseMap)
+	if not poseMap then return end
+	for jointName, rotCFrame in pairs(poseMap) do
+		local data = storageTable[jointName]
+		if data and data.Motor and data.Motor.Parent then
+			data.Motor.C0 = data.OrigC0 * rotCFrame
+		end
+	end
+end
+
+---------------------------------------------------------------------
+-- 4. FUNGSI SPAWN, STOP & HAPUS BOT
+---------------------------------------------------------------------
+local function stopAllModes()
 	isCarrying = false
+	isFollowing = false
+	activeCarryPreset = nil
+
 	if carryWeld then
 		carryWeld:Destroy()
 		carryWeld = nil
 	end
+
+	resetMotors(SavedBotMotors)
+	resetMotors(SavedMyMotors)
+
+	if currentBot and currentBot.Parent then
+		local botHum = currentBot:FindFirstChildOfClass("Humanoid")
+		if botHum then
+			botHum.Sit = false
+			botHum.PlatformStand = false
+		end
+	end
+end
+
+local function removeBot()
+	stopAllModes()
 	if currentBot then
 		currentBot:Destroy()
 		currentBot = nil
 	end
+	table.clear(SavedBotMotors)
 end
 
 local function spawnAvatarByUsername(username, statusCallback)
@@ -42,7 +281,7 @@ local function spawnAvatarByUsername(username, statusCallback)
 		return
 	end
 
-	username = username:match("^%s*(.-)%s*$") -- Hapus spasi depan/belakang
+	username = username:match("^%s*(.-)%s*$")
 	statusCallback("Mencari user: " .. username .. "...", Color3.fromRGB(255, 210, 90))
 
 	local successId, userId = pcall(function()
@@ -65,7 +304,6 @@ local function spawnAvatarByUsername(username, statusCallback)
 		return
 	end
 
-	-- Hapus bot lama sebelum memunculkan yang baru
 	removeBot()
 
 	botModel.Name = "ClientAvatarBot_" .. player.Name
@@ -75,16 +313,16 @@ local function spawnAvatarByUsername(username, statusCallback)
 	if botHum then
 		botHum.DisplayName = username
 		botHum.WalkSpeed = 16
+		botHum.JumpPower = 50
+		botHum.UseJumpPower = true
 	end
 
-	-- Posisikan bot di depan karakter pemain
 	local myChar = player.Character
 	local myRoot = myChar and myChar:FindFirstChild("HumanoidRootPart")
 	if myRoot and botRoot then
 		botModel:PivotTo(myRoot.CFrame * CFrame.new(2.5, 0, -2))
 	end
 
-	-- Matikan tabrakan antar-bagian agar tidak mendorong karaktermu saat di-carry
 	for _, part in ipairs(botModel:GetDescendants()) do
 		if part:IsA("BasePart") then
 			part.CanCollide = false
@@ -94,15 +332,20 @@ local function spawnAvatarByUsername(username, statusCallback)
 
 	botModel.Parent = workspace
 	currentBot = botModel
+
+	-- Simpan sendi asli bot & player untuk animasi pose
+	cacheMotors(currentBot, SavedBotMotors)
+	cacheMotors(player.Character, SavedMyMotors)
+
 	statusCallback("Bot aktif: " .. username, Color3.fromRGB(110, 240, 140))
 end
 
 ---------------------------------------------------------------------
--- 3. FUNGSI CARRY / GENDONG BOT
+-- 5. FUNGSI AKTIFKAN POSISI CARRY TERTENTU
 ---------------------------------------------------------------------
-local function setCarryState(enable, statusCallback)
+local function activateCarryPreset(preset, statusCallback)
 	if not currentBot or not currentBot.Parent then
-		statusCallback("Spawn bot dulu sebelum Carry!", Color3.fromRGB(255, 110, 110))
+		statusCallback("Spawn bot dulu!", Color3.fromRGB(255, 110, 110))
 		return false
 	end
 
@@ -112,66 +355,167 @@ local function setCarryState(enable, statusCallback)
 	local botHum = currentBot:FindFirstChildOfClass("Humanoid")
 
 	if not myRoot or not botRoot or not botHum then
-		statusCallback("Karakter tidak ditemukan!", Color3.fromRGB(255, 110, 110))
+		statusCallback("Karakter tidak siap!", Color3.fromRGB(255, 110, 110))
+		return false
+	end
+
+	-- Matikan mode follow jika sedang aktif
+	isFollowing = false
+	if carryWeld then
+		carryWeld:Destroy()
+		carryWeld = nil
+	end
+
+	resetMotors(SavedBotMotors)
+	resetMotors(SavedMyMotors)
+	cacheMotors(currentBot, SavedBotMotors)
+	cacheMotors(myChar, SavedMyMotors)
+
+	isCarrying = true
+	activeCarryPreset = preset
+
+	botHum.Sit = preset.Sit
+	botHum.PlatformStand = true
+
+	for _, part in ipairs(currentBot:GetDescendants()) do
+		if part:IsA("BasePart") then
+			part.CanCollide = false
+			part.Massless = true
+		end
+	end
+
+	botRoot.CFrame = myRoot.CFrame * preset.Offset
+
+	local weld = Instance.new("WeldConstraint")
+	weld.Name = "BotCarryWeld"
+	weld.Part0 = myRoot
+	weld.Part1 = botRoot
+	weld.Parent = botRoot
+	carryWeld = weld
+
+	statusCallback("Carry: " .. preset.Name:gsub("^%d+%.%s*", ""), Color3.fromRGB(110, 240, 140))
+	return true
+end
+
+---------------------------------------------------------------------
+-- 6. FUNGSI FOLLOW MODE (IKUT JALAN, LARI, LONCAT & IDLE)
+---------------------------------------------------------------------
+local function toggleFollowMode(enable, statusCallback)
+	if not currentBot or not currentBot.Parent then
+		statusCallback("Spawn bot dulu!", Color3.fromRGB(255, 110, 110))
 		return false
 	end
 
 	if enable then
-		if carryWeld then
-			carryWeld:Destroy()
-			carryWeld = nil
+		stopAllModes()
+		isFollowing = true
+
+		local myChar = player.Character
+		local myRoot = myChar and myChar:FindFirstChild("HumanoidRootPart")
+		local botRoot = currentBot:FindFirstChild("HumanoidRootPart")
+		local botHum = currentBot:FindFirstChildOfClass("Humanoid")
+
+		if botHum then
+			botHum.Sit = false
+			botHum.PlatformStand = false
 		end
 
-		isCarrying = true
-		botHum.Sit = true -- Pose duduk rapi saat digendong
-		botHum.PlatformStand = true
+		if myRoot and botRoot then
+			-- Pastikan bot berdiri tegak & terhubung ke lantai
+			for _, part in ipairs(currentBot:GetDescendants()) do
+				if part:IsA("BasePart") then
+					part.Massless = false
+				end
+			end
+			local lowerTorso = currentBot:FindFirstChild("LowerTorso") or currentBot:FindFirstChild("Torso")
+			if lowerTorso then lowerTorso.CanCollide = true end
 
-		for _, part in ipairs(currentBot:GetDescendants()) do
-			if part:IsA("BasePart") then
-				part.CanCollide = false
-				part.Massless = true
+			if (botRoot.Position - myRoot.Position).Magnitude > 35 then
+				currentBot:PivotTo(myRoot.CFrame * CFrame.new(0, 0, 4))
 			end
 		end
 
-		-- Posisi menempel (Punggung / Piggyback)
-		botRoot.CFrame = myRoot.CFrame * CFrame.new(0, 0.4, 1.15)
-
-		local weld = Instance.new("WeldConstraint")
-		weld.Name = "BotCarryWeld"
-		weld.Part0 = myRoot
-		weld.Part1 = botRoot
-		weld.Parent = botRoot
-		carryWeld = weld
-
-		statusCallback("Status: Sedang Carry Bot", Color3.fromRGB(110, 240, 140))
+		statusCallback("Mode: Follow (Mengikuti)", Color3.fromRGB(95, 205, 255))
 		return true
 	else
-		isCarrying = false
-		if carryWeld then
-			carryWeld:Destroy()
-			carryWeld = nil
-		end
-
-		botHum.Sit = false
-		botHum.PlatformStand = false
-		botRoot.CFrame = myRoot.CFrame * CFrame.new(2.5, 0, -1)
-
-		statusCallback("Status: Bot Diturunkan", Color3.fromRGB(180, 195, 220))
+		stopAllModes()
+		statusCallback("Mode: Diam / Berhenti", Color3.fromRGB(175, 190, 215))
 		return false
 	end
 end
 
--- Otomatis pasang ulang Carry jika karakter pemain respawn
+---------------------------------------------------------------------
+-- 7. LOOP RENDERSTEPPED: ANIMASI POSE CARRY & FOLLOW SMART AI
+---------------------------------------------------------------------
+RunService.RenderStepped:Connect(function(dt)
+	animTime += dt
+
+	if not currentBot or not currentBot.Parent then return end
+	local myChar = player.Character
+	local myRoot = myChar and myChar:FindFirstChild("HumanoidRootPart")
+	local myHum = myChar and myChar:FindFirstChildOfClass("Humanoid")
+	local botRoot = currentBot:FindFirstChild("HumanoidRootPart")
+	local botHum = currentBot:FindFirstChildOfClass("Humanoid")
+
+	if not myRoot or not myHum or not botRoot or not botHum then return end
+
+	-- A. ANIMASI SENDI SAAT CARRY (GANDENG TANGAN, GENDONG, DLL)
+	if isCarrying and activeCarryPreset and activeCarryPreset.AnimateJoints then
+		local isMoving = myHum.MoveDirection.Magnitude > 0.05
+		local poses = activeCarryPreset.AnimateJoints(animTime, isMoving)
+		if poses then
+			applyJointRotations(SavedBotMotors, poses.Bot)
+			applyJointRotations(SavedMyMotors, poses.Player)
+		end
+	end
+
+	-- B. LOGIKA FOLLOW MODE (JALAN, LARI, LONCAT & IDLE)
+	if isFollowing then
+		local targetPos = (myRoot.CFrame * CFrame.new(0, 0, 4.2)).Position
+		local flatTarget = Vector3.new(targetPos.X, botRoot.Position.Y, targetPos.Z)
+		local dist = (flatTarget - botRoot.Position).Magnitude
+
+		-- Samakan kecepatan lari bot dengan pemain
+		botHum.WalkSpeed = myHum.WalkSpeed
+
+		if dist > 45 then
+			-- Teleport jika terlalu jauh atau tertinggal di beda lantai
+			currentBot:PivotTo(myRoot.CFrame * CFrame.new(0, 0.5, 4))
+		elseif dist > 1.8 then
+			-- Jalan / Lari mengikuti ke belakang pemain
+			botHum:MoveTo(targetPos)
+		else
+			-- Diam (Idle) saat sudah tepat di belakang pemain
+			botHum:MoveTo(botRoot.Position)
+			-- Animasi idle bernapas halus pada bahu & kepala bot
+			local breathe = math.sin(animTime * 2.5) * 0.04
+			applyJointRotations(SavedBotMotors, {
+				RightShoulder = CFrame.Angles(0, 0, math.rad(4) + breathe),
+				LeftShoulder  = CFrame.Angles(0, 0, math.rad(-4) - breathe),
+				Neck          = CFrame.Angles(breathe * 0.5, math.sin(animTime * 1.1) * 0.08, 0),
+			})
+		end
+
+		-- Ikut loncat jika pemain sedang melompat atau ada rintangan di depan
+		local isPlayerJumping = (myHum:GetState() == Enum.HumanoidStateType.Jumping) or (myRoot.Position.Y - botRoot.Position.Y > 2.2)
+		if isPlayerJumping and botHum.FloorMaterial ~= Enum.Material.Air then
+			botHum.Jump = true
+		end
+	end
+end)
+
+-- Otomatis pasang ulang jika karakter pemain respawn
 player.CharacterAdded:Connect(function(newChar)
 	local newRoot = newChar:WaitForChild("HumanoidRootPart", 5)
-	if newRoot and isCarrying and currentBot and currentBot.Parent then
-		task.wait(0.2)
-		setCarryState(true, function() end)
+	task.wait(0.25)
+	cacheMotors(newChar, SavedMyMotors)
+	if newRoot and isCarrying and activeCarryPreset and currentBot and currentBot.Parent then
+		activateCarryPreset(activeCarryPreset, function() end)
 	end
 end)
 
 ---------------------------------------------------------------------
--- 4. PEMBUATAN GUI SIMPEL + FLOATING ICON BUKA ULANG
+-- 8. PEMBUATAN GUI 1 (UTAMA) & GUI 2 (MENU POSISI CARRY)
 ---------------------------------------------------------------------
 local screenGui = Instance.new("ScreenGui")
 screenGui.Name = "AvatarBotGUI"
@@ -242,11 +586,11 @@ iconStroke.Color = Color3.fromRGB(255, 255, 255)
 iconStroke.Thickness = 1.2
 iconStroke.Parent = openIconBtn
 
--- Panel Utama (Simpel & Freeform)
+-- GUI 1: PANEL UTAMA
 local mainFrame = Instance.new("Frame")
 mainFrame.Name = "MainFrame"
-mainFrame.Size = UDim2.new(0, 260, 0, 225)
-mainFrame.Position = UDim2.new(0.03, 0, 0.3, 0)
+mainFrame.Size = UDim2.new(0, 265, 0, 270)
+mainFrame.Position = UDim2.new(0.03, 0, 0.28, 0)
 mainFrame.BackgroundColor3 = Color3.fromRGB(22, 24, 30)
 mainFrame.BorderSizePixel = 0
 mainFrame.Parent = screenGui
@@ -260,7 +604,6 @@ mainStroke.Color = Color3.fromRGB(65, 75, 95)
 mainStroke.Thickness = 1.5
 mainStroke.Parent = mainFrame
 
--- Top Bar
 local topBar = Instance.new("Frame")
 topBar.Size = UDim2.new(1, 0, 0, 34)
 topBar.BackgroundColor3 = Color3.fromRGB(32, 36, 46)
@@ -283,10 +626,8 @@ titleLbl.TextXAlignment = Enum.TextXAlignment.Left
 titleLbl.Parent = topBar
 
 local btnClose = createButton(topBar, "X", Color3.fromRGB(190, 55, 55), UDim2.new(0, 26, 0, 24), UDim2.new(1, -31, 0, 5))
-
 makeDraggable(mainFrame, topBar)
 
--- Isi Panel
 local body = Instance.new("Frame")
 body.Size = UDim2.new(1, -20, 1, -42)
 body.Position = UDim2.new(0, 10, 0, 38)
@@ -319,12 +660,72 @@ local boxCorner = Instance.new("UICorner")
 boxCorner.CornerRadius = UDim.new(0, 6)
 boxCorner.Parent = usernameBox
 
-local btnSpawn = createButton(body, "Spawn Avatar Bot", Color3.fromRGB(45, 125, 210), UDim2.new(1, 0, 0, 36), UDim2.new(0, 0, 0, 66))
-local btnCarry = createButton(body, "Carry / Gendong: OFF", Color3.fromRGB(52, 58, 72), UDim2.new(1, 0, 0, 36), UDim2.new(0, 0, 0, 108))
-local btnDelete = createButton(body, "Hapus Bot", Color3.fromRGB(150, 50, 55), UDim2.new(1, 0, 0, 32), UDim2.new(0, 0, 0, 150))
+local btnSpawn     = createButton(body, "Spawn Avatar Bot", Color3.fromRGB(45, 125, 210), UDim2.new(1, 0, 0, 36), UDim2.new(0, 0, 0, 66))
+local btnCarryMenu = createButton(body, "Posisi Carry (8 Pose) >", Color3.fromRGB(125, 65, 195), UDim2.new(1, 0, 0, 36), UDim2.new(0, 0, 0, 108))
+local btnFollow    = createButton(body, "Follow (Ikut Jalan): OFF", Color3.fromRGB(52, 58, 72), UDim2.new(1, 0, 0, 36), UDim2.new(0, 0, 0, 150))
+local btnDelete    = createButton(body, "Hapus Bot", Color3.fromRGB(150, 50, 55), UDim2.new(1, 0, 0, 32), UDim2.new(0, 0, 0, 192))
 
 ---------------------------------------------------------------------
--- 5. KONEKSI EVENT TOMBOL
+-- 9. GUI 2: MENU POSISI CARRY (DAFTAR 8 POSISI + POSE)
+---------------------------------------------------------------------
+local carryFrame = Instance.new("Frame")
+carryFrame.Name = "CarryMenuFrame"
+carryFrame.Size = UDim2.new(0, 285, 0, 330)
+carryFrame.Position = UDim2.new(0.24, 0, 0.25, 0)
+carryFrame.BackgroundColor3 = Color3.fromRGB(22, 24, 30)
+carryFrame.Visible = false
+carryFrame.Parent = screenGui
+
+local cCorner = Instance.new("UICorner")
+cCorner.CornerRadius = UDim.new(0, 10)
+cCorner.Parent = carryFrame
+
+local cStroke = Instance.new("UIStroke")
+cStroke.Color = Color3.fromRGB(125, 65, 195)
+cStroke.Thickness = 1.5
+cStroke.Parent = carryFrame
+
+local cTopBar = Instance.new("Frame")
+cTopBar.Size = UDim2.new(1, 0, 0, 34)
+cTopBar.BackgroundColor3 = Color3.fromRGB(38, 30, 52)
+cTopBar.BorderSizePixel = 0
+cTopBar.Parent = carryFrame
+
+local cTopCorner = Instance.new("UICorner")
+cTopCorner.CornerRadius = UDim.new(0, 10)
+cTopCorner.Parent = cTopBar
+
+local cTitle = Instance.new("TextLabel")
+cTitle.Size = UDim2.new(1, -45, 1, 0)
+cTitle.Position = UDim2.new(0, 12, 0, 0)
+cTitle.BackgroundTransparency = 1
+cTitle.Text = "Pilih Posisi Carry"
+cTitle.TextColor3 = Color3.fromRGB(255, 255, 255)
+cTitle.Font = Enum.Font.GothamBold
+cTitle.TextSize = 14
+cTitle.TextXAlignment = Enum.TextXAlignment.Left
+cTitle.Parent = cTopBar
+
+local btnCloseCarry = createButton(cTopBar, "X", Color3.fromRGB(190, 55, 55), UDim2.new(0, 26, 0, 24), UDim2.new(1, -31, 0, 5))
+makeDraggable(carryFrame, cTopBar)
+
+-- Tombol Turunkan Bot di atas list
+local btnDropBot = createButton(carryFrame, "Turunkan Bot (Lepas Carry)", Color3.fromRGB(70, 75, 92), UDim2.new(1, -20, 0, 32), UDim2.new(0, 10, 0, 42))
+
+local carryScroll = Instance.new("ScrollingFrame")
+carryScroll.Size = UDim2.new(1, -16, 1, -86)
+carryScroll.Position = UDim2.new(0, 8, 0, 80)
+carryScroll.BackgroundTransparency = 1
+carryScroll.ScrollBarThickness = 5
+carryScroll.CanvasSize = UDim2.new(0, 0, 0, #CarryPresets * 54 + 10)
+carryScroll.Parent = carryFrame
+
+local cLayout = Instance.new("UIListLayout")
+cLayout.Padding = UDim.new(0, 6)
+cLayout.Parent = carryScroll
+
+---------------------------------------------------------------------
+-- 10. KONEKSI EVENT TOMBOL GUI 1 & GUI 2
 ---------------------------------------------------------------------
 local function updateStatus(text, color)
 	statusLbl.Text = text
@@ -333,34 +734,97 @@ local function updateStatus(text, color)
 	end
 end
 
+local function refreshFollowButtonVisual()
+	if isFollowing then
+		btnFollow.Text = "Follow (Ikut Jalan): ON"
+		btnFollow.BackgroundColor3 = Color3.fromRGB(40, 155, 95)
+	else
+		btnFollow.Text = "Follow (Ikut Jalan): OFF"
+		btnFollow.BackgroundColor3 = Color3.fromRGB(52, 58, 72)
+	end
+end
+
+-- Generate daftar tombol posisi carry di GUI 2
+for _, preset in ipairs(CarryPresets) do
+	local itemBtn = Instance.new("TextButton")
+	itemBtn.Size = UDim2.new(1, -6, 0, 48)
+	itemBtn.BackgroundColor3 = Color3.fromRGB(36, 40, 52)
+	itemBtn.Text = ""
+	itemBtn.AutoButtonColor = true
+	itemBtn.Parent = carryScroll
+
+	local itemCorner = Instance.new("UICorner")
+	itemCorner.CornerRadius = UDim.new(0, 6)
+	itemCorner.Parent = itemBtn
+
+	local pName = Instance.new("TextLabel")
+	pName.Size = UDim2.new(1, -16, 0, 20)
+	pName.Position = UDim2.new(0, 10, 0, 4)
+	pName.BackgroundTransparency = 1
+	pName.Text = preset.Name
+	pName.TextColor3 = Color3.fromRGB(240, 245, 255)
+	pName.Font = Enum.Font.GothamBold
+	pName.TextSize = 12
+	pName.TextXAlignment = Enum.TextXAlignment.Left
+	pName.Parent = itemBtn
+
+	local pDesc = Instance.new("TextLabel")
+	pDesc.Size = UDim2.new(1, -16, 0, 18)
+	pDesc.Position = UDim2.new(0, 10, 0, 24)
+	pDesc.BackgroundTransparency = 1
+	pDesc.Text = preset.Desc
+	pDesc.TextColor3 = Color3.fromRGB(160, 175, 200)
+	pDesc.Font = Enum.Font.Gotham
+	pDesc.TextSize = 11
+	pDesc.TextXAlignment = Enum.TextXAlignment.Left
+	pDesc.Parent = itemBtn
+
+	itemBtn.MouseButton1Click:Connect(function()
+		activateCarryPreset(preset, updateStatus)
+		refreshFollowButtonVisual()
+	end)
+end
+
 btnSpawn.MouseButton1Click:Connect(function()
 	spawnAvatarByUsername(usernameBox.Text, updateStatus)
-	btnCarry.Text = "Carry / Gendong: OFF"
-	btnCarry.BackgroundColor3 = Color3.fromRGB(52, 58, 72)
+	refreshFollowButtonVisual()
 end)
 
-btnCarry.MouseButton1Click:Connect(function()
-	local targetState = not isCarrying
-	local active = setCarryState(targetState, updateStatus)
-	if active then
-		btnCarry.Text = "Carry / Gendong: ON"
-		btnCarry.BackgroundColor3 = Color3.fromRGB(40, 155, 95)
-	else
-		btnCarry.Text = "Carry / Gendong: OFF"
-		btnCarry.BackgroundColor3 = Color3.fromRGB(52, 58, 72)
+btnCarryMenu.MouseButton1Click:Connect(function()
+	carryFrame.Visible = not carryFrame.Visible
+end)
+
+btnCloseCarry.MouseButton1Click:Connect(function()
+	carryFrame.Visible = false
+end)
+
+btnDropBot.MouseButton1Click:Connect(function()
+	if not currentBot or not currentBot.Parent then return end
+	stopAllModes()
+	refreshFollowButtonVisual()
+	local myRoot = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+	if myRoot then
+		currentBot:PivotTo(myRoot.CFrame * CFrame.new(2.5, 0, -1))
 	end
+	updateStatus("Status: Bot diturunkan", Color3.fromRGB(180, 195, 220))
+end)
+
+btnFollow.MouseButton1Click:Connect(function()
+	local nextState = not isFollowing
+	toggleFollowMode(nextState, updateStatus)
+	refreshFollowButtonVisual()
 end)
 
 btnDelete.MouseButton1Click:Connect(function()
 	removeBot()
-	btnCarry.Text = "Carry / Gendong: OFF"
-	btnCarry.BackgroundColor3 = Color3.fromRGB(52, 58, 72)
+	refreshFollowButtonVisual()
 	updateStatus("Status: Bot dihapus", Color3.fromRGB(165, 180, 205))
 end)
 
 -- Tutup GUI Utama & Munculkan Icon "BOT"
 btnClose.MouseButton1Click:Connect(function()
 	mainFrame.Visible = false
+	carryFrame.Visible = false
 	openIconBtn.Visible = true
 end)
 
