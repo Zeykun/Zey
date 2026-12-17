@@ -1,0 +1,872 @@
+local Players = game:GetService("Players")
+local Lighting = game:GetService("Lighting")
+local UserInputService = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+
+local player = Players.LocalPlayer
+local playerGui = player:WaitForChild("PlayerGui")
+local camera = workspace.CurrentCamera
+
+-- Hapus GUI lama jika script dijalankan ulang
+if playerGui:FindFirstChild("GraphicsProGUI") then
+	playerGui.GraphicsProGUI:Destroy()
+end
+
+---------------------------------------------------------------------
+-- 1. SIMPAN KONDISI AWAL (UNTUK MODE NORMAL / RESET)
+---------------------------------------------------------------------
+local DefaultLighting = {
+	Brightness = Lighting.Brightness,
+	ExposureCompensation = Lighting.ExposureCompensation,
+	GlobalShadows = Lighting.GlobalShadows,
+	ShadowSoftness = Lighting.ShadowSoftness,
+	EnvironmentDiffuseScale = Lighting.EnvironmentDiffuseScale,
+	EnvironmentSpecularScale = Lighting.EnvironmentSpecularScale,
+	FogEnd = Lighting.FogEnd,
+	FogStart = Lighting.FogStart,
+	ClockTime = Lighting.ClockTime,
+	Ambient = Lighting.Ambient,
+	OutdoorAmbient = Lighting.OutdoorAmbient,
+}
+
+local DefaultFOV = camera.FieldOfView
+local SavedMaterials = {}
+local SavedTextures = {}
+
+---------------------------------------------------------------------
+-- 2. INISIALISASI POST-PROCESSING EFFECTS (CLIENT-SIDE)
+---------------------------------------------------------------------
+local function getOrCreateEffect(className, name)
+	local existing = Lighting:FindFirstChild(name)
+	if existing and existing:IsA(className) then
+		return existing
+	end
+	local inst = Instance.new(className)
+	inst.Name = name
+	inst.Parent = Lighting
+	return inst
+end
+
+local CC = getOrCreateEffect("ColorCorrectionEffect", "CustomGFX_CC")
+local Bloom = getOrCreateEffect("BloomEffect", "CustomGFX_Bloom")
+local DOF = getOrCreateEffect("DepthOfFieldEffect", "CustomGFX_DOF")
+local SunRays = getOrCreateEffect("SunRaysEffect", "CustomGFX_SunRays")
+local Blur = getOrCreateEffect("BlurEffect", "CustomGFX_Blur")
+local Atmo = getOrCreateEffect("Atmosphere", "CustomGFX_Atmo")
+
+---------------------------------------------------------------------
+-- 3. DATA & KONFIGURASI PENGATURAN PRO MODE
+---------------------------------------------------------------------
+-- Struktur setiap parameter grafik
+local SettingsList = {
+	{
+		Id = "FOV",
+		Name = "Kamera Jauh / Dekat (FOV)",
+		Category = "Kamera",
+		Min = 30, Max = 120, Default = DefaultFOV, Step = 1,
+		Apply = function(val) camera.FieldOfView = val end
+	},
+	{
+		Id = "Brightness",
+		Name = "Brightness (Kecerahan)",
+		Category = "Cahaya",
+		Min = 0, Max = 10, Default = DefaultLighting.Brightness, Step = 0.1,
+		Apply = function(val) Lighting.Brightness = val end
+	},
+	{
+		Id = "Exposure",
+		Name = "Exposure (Eksposur)",
+		Category = "Cahaya",
+		Min = -3, Max = 3, Default = DefaultLighting.ExposureCompensation, Step = 0.05,
+		Apply = function(val) Lighting.ExposureCompensation = val end
+	},
+	{
+		Id = "Contrast",
+		Name = "Contrast (Kontras CC)",
+		Category = "Warna",
+		Min = -1, Max = 2, Default = 0, Step = 0.05,
+		Apply = function(val) CC.Contrast = val end
+	},
+	{
+		Id = "Saturation",
+		Name = "Saturation (Saturasi)",
+		Category = "Warna",
+		Min = -1, Max = 2, Default = 0, Step = 0.05,
+		Apply = function(val) CC.Saturation = val end
+	},
+	{
+		Id = "CCBrightness",
+		Name = "Color Brightness (Tint)",
+		Category = "Warna",
+		Min = -1, Max = 1, Default = 0, Step = 0.05,
+		Apply = function(val) CC.Brightness = val end
+	},
+	{
+		Id = "ColorTemp",
+		Name = "Suhu Warna (Hangat / Dingin)",
+		Category = "Warna",
+		Min = -1, Max = 1, Default = 0, Step = 0.05,
+		Apply = function(val)
+			if val >= 0 then
+				CC.TintColor = Color3.fromRGB(255, math.floor(255 - val * 30), math.floor(255 - val * 70))
+			else
+				local v = math.abs(val)
+				CC.TintColor = Color3.fromRGB(math.floor(255 - v * 70), math.floor(255 - v * 25), 255)
+			end
+		end
+	},
+	{
+		Id = "ShadowSoftness",
+		Name = "Shadow Softness (Bayangan)",
+		Category = "Bayangan",
+		Min = 0, Max = 1, Default = DefaultLighting.ShadowSoftness, Step = 0.05,
+		Apply = function(val)
+			Lighting.GlobalShadows = (val > 0)
+			Lighting.ShadowSoftness = val
+		end
+	},
+	{
+		Id = "Diffuse",
+		Name = "Pantulan Cahaya (Diffuse)",
+		Category = "Bayangan",
+		Min = 0, Max = 1, Default = DefaultLighting.EnvironmentDiffuseScale, Step = 0.05,
+		Apply = function(val) Lighting.EnvironmentDiffuseScale = val end
+	},
+	{
+		Id = "Specular",
+		Name = "Kilau Objek (Specular)",
+		Category = "Bayangan",
+		Min = 0, Max = 1, Default = DefaultLighting.EnvironmentSpecularScale, Step = 0.05,
+		Apply = function(val) Lighting.EnvironmentSpecularScale = val end
+	},
+	{
+		Id = "BokehIntensity",
+		Name = "Bokeh Far Intensity (Blur Jauh)",
+		Category = "Bokeh & DOF",
+		Min = 0, Max = 1, Default = 0, Step = 0.05,
+		Apply = function(val)
+			DOF.Enabled = (val > 0 or DOF.NearIntensity > 0)
+			DOF.FarIntensity = val
+		end
+	},
+	{
+		Id = "BokehNear",
+		Name = "Bokeh Near Intensity (Blur Dekat)",
+		Category = "Bokeh & DOF",
+		Min = 0, Max = 1, Default = 0, Step = 0.05,
+		Apply = function(val)
+			DOF.Enabled = (val > 0 or DOF.FarIntensity > 0)
+			DOF.NearIntensity = val
+		end
+	},
+	{
+		Id = "BokehFocus",
+		Name = "Bokeh Focus Distance (Jarak Fokus)",
+		Category = "Bokeh & DOF",
+		Min = 1, Max = 300, Default = 25, Step = 1,
+		Apply = function(val) DOF.FocusDistance = val end
+	},
+	{
+		Id = "BokehRadius",
+		Name = "Bokeh InFocus Radius",
+		Category = "Bokeh & DOF",
+		Min = 1, Max = 100, Default = 15, Step = 1,
+		Apply = function(val) DOF.InFocusRadius = val end
+	},
+	{
+		Id = "BloomIntensity",
+		Name = "Bloom Intensity (Cahaya Silau)",
+		Category = "Efek",
+		Min = 0, Max = 3, Default = 0, Step = 0.05,
+		Apply = function(val)
+			Bloom.Enabled = (val > 0)
+			Bloom.Intensity = val
+		end
+	},
+	{
+		Id = "BloomThreshold",
+		Name = "Bloom Threshold",
+		Category = "Efek",
+		Min = 0.5, Max = 4, Default = 1.5, Step = 0.1,
+		Apply = function(val) Bloom.Threshold = val end
+	},
+	{
+		Id = "SunRays",
+		Name = "SunRays (Sinar Matahari)",
+		Category = "Efek",
+		Min = 0, Max = 1, Default = 0, Step = 0.05,
+		Apply = function(val)
+			SunRays.Enabled = (val > 0)
+			SunRays.Intensity = val
+		end
+	},
+	{
+		Id = "AtmoDensity",
+		Name = "Feel / Kabut Atmosfer (Density)",
+		Category = "Efek",
+		Min = 0, Max = 1, Default = 0.25, Step = 0.05,
+		Apply = function(val) Atmo.Density = val end
+	},
+	{
+		Id = "ClockTime",
+		Name = "Waktu / Jam Langit (ClockTime)",
+		Category = "Dunia",
+		Min = 0, Max = 24, Default = DefaultLighting.ClockTime, Step = 0.25,
+		Apply = function(val) Lighting.ClockTime = val end
+	},
+	{
+		Id = "MotionBlur",
+		Name = "Screen Blur (Cinematic Feel)",
+		Category = "Efek",
+		Min = 0, Max = 24, Default = 0, Step = 0.5,
+		Apply = function(val)
+			Blur.Enabled = (val > 0)
+			Blur.Size = val
+		end
+	}
+}
+
+-- Simpan nilai aktif saat ini
+local CurrentValues = {}
+for _, item in ipairs(SettingsList) do
+	CurrentValues[item.Id] = item.Default
+end
+
+local function applySettingById(id, value)
+	for _, item in ipairs(SettingsList) do
+		if item.Id == id then
+			local clamped = math.clamp(value, item.Min, item.Max)
+			-- Bulatkan sesuai presisi step
+			clamped = math.floor((clamped / item.Step) + 0.5) * item.Step
+			clamped = tonumber(string.format("%.2f", clamped))
+			CurrentValues[id] = clamped
+			item.Apply(clamped)
+			return clamped
+		end
+	end
+	return value
+end
+
+---------------------------------------------------------------------
+-- 4. FUNGSI 4 MODE UTAMA (ANTI-LAG, NORMAL, HD/DLSS5, PRO)
+---------------------------------------------------------------------
+local isAntiLagActive = false
+
+local function togglePotatoTextures(enable)
+	if enable and not isAntiLagActive then
+		isAntiLagActive = true
+		for _, obj in ipairs(workspace:GetDescendants()) do
+			if obj:IsA("BasePart") then
+				SavedMaterials[obj] = obj.Material
+				obj.Material = Enum.Material.SmoothPlastic
+				obj.CastShadow = false
+			elseif obj:IsA("Decal") or obj:IsA("Texture") then
+				SavedTextures[obj] = obj.Transparency
+				obj.Transparency = 1
+			elseif obj:IsA("ParticleEmitter") or obj:IsA("Trail") or obj:IsA("Beam") then
+				obj.Enabled = false
+			end
+		end
+	elseif not enable and isAntiLagActive then
+		isAntiLagActive = false
+		for obj, mat in pairs(SavedMaterials) do
+			if obj and obj.Parent then
+				obj.Material = mat
+				obj.CastShadow = true
+			end
+		end
+		for obj, trans in pairs(SavedTextures) do
+			if obj and obj.Parent then
+				obj.Transparency = trans
+			end
+		end
+		table.clear(SavedMaterials)
+		table.clear(SavedTextures)
+	end
+end
+
+local function setModeAntiLag()
+	togglePotatoTextures(true)
+	Lighting.GlobalShadows = false
+	Lighting.FogEnd = 400
+	Lighting.EnvironmentDiffuseScale = 0
+	Lighting.EnvironmentSpecularScale = 0
+	
+	CC.Enabled = false
+	Bloom.Enabled = false
+	DOF.Enabled = false
+	SunRays.Enabled = false
+	Blur.Enabled = false
+	Atmo.Density = 0
+	
+	applySettingById("ShadowSoftness", 0)
+	applySettingById("Brightness", 1.5)
+	applySettingById("Saturation", 0)
+	applySettingById("Contrast", 0)
+end
+
+local function setModeNormal()
+	togglePotatoTextures(false)
+	for prop, val in pairs(DefaultLighting) do
+		Lighting[prop] = val
+	end
+	camera.FieldOfView = DefaultFOV
+	
+	CC.Enabled = false
+	CC.Contrast = 0
+	CC.Saturation = 0
+	CC.Brightness = 0
+	CC.TintColor = Color3.new(1, 1, 1)
+	
+	Bloom.Enabled = false
+	DOF.Enabled = false
+	SunRays.Enabled = false
+	Blur.Enabled = false
+	Atmo.Density = 0.25
+
+	for _, item in ipairs(SettingsList) do
+		CurrentValues[item.Id] = item.Default
+	end
+end
+
+local function setModeHD_DLSS5()
+	togglePotatoTextures(false)
+	
+	-- Simulasi Fake DLSS5 / Next-Gen Color Grading & Sharp Lighting
+	CC.Enabled = true
+	applySettingById("Contrast", 0.28)
+	applySettingById("Saturation", 0.32)
+	applySettingById("CCBrightness", 0.03)
+	applySettingById("ColorTemp", 0.15) -- Sedikit warm golden cinematic
+	
+	applySettingById("Brightness", 2.6)
+	applySettingById("Exposure", 0.15)
+	applySettingById("ShadowSoftness", 0.35)
+	applySettingById("Diffuse", 1)
+	applySettingById("Specular", 1)
+	
+	-- Bloom & SunRays halus ala RayTracing
+	applySettingById("BloomIntensity", 0.45)
+	applySettingById("BloomThreshold", 1.2)
+	applySettingById("SunRays", 0.25)
+	
+	-- Bokeh halus di kejauhan agar terlihat tajam di dekat karakter
+	applySettingById("BokehIntensity", 0.2)
+	applySettingById("BokehNear", 0)
+	applySettingById("BokehFocus", 35)
+	applySettingById("BokehRadius", 25)
+	applySettingById("AtmoDensity", 0.28)
+end
+
+---------------------------------------------------------------------
+-- 5. SISTEM PEMBUAT GUI (FREEFORM DRAGGABLE + MINIMIZE + CLOSE)
+---------------------------------------------------------------------
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "GraphicsProGUI"
+screenGui.ResetOnSpawn = false
+screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+screenGui.Parent = playerGui
+
+-- Helper fungsi untuk membuat Frame bisa digeser bebas (Support PC & Mobile)
+local function makeDraggable(frame, dragHandle)
+	local dragging = false
+	local dragInput, dragStart, startPos
+
+	dragHandle.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			dragging = true
+			dragStart = input.Position
+			startPos = frame.Position
+
+			input.Changed:Connect(function()
+				if input.UserInputState == Enum.UserInputState.End then
+					dragging = false
+				end
+			end)
+		end
+	end)
+
+	dragHandle.InputChanged:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+			dragInput = input
+		end
+	end)
+
+	UserInputService.InputChanged:Connect(function(input)
+		if input == dragInput and dragging then
+			local delta = input.Position - dragStart
+			frame.Position = UDim2.new(
+				startPos.X.Scale, startPos.X.Offset + delta.X,
+				startPos.Y.Scale, startPos.Y.Offset + delta.Y
+			)
+		end
+	end)
+end
+
+-- Helper membuat tombol modern
+local function createStyledButton(parent, text, bgColor, size, pos)
+	local btn = Instance.new("TextButton")
+	btn.Size = size
+	btn.Position = pos
+	btn.BackgroundColor3 = bgColor
+	btn.Text = text
+	btn.TextColor3 = Color3.fromRGB(245, 245, 245)
+	btn.Font = Enum.Font.GothamBold
+	btn.TextSize = 13
+	btn.AutoButtonColor = true
+	btn.Parent = parent
+
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0, 6)
+	corner.Parent = btn
+	return btn
+end
+
+---------------------------------------------------------------------
+-- 6. GUI 1: MENU UTAMA (4 MODE)
+---------------------------------------------------------------------
+local mainFrame = Instance.new("Frame")
+mainFrame.Name = "MainFrame"
+mainFrame.Size = UDim2.new(0, 260, 0, 245)
+mainFrame.Position = UDim2.new(0.03, 0, 0.25, 0)
+mainFrame.BackgroundColor3 = Color3.fromRGB(22, 24, 30)
+mainFrame.BorderSizePixel = 0
+mainFrame.Parent = screenGui
+
+local mainCorner = Instance.new("UICorner")
+mainCorner.CornerRadius = UDim.new(0, 10)
+mainCorner.Parent = mainFrame
+
+local mainStroke = Instance.new("UIStroke")
+mainStroke.Color = Color3.fromRGB(60, 65, 80)
+mainStroke.Thickness = 1.5
+mainStroke.Parent = mainFrame
+
+-- Top Bar GUI Utama
+local mainTopBar = Instance.new("Frame")
+mainTopBar.Size = UDim2.new(1, 0, 0, 34)
+mainTopBar.BackgroundColor3 = Color3.fromRGB(32, 35, 45)
+mainTopBar.BorderSizePixel = 0
+mainTopBar.Parent = mainFrame
+
+local topCorner = Instance.new("UICorner")
+topCorner.CornerRadius = UDim.new(0, 10)
+topCorner.Parent = mainTopBar
+
+local mainTitle = Instance.new("TextLabel")
+mainTitle.Size = UDim2.new(1, -75, 1, 0)
+mainTitle.Position = UDim2.new(0, 12, 0, 0)
+mainTitle.BackgroundTransparency = 1
+mainTitle.Text = "GFX & Shader Studio"
+mainTitle.TextColor3 = Color3.fromRGB(255, 255, 255)
+mainTitle.Font = Enum.Font.GothamBold
+mainTitle.TextSize = 14
+mainTitle.TextXAlignment = Enum.TextXAlignment.Left
+mainTitle.Parent = mainTopBar
+
+local btnMinMain = createStyledButton(mainTopBar, "-", Color3.fromRGB(65, 70, 85), UDim2.new(0, 26, 0, 24), UDim2.new(1, -60, 0, 5))
+local btnCloseMain = createStyledButton(mainTopBar, "X", Color3.fromRGB(190, 55, 55), UDim2.new(0, 26, 0, 24), UDim2.new(1, -30, 0, 5))
+
+makeDraggable(mainFrame, mainTopBar)
+
+-- Kontainer Isi GUI Utama
+local mainBody = Instance.new("Frame")
+mainBody.Size = UDim2.new(1, -20, 1, -44)
+mainBody.Position = UDim2.new(0, 10, 0, 38)
+mainBody.BackgroundTransparency = 1
+mainBody.Parent = mainFrame
+
+local statusLabel = Instance.new("TextLabel")
+statusLabel.Size = UDim2.new(1, 0, 0, 20)
+statusLabel.BackgroundTransparency = 1
+statusLabel.Text = "Mode Aktif: Normal"
+statusLabel.TextColor3 = Color3.fromRGB(160, 175, 200)
+statusLabel.Font = Enum.Font.GothamSemibold
+statusLabel.TextSize = 12
+statusLabel.Parent = mainBody
+
+-- 4 Tombol Mode
+local btnAntiLag = createStyledButton(mainBody, "1. Anti-Lag (Grafik Burik FPS)", Color3.fromRGB(48, 54, 68), UDim2.new(1, 0, 0, 38), UDim2.new(0, 0, 0, 25))
+local btnNormal  = createStyledButton(mainBody, "2. Normal (Reset Awal)", Color3.fromRGB(48, 54, 68), UDim2.new(1, 0, 0, 38), UDim2.new(0, 0, 0, 70))
+local btnHD      = createStyledButton(mainBody, "3. HD (Fake DLSS 5 + CC)", Color3.fromRGB(35, 115, 185), UDim2.new(1, 0, 0, 38), UDim2.new(0, 0, 0, 115))
+local btnPro     = createStyledButton(mainBody, "4. Pro Mode (Full Custom) >", Color3.fromRGB(125, 65, 195), UDim2.new(1, 0, 0, 38), UDim2.new(0, 0, 0, 160))
+
+-- Logika Minimize & Close GUI Utama
+local isMainMinimized = false
+btnMinMain.MouseButton1Click:Connect(function()
+	isMainMinimized = not isMainMinimized
+	mainBody.Visible = not isMainMinimized
+	mainFrame.Size = isMainMinimized and UDim2.new(0, 260, 0, 34) or UDim2.new(0, 260, 0, 245)
+	btnMinMain.Text = isMainMinimized and "+" or "-"
+end)
+
+---------------------------------------------------------------------
+-- 7. GUI 2: PANEL PRO MODE (DAFTAR LENGKAP PENGATURAN GRAFIK)
+---------------------------------------------------------------------
+local proFrame = Instance.new("Frame")
+proFrame.Name = "ProFrame"
+proFrame.Size = UDim2.new(0, 290, 0, 360)
+proFrame.Position = UDim2.new(0.24, 0, 0.2, 0)
+proFrame.BackgroundColor3 = Color3.fromRGB(22, 24, 30)
+proFrame.Visible = false
+proFrame.Parent = screenGui
+
+local proCorner = Instance.new("UICorner")
+proCorner.CornerRadius = UDim.new(0, 10)
+proCorner.Parent = proFrame
+
+local proStroke = Instance.new("UIStroke")
+proStroke.Color = Color3.fromRGB(125, 65, 195)
+proStroke.Thickness = 1.5
+proStroke.Parent = proFrame
+
+local proTopBar = Instance.new("Frame")
+proTopBar.Size = UDim2.new(1, 0, 0, 34)
+proTopBar.BackgroundColor3 = Color3.fromRGB(38, 30, 52)
+proTopBar.BorderSizePixel = 0
+proTopBar.Parent = proFrame
+
+local proTopCorner = Instance.new("UICorner")
+proTopCorner.CornerRadius = UDim.new(0, 10)
+proTopCorner.Parent = proTopBar
+
+local proTitle = Instance.new("TextLabel")
+proTitle.Size = UDim2.new(1, -75, 1, 0)
+proTitle.Position = UDim2.new(0, 12, 0, 0)
+proTitle.BackgroundTransparency = 1
+proTitle.Text = "Pro Mode - Daftar Efek"
+proTitle.TextColor3 = Color3.fromRGB(255, 255, 255)
+proTitle.Font = Enum.Font.GothamBold
+proTitle.TextSize = 14
+proTitle.TextXAlignment = Enum.TextXAlignment.Left
+proTitle.Parent = proTopBar
+
+local btnMinPro = createStyledButton(proTopBar, "-", Color3.fromRGB(65, 70, 85), UDim2.new(0, 26, 0, 24), UDim2.new(1, -60, 0, 5))
+local btnClosePro = createStyledButton(proTopBar, "X", Color3.fromRGB(190, 55, 55), UDim2.new(0, 26, 0, 24), UDim2.new(1, -30, 0, 5))
+
+makeDraggable(proFrame, proTopBar)
+
+local proScroll = Instance.new("ScrollingFrame")
+proScroll.Size = UDim2.new(1, -16, 1, -44)
+proScroll.Position = UDim2.new(0, 8, 0, 38)
+proScroll.BackgroundTransparency = 1
+proScroll.ScrollBarThickness = 5
+proScroll.CanvasSize = UDim2.new(0, 0, 0, #SettingsList * 42 + 10)
+proScroll.Parent = proFrame
+
+local listLayout = Instance.new("UIListLayout")
+listLayout.Padding = UDim.new(0, 6)
+listLayout.Parent = proScroll
+
+local isProMinimized = false
+btnMinPro.MouseButton1Click:Connect(function()
+	isProMinimized = not isProMinimized
+	proScroll.Visible = not isProMinimized
+	proFrame.Size = isProMinimized and UDim2.new(0, 290, 0, 34) or UDim2.new(0, 290, 0, 360)
+	btnMinPro.Text = isProMinimized and "+" or "-"
+end)
+
+btnClosePro.MouseButton1Click:Connect(function()
+	proFrame.Visible = false
+end)
+
+---------------------------------------------------------------------
+-- 8. GUI 3: POP-UP EDITOR PENGATURAN (SWIPE KIRI-KANAN + INPUT MANUAL)
+---------------------------------------------------------------------
+local editorFrame = Instance.new("Frame")
+editorFrame.Name = "EditorFrame"
+editorFrame.Size = UDim2.new(0, 300, 0, 175)
+editorFrame.Position = UDim2.new(0.48, 0, 0.3, 0)
+editorFrame.BackgroundColor3 = Color3.fromRGB(25, 28, 36)
+editorFrame.Visible = false
+editorFrame.Parent = screenGui
+
+local edCorner = Instance.new("UICorner")
+edCorner.CornerRadius = UDim.new(0, 10)
+edCorner.Parent = editorFrame
+
+local edStroke = Instance.new("UIStroke")
+edStroke.Color = Color3.fromRGB(50, 160, 230)
+edStroke.Thickness = 1.8
+edStroke.Parent = editorFrame
+
+local edTopBar = Instance.new("Frame")
+edTopBar.Size = UDim2.new(1, 0, 0, 34)
+edTopBar.BackgroundColor3 = Color3.fromRGB(32, 42, 58)
+edTopBar.BorderSizePixel = 0
+edTopBar.Parent = editorFrame
+
+local edTopCorner = Instance.new("UICorner")
+edTopCorner.CornerRadius = UDim.new(0, 10)
+edTopCorner.Parent = edTopBar
+
+local edTitle = Instance.new("TextLabel")
+edTitle.Size = UDim2.new(1, -75, 1, 0)
+edTitle.Position = UDim2.new(0, 12, 0, 0)
+edTitle.BackgroundTransparency = 1
+edTitle.Text = "Atur Nilai Efek"
+edTitle.TextColor3 = Color3.fromRGB(255, 255, 255)
+edTitle.Font = Enum.Font.GothamBold
+edTitle.TextSize = 13
+edTitle.TextXAlignment = Enum.TextXAlignment.Left
+edTitle.Parent = edTopBar
+
+local btnMinEd = createStyledButton(edTopBar, "-", Color3.fromRGB(65, 70, 85), UDim2.new(0, 26, 0, 24), UDim2.new(1, -60, 0, 5))
+local btnCloseEd = createStyledButton(edTopBar, "X", Color3.fromRGB(190, 55, 55), UDim2.new(0, 26, 0, 24), UDim2.new(1, -30, 0, 5))
+
+makeDraggable(editorFrame, edTopBar)
+
+local edBody = Instance.new("Frame")
+edBody.Size = UDim2.new(1, -20, 1, -42)
+edBody.Position = UDim2.new(0, 10, 0, 38)
+edBody.BackgroundTransparency = 1
+edBody.Parent = editorFrame
+
+local isEdMinimized = false
+btnMinEd.MouseButton1Click:Connect(function()
+	isEdMinimized = not isEdMinimized
+	edBody.Visible = not isEdMinimized
+	editorFrame.Size = isEdMinimized and UDim2.new(0, 300, 0, 34) or UDim2.new(0, 300, 0, 175)
+	btnMinEd.Text = isEdMinimized and "+" or "-"
+end)
+
+btnCloseEd.MouseButton1Click:Connect(function()
+	editorFrame.Visible = false
+end)
+
+-- Elemen di dalam Editor (Info Range, Kotak Ketik Angka, & Slider Swap Kiri-Kanan)
+local rangeInfoLabel = Instance.new("TextLabel")
+rangeInfoLabel.Size = UDim2.new(1, 0, 0, 20)
+rangeInfoLabel.BackgroundTransparency = 1
+rangeInfoLabel.Text = "Min: 0 | Max: 10"
+rangeInfoLabel.TextColor3 = Color3.fromRGB(170, 185, 210)
+rangeInfoLabel.Font = Enum.Font.Gotham
+rangeInfoLabel.TextSize = 12
+rangeInfoLabel.TextXAlignment = Enum.TextXAlignment.Left
+rangeInfoLabel.Parent = edBody
+
+local valueTextBox = Instance.new("TextBox")
+valueTextBox.Size = UDim2.new(0.65, 0, 0, 32)
+valueTextBox.Position = UDim2.new(0, 0, 0, 24)
+valueTextBox.BackgroundColor3 = Color3.fromRGB(18, 20, 26)
+valueTextBox.TextColor3 = Color3.fromRGB(255, 255, 255)
+valueTextBox.PlaceholderText = "Ketik angka manual..."
+valueTextBox.Font = Enum.Font.GothamBold
+valueTextBox.TextSize = 14
+valueTextBox.ClearTextOnFocus = false
+valueTextBox.Parent = edBody
+
+local boxCorner = Instance.new("UICorner")
+boxCorner.CornerRadius = UDim.new(0, 6)
+boxCorner.Parent = valueTextBox
+
+local btnResetSingle = createStyledButton(edBody, "Reset", Color3.fromRGB(70, 75, 90), UDim2.new(0.32, 0, 0, 32), UDim2.new(0.68, 0, 0, 24))
+
+-- Area Slider (Swap Kiri - Kanan)
+local sliderBg = Instance.new("Frame")
+sliderBg.Size = UDim2.new(1, 0, 0, 26)
+sliderBg.Position = UDim2.new(0, 0, 0, 72)
+sliderBg.BackgroundColor3 = Color3.fromRGB(40, 45, 58)
+sliderBg.Parent = edBody
+
+local sliderBgCorner = Instance.new("UICorner")
+sliderBgCorner.CornerRadius = UDim.new(0, 13)
+sliderBgCorner.Parent = sliderBg
+
+local sliderFill = Instance.new("Frame")
+sliderFill.Size = UDim2.new(0.5, 0, 1, 0)
+sliderFill.BackgroundColor3 = Color3.fromRGB(50, 160, 230)
+sliderFill.BorderSizePixel = 0
+sliderFill.Parent = sliderBg
+
+local sliderFillCorner = Instance.new("UICorner")
+sliderFillCorner.CornerRadius = UDim.new(0, 13)
+sliderFillCorner.Parent = sliderFill
+
+local sliderKnob = Instance.new("Frame")
+sliderKnob.Size = UDim2.new(0, 22, 0, 22)
+sliderKnob.Position = UDim2.new(0.5, -11, 0.5, -11)
+sliderKnob.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+sliderKnob.Parent = sliderBg
+
+local knobCorner = Instance.new("UICorner")
+knobCorner.CornerRadius = UDim.new(1, 0)
+knobCorner.Parent = sliderKnob
+
+local swipeHint = Instance.new("TextLabel")
+swipeHint.Size = UDim2.new(1, 0, 0, 18)
+swipeHint.Position = UDim2.new(0, 0, 0, 104)
+swipeHint.BackgroundTransparency = 1
+swipeHint.Text = "< Geser kiri/kanan pada bar atau ketik angka >"
+swipeHint.TextColor3 = Color3.fromRGB(130, 140, 160)
+swipeHint.Font = Enum.Font.Gotham
+swipeHint.TextSize = 11
+swipeHint.Parent = edBody
+
+---------------------------------------------------------------------
+-- 9. LOGIKA SINKRONISASI SLIDER, TEXTBOX & TOMBOL PRO
+---------------------------------------------------------------------
+local activeSetting = nil
+local isSliding = false
+local ProRowLabels = {}
+
+local function updateEditorVisuals(val)
+	if not activeSetting then return end
+	local pct = (val - activeSetting.Min) / (activeSetting.Max - activeSetting.Min)
+	pct = math.clamp(pct, 0, 1)
+	sliderFill.Size = UDim2.new(pct, 0, 1, 0)
+	sliderKnob.Position = UDim2.new(pct, -11, 0.5, -11)
+	valueTextBox.Text = tostring(val)
+	
+	if ProRowLabels[activeSetting.Id] then
+		ProRowLabels[activeSetting.Id].Text = tostring(val)
+	end
+end
+
+local function openSettingEditor(settingItem)
+	activeSetting = settingItem
+	edTitle.Text = settingItem.Name
+	rangeInfoLabel.Text = string.format("Kategori: %s | Min: %s | Max: %s", settingItem.Category, tostring(settingItem.Min), tostring(settingItem.Max))
+	editorFrame.Visible = true
+	
+	if isEdMinimized then
+		isEdMinimized = false
+		edBody.Visible = true
+		editorFrame.Size = UDim2.new(0, 300, 0, 175)
+		btnMinEd.Text = "-"
+	end
+	
+	updateEditorVisuals(CurrentValues[settingItem.Id])
+end
+
+-- Fungsi hitung nilai dari posisi sentuhan/mouse pada slider
+local function processSliderInput(inputPos)
+	if not activeSetting then return end
+	local relX = inputPos.X - sliderBg.AbsolutePosition.X
+	local pct = math.clamp(relX / sliderBg.AbsoluteSize.X, 0, 1)
+	local rawVal = activeSetting.Min + (pct * (activeSetting.Max - activeSetting.Min))
+	local applied = applySettingById(activeSetting.Id, rawVal)
+	updateEditorVisuals(applied)
+end
+
+sliderBg.InputBegan:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+		isSliding = true
+		processSliderInput(input.Position)
+	end
+end)
+
+UserInputService.InputChanged:Connect(function(input)
+	if isSliding and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+		processSliderInput(input.Position)
+	end
+end)
+
+UserInputService.InputEnded:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+		isSliding = false
+	end
+end)
+
+-- Input angka manual via keyboard
+valueTextBox.FocusLost:Connect(function()
+	if not activeSetting then return end
+	local num = tonumber(valueTextBox.Text)
+	if num then
+		local applied = applySettingById(activeSetting.Id, num)
+		updateEditorVisuals(applied)
+	else
+		updateEditorVisuals(CurrentValues[activeSetting.Id])
+	end
+end)
+
+-- Reset nilai parameter aktif ke default
+btnResetSingle.MouseButton1Click:Connect(function()
+	if not activeSetting then return end
+	local applied = applySettingById(activeSetting.Id, activeSetting.Default)
+	updateEditorVisuals(applied)
+end)
+
+-- Generate tombol-tombol di GUI 2 (Pro Mode)
+for _, item in ipairs(SettingsList) do
+	local rowBtn = Instance.new("TextButton")
+	rowBtn.Size = UDim2.new(1, -6, 0, 36)
+	rowBtn.BackgroundColor3 = Color3.fromRGB(36, 40, 52)
+	rowBtn.Text = ""
+	rowBtn.AutoButtonColor = true
+	rowBtn.Parent = proScroll
+
+	local rCorner = Instance.new("UICorner")
+	rCorner.CornerRadius = UDim.new(0, 6)
+	rCorner.Parent = rowBtn
+
+	local nameLbl = Instance.new("TextLabel")
+	nameLbl.Size = UDim2.new(0.72, 0, 1, 0)
+	nameLbl.Position = UDim2.new(0, 10, 0, 0)
+	nameLbl.BackgroundTransparency = 1
+	nameLbl.Text = item.Name
+	nameLbl.TextColor3 = Color3.fromRGB(235, 240, 250)
+	nameLbl.Font = Enum.Font.GothamSemibold
+	nameLbl.TextSize = 12
+	nameLbl.TextXAlignment = Enum.TextXAlignment.Left
+	nameLbl.Parent = rowBtn
+
+	local valLbl = Instance.new("TextLabel")
+	valLbl.Size = UDim2.new(0.24, -10, 1, 0)
+	valLbl.Position = UDim2.new(0.76, 0, 0, 0)
+	valLbl.BackgroundTransparency = 1
+	valLbl.Text = tostring(CurrentValues[item.Id])
+	valLbl.TextColor3 = Color3.fromRGB(90, 190, 255)
+	valLbl.Font = Enum.Font.GothamBold
+	valLbl.TextSize = 12
+	valLbl.TextXAlignment = Enum.TextXAlignment.Right
+	valLbl.Parent = rowBtn
+
+	ProRowLabels[item.Id] = valLbl
+
+	rowBtn.MouseButton1Click:Connect(function()
+		togglePotatoTextures(false)
+		CC.Enabled = true
+		openSettingEditor(item)
+	end)
+end
+
+local function refreshAllProLabels()
+	for id, lbl in pairs(ProRowLabels) do
+		lbl.Text = tostring(CurrentValues[id])
+	end
+	if activeSetting then
+		updateEditorVisuals(CurrentValues[activeSetting.Id])
+	end
+end
+
+---------------------------------------------------------------------
+-- 10. EVENT TOMBOL 4 MODE UTAMA & TUTUP SEMUA GUI
+---------------------------------------------------------------------
+btnAntiLag.MouseButton1Click:Connect(function()
+	setModeAntiLag()
+	statusLabel.Text = "Mode Aktif: Anti-Lag (FPS Boost)"
+	refreshAllProLabels()
+end)
+
+btnNormal.MouseButton1Click:Connect(function()
+	setModeNormal()
+	statusLabel.Text = "Mode Aktif: Normal (Default)"
+	refreshAllProLabels()
+end)
+
+btnHD.MouseButton1Click:Connect(function()
+	setModeHD_DLSS5()
+	statusLabel.Text = "Mode Aktif: HD (Fake DLSS 5)"
+	refreshAllProLabels()
+end)
+
+btnPro.MouseButton1Click:Connect(function()
+	proFrame.Visible = not proFrame.Visible
+	statusLabel.Text = "Mode Aktif: Pro Mode (Custom)"
+	refreshAllProLabels()
+end)
+
+btnCloseMain.MouseButton1Click:Connect(function()
+	screenGui:Destroy()
+end)
