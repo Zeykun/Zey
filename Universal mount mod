@@ -1,0 +1,434 @@
+-- LocalScript: QA_AntiCheat_Tester (Letakkan di StarterPlayer > StarterPlayerScripts)
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local Workspace = game:GetService("Workspace")
+local UIS = game:GetService("UserInputService")
+
+
+local player = Players.LocalPlayer
+local gui = Instance.new("ScreenGui", player:WaitForChild("PlayerGui"))
+gui.Name = "QATester_Single"
+gui.ResetOnSpawn = false
+
+-- Variabel Status
+local infJumpOn, speedOn, jumpOn, isLooping = false, false, false, false
+local targetList = {}
+
+-- Fungsi Bantu Pembuat Komponen UI
+local function addCorner(obj, r)
+	local c = Instance.new("UICorner", obj)
+	c.CornerRadius = UDim.new(0, r or 6)
+end
+
+local function makeDraggable(header, frame)
+	local drag, dInput, dStart, sPos
+	header.InputBegan:Connect(function(inp)
+		if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+			drag, dStart, sPos = true, inp.Position, frame.Position
+			inp.Changed:Connect(function() if inp.UserInputState == Enum.UserInputState.End then drag = false end end)
+		end
+	end)
+	header.InputChanged:Connect(function(inp)
+		if inp.UserInputType == Enum.UserInputType.MouseMovement or inp.UserInputType == Enum.UserInputType.Touch then dInput = inp end
+	end)
+	UIS.InputChanged:Connect(function(inp)
+		if inp == dInput and drag then
+			local delta = inp.Position - dStart
+			frame.Position = UDim2.new(sPos.X.Scale, sPos.X.Offset + delta.X, sPos.Y.Scale, sPos.Y.Offset + delta.Y)
+		end
+	end)
+end
+
+local function createWindow(titleTxt, size, pos, isMain, onClose)
+	local isMin = false
+	local frame = Instance.new("Frame", gui)
+	frame.Size, frame.Position = size, pos
+	frame.BackgroundColor3 = Color3.fromRGB(28, 28, 34)
+	frame.BorderSizePixel = 0
+	frame.ClipsDescendants = true
+	addCorner(frame, 8)
+
+	local header = Instance.new("Frame", frame)
+	header.Size = UDim2.new(1, 0, 0, 34)
+	header.BackgroundColor3 = Color3.fromRGB(20, 20, 25)
+	header.BorderSizePixel = 0
+
+	local title = Instance.new("TextLabel", header)
+	title.Size, title.Position = UDim2.new(1, -68, 1, 0), UDim2.new(0, 10, 0, 0)
+	title.BackgroundTransparency = 1
+	title.Text, title.TextColor3 = titleTxt, Color3.new(1, 1, 1)
+	title.Font, title.TextSize, title.TextXAlignment = Enum.Font.GothamBold, 13, Enum.TextXAlignment.Left
+
+	local minBtn = Instance.new("TextButton", header)
+	minBtn.Size, minBtn.Position = UDim2.new(0, 24, 0, 24), UDim2.new(1, -56, 0.5, -12)
+	minBtn.BackgroundColor3, minBtn.Text, minBtn.TextColor3 = Color3.fromRGB(55, 55, 65), "-", Color3.new(1, 1, 1)
+	minBtn.Font, minBtn.TextSize = Enum.Font.GothamBold, 15
+	addCorner(minBtn, 5)
+
+	local closeBtn = Instance.new("TextButton", header)
+	closeBtn.Size, closeBtn.Position = UDim2.new(0, 24, 0, 24), UDim2.new(1, -28, 0.5, -12)
+	closeBtn.BackgroundColor3, closeBtn.Text, closeBtn.TextColor3 = Color3.fromRGB(190, 55, 55), "X", Color3.new(1, 1, 1)
+	closeBtn.Font, closeBtn.TextSize = Enum.Font.GothamBold, 12
+	addCorner(closeBtn, 5)
+
+	local content = Instance.new("Frame", frame)
+	content.Size, content.Position = UDim2.new(1, 0, 1, -34), UDim2.new(0, 0, 0, 34)
+	content.BackgroundTransparency = 1
+
+	makeDraggable(header, frame)
+
+	minBtn.MouseButton1Click:Connect(function()
+		isMin = not isMin
+		frame.Size = isMin and UDim2.new(size.X.Scale, size.X.Offset, 0, 34) or size
+		content.Visible = not isMin
+		minBtn.Text = isMin and "+" or "-"
+	end)
+
+	closeBtn.MouseButton1Click:Connect(function()
+		if onClose then onClose() end
+		if isMain then gui:Destroy() else frame.Visible = false end
+	end)
+
+	return frame, content
+end
+
+local function createRow(parent, y, placeholder, btnTxt, btnColor)
+	local box = Instance.new("TextBox", parent)
+	box.Size, box.Position = UDim2.new(0.52, 0, 0, 30), UDim2.new(0.05, 0, 0, y)
+	box.BackgroundColor3, box.PlaceholderText, box.Text = Color3.fromRGB(45, 45, 52), placeholder, ""
+	box.TextColor3, box.PlaceholderColor3 = Color3.new(1, 1, 1), Color3.fromRGB(150, 150, 150)
+	box.Font, box.TextSize, box.ClearTextOnFocus = Enum.Font.Gotham, 12, false
+	addCorner(box, 6)
+
+	local btn = Instance.new("TextButton", parent)
+	btn.Size, btn.Position = UDim2.new(0.35, 0, 0, 30), UDim2.new(0.60, 0, 0, y)
+	btn.BackgroundColor3, btn.Text, btn.TextColor3 = btnColor, btnTxt, Color3.new(1, 1, 1)
+	btn.Font, btn.TextSize = Enum.Font.GothamSemibold, 12
+	addCorner(btn, 6)
+
+	return box, btn
+end
+
+-- ==========================================
+-- GUI 1: MENU UTAMA
+-- ==========================================
+local mainFrame, mainContent = createWindow("MT MOD ZEY", UDim2.new(0, 245, 0, 205), UDim2.new(0, 20, 0.5, -100), true, function()
+	infJumpOn, speedOn, jumpOn, isLooping = false, false, false, false
+	local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+	if hum then hum.WalkSpeed, hum.JumpPower = 16, 50 end
+end)
+
+-- 1. Paling Atas: Infinite Jump (ON/OFF)
+local infBtn = Instance.new("TextButton", mainContent)
+infBtn.Size, infBtn.Position = UDim2.new(0.9, 0, 0, 30), UDim2.new(0.05, 0, 0, 10)
+infBtn.BackgroundColor3, infBtn.Text, infBtn.TextColor3 = Color3.fromRGB(75, 75, 88), "Infinite Jump: OFF", Color3.new(1, 1, 1)
+infBtn.Font, infBtn.TextSize = Enum.Font.GothamBold, 12
+addCorner(infBtn, 6)
+
+infBtn.MouseButton1Click:Connect(function()
+	infJumpOn = not infJumpOn
+	infBtn.Text = infJumpOn and "Infinite Jump: ON" or "Infinite Jump: OFF"
+	infBtn.BackgroundColor3 = infJumpOn and Color3.fromRGB(60, 150, 90) or Color3.fromRGB(75, 75, 88)
+end)
+
+UIS.JumpRequest:Connect(function()
+	if infJumpOn then
+		local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+		if hum then hum:ChangeState(Enum.HumanoidStateType.Jumping) end
+	end
+end)
+
+-- 2. WalkSpeed (10-500) + ON/OFF
+local speedBox, speedBtn = createRow(mainContent, 48, "Speed (10-500)", "Speed: OFF", Color3.fromRGB(75, 75, 88))
+speedBox.Text = "100"
+
+local function updateSpeed()
+	local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+	if not hum then return end
+	if speedOn then
+		local val = math.clamp(tonumber(speedBox.Text) or 100, 10, 500)
+		speedBox.Text = tostring(val)
+		hum.WalkSpeed = val
+	else
+		hum.WalkSpeed = 16
+	end
+end
+
+speedBtn.MouseButton1Click:Connect(function()
+	speedOn = not speedOn
+	speedBtn.Text = speedOn and "Speed: ON" or "Speed: OFF"
+	speedBtn.BackgroundColor3 = speedOn and Color3.fromRGB(60, 150, 90) or Color3.fromRGB(75, 75, 88)
+	updateSpeed()
+end)
+speedBox.FocusLost:Connect(function() if speedOn then updateSpeed() end end)
+
+-- 3. JumpPower (10-100) + ON/OFF
+local jumpBox, jumpBtn = createRow(mainContent, 86, "Jump (10-100)", "Jump: OFF", Color3.fromRGB(75, 75, 88))
+jumpBox.Text = "80"
+
+local function updateJump()
+	local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+	if not hum then return end
+	hum.UseJumpPower = true
+	if jumpOn then
+		local val = math.clamp(tonumber(jumpBox.Text) or 80, 10, 100)
+		jumpBox.Text = tostring(val)
+		hum.JumpPower = val
+	else
+		hum.JumpPower = 50
+	end
+end
+
+jumpBtn.MouseButton1Click:Connect(function()
+	jumpOn = not jumpOn
+	jumpBtn.Text = jumpOn and "Jump: ON" or "Jump: OFF"
+	jumpBtn.BackgroundColor3 = jumpOn and Color3.fromRGB(60, 150, 90) or Color3.fromRGB(75, 75, 88)
+	updateJump()
+end)
+jumpBox.FocusLost:Connect(function() if jumpOn then updateJump() end end)
+
+player.CharacterAdded:Connect(function()
+	task.wait(0.2)
+	if speedOn then updateSpeed() end
+	if jumpOn then updateJump() end
+end)
+
+-- 4. Tombol Buka GUI 2 (Teleport)
+local openTpBtn = Instance.new("TextButton", mainContent)
+openTpBtn.Size, openTpBtn.Position = UDim2.new(0.9, 0, 0, 34), UDim2.new(0.05, 0, 0, 126)
+openTpBtn.BackgroundColor3, openTpBtn.Text, openTpBtn.TextColor3 = Color3.fromRGB(65, 115, 200), "Teleport Menu  >", Color3.new(1, 1, 1)
+openTpBtn.Font, openTpBtn.TextSize = Enum.Font.GothamBold, 13
+addCorner(openTpBtn, 6)
+
+-- ==========================================
+-- GUI 2: MENU TELEPORT
+-- ==========================================
+local tpFrame, tpContent = createWindow("Teleport Tester", UDim2.new(0, 255, 0, 350), UDim2.new(0, 280, 0.5, -175), false, nil)
+tpFrame.Visible = false
+
+openTpBtn.MouseButton1Click:Connect(function()
+	tpFrame.Visible = not tpFrame.Visible
+end)
+
+local singleBox, tpOnceBtn = createRow(tpContent, 10, "Nama Target...", "TP Sekali", Color3.fromRGB(70, 120, 200))
+
+local delayLbl = Instance.new("TextLabel", tpContent)
+delayLbl.Size, delayLbl.Position = UDim2.new(0.52, 0, 0, 26), UDim2.new(0.05, 0, 0, 48)
+delayLbl.BackgroundTransparency, delayLbl.Text, delayLbl.TextColor3 = 1, "Delay Loop (detik):", Color3.fromRGB(210, 210, 210)
+delayLbl.Font, delayLbl.TextSize, delayLbl.TextXAlignment = Enum.Font.Gotham, 12, Enum.TextXAlignment.Left
+
+local delayBox = Instance.new("TextBox", tpContent)
+delayBox.Size, delayBox.Position = UDim2.new(0.35, 0, 0, 26), UDim2.new(0.60, 0, 0, 48)
+delayBox.BackgroundColor3, delayBox.Text, delayBox.TextColor3 = Color3.fromRGB(45, 45, 52), "0.5", Color3.new(1, 1, 1)
+delayBox.Font, delayBox.TextSize = Enum.Font.GothamBold, 12
+addCorner(delayBox, 6)
+
+local addBox, addBtn = createRow(tpContent, 86, "Tambah ke daftar...", "+ Tambah", Color3.fromRGB(60, 150, 90))
+
+local listScroll = Instance.new("ScrollingFrame", tpContent)
+listScroll.Size, listScroll.Position = UDim2.new(0.9, 0, 0, 130), UDim2.new(0.05, 0, 0, 124)
+listScroll.BackgroundColor3 = Color3.fromRGB(22, 22, 27)
+listScroll.BorderSizePixel, listScroll.ScrollBarThickness = 0, 4
+addCorner(listScroll, 6)
+
+local layout = Instance.new("UIListLayout", listScroll)
+layout.Padding = UDim.new(0, 4)
+
+local loopBtn = Instance.new("TextButton", tpContent)
+loopBtn.Size, loopBtn.Position = UDim2.new(0.9, 0, 0, 34), UDim2.new(0.05, 0, 0, 266)
+loopBtn.BackgroundColor3, loopBtn.Text, loopBtn.TextColor3 = Color3.fromRGB(60, 150, 90), "Loop Teleport: OFF", Color3.new(1, 1, 1)
+loopBtn.Font, loopBtn.TextSize = Enum.Font.GothamBold, 13
+addCorner(loopBtn, 6)
+local function teleportTo(targetName)
+local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+local q = string.lower(string.match(targetName, "^%s*(.-)%s*$") or "")
+if not root or q == "" then return false end
+for _, p in ipairs(Players:GetPlayers()) do
+if p ~= player and (string.sub(string.lower(p.Name), 1, #q) == q or string.sub(string.lower(p.DisplayName), 1, #q) == q) then
+local tRoot = p.Character and p.Character:FindFirstChild("HumanoidRootPart")
+if tRoot then root.CFrame = tRoot.CFrame * CFrame.new(0, 3, 2) return true end
+end
+end
+for _, obj in ipairs(Workspace:GetDescendants()) do
+if string.lower(obj.Name) == q then
+if obj:IsA("BasePart") then root.CFrame = obj.CFrame + Vector3.new(0, 5, 0) return true
+elseif obj:IsA("Model") then root.CFrame = obj:GetPivot() + Vector3.new(0, 5, 0) return true end
+end
+end
+return false
+end
+local function refreshList()
+for _, c in ipairs(listScroll:GetChildren()) do if c:IsA("Frame") then c:Destroy() end end
+for i, name in ipairs(targetList) do
+local item = Instance.new("Frame", listScroll)
+item.Size = UDim2.new(1, -6, 0, 26)
+item.BackgroundColor3 = Color3.fromRGB(38, 38, 46)
+addCorner(item, 5)
+local lbl = Instance.new("TextLabel", item)
+lbl.Size, lbl.Position = UDim2.new(1, -30, 1, 0), UDim2.new(0, 8, 0, 0)
+lbl.BackgroundTransparency, lbl.Text, lbl.TextColor3 = 1, i .. ". " .. name, Color3.new(1, 1, 1)
+lbl.Font, lbl.TextSize, lbl.TextXAlignment = Enum.Font.Gotham, 12, Enum.TextXAlignment.Left
+local del = Instance.new("TextButton", item)
+del.Size, del.Position = UDim2.new(0, 20, 0, 20), UDim2.new(1, -24, 0.5, -10)
+del.BackgroundColor3, del.Text, del.TextColor3 = Color3.fromRGB(180, 60, 60), "-", Color3.new(1, 1, 1)
+del.Font, del.TextSize = Enum.Font.GothamBold, 14
+addCorner(del, 4)
+del.MouseButton1Click:Connect(function()
+table.remove(targetList, i)
+refreshList()
+end)
+end
+listScroll.CanvasSize = UDim2.new(0, 0, 0, #targetList * 30)
+end
+addBtn.MouseButton1Click:Connect(function()
+local txt = string.match(addBox.Text, "^%s*(.-)%s*$")
+if txt and txt ~= "" then
+table.insert(targetList, txt)
+addBox.Text = ""
+refreshList()
+end
+end)
+tpOnceBtn.MouseButton1Click:Connect(function()
+if not teleportTo(singleBox.Text) then warn("[QA Test] Target tidak ditemukan!") end
+end)
+loopBtn.MouseButton1Click:Connect(function()
+isLooping = not isLooping
+if isLooping then
+if #targetList == 0 and string.match(singleBox.Text, "^%s*(.-)%s*$") == "" then
+isLooping = false
+return
+end
+loopBtn.Text, loopBtn.BackgroundColor3 = "Loop Teleport: ON", Color3.fromRGB(200, 60, 60)
+task.spawn(function()
+local idx = 1
+while isLooping do
+local d = math.max(tonumber(delayBox.Text) or 0.5, 0.05)
+if #targetList > 0 then
+if idx > #targetList then idx = 1 end
+teleportTo(targetList[idx])
+idx += 1
+elseif singleBox.Text ~= "" then
+teleportTo(singleBox.Text)
+else
+isLooping = false
+loopBtn.Text, loopBtn.BackgroundColor3 = "Loop Teleport: OFF", Color3.fromRGB(60, 150, 90)
+break
+end
+task.wait(d)
+end
+end)
+else
+loopBtn.Text, loopBtn.BackgroundColor3 = "Loop Teleport: OFF", Color3.fromRGB(60, 150, 90)
+end
+end)
+
+-- ==========================================
+-- TAMBAHAN: GUI 3 (OBJECT & PLAYER SCANNER)
+-- ==========================================
+local scanModeOn = false
+local scannedName = ""
+local scannedObject = nil
+
+-- Perbesar sedikit tinggi GUI 2 untuk menampung tombol pembuka Scanner di paling bawah
+tpFrame.Size = UDim2.new(0, 255, 0, 392)
+
+local openScanBtn = Instance.new("TextButton", tpContent)
+openScanBtn.Size, openScanBtn.Position = UDim2.new(0.9, 0, 0, 34), UDim2.new(0.05, 0, 0, 308)
+openScanBtn.BackgroundColor3, openScanBtn.Text, openScanBtn.TextColor3 = Color3.fromRGB(130, 80, 190), "Scan Tap Target  >", Color3.new(1, 1, 1)
+openScanBtn.Font, openScanBtn.TextSize = Enum.Font.GothamBold, 13
+addCorner(openScanBtn, 6)
+
+-- Membuat Jendela ke-3 (Scanner Window)
+local scanFrame, scanContent = createWindow("Tap Scanner", UDim2.new(0, 240, 0, 195), UDim2.new(0, 545, 0.5, -95), false, function()
+	scanModeOn = false
+end)
+scanFrame.Visible = false
+
+openScanBtn.MouseButton1Click:Connect(function()
+	scanFrame.Visible = not scanFrame.Visible
+end)
+
+-- 1. Tombol ON/OFF Mode Tap Scan
+local toggleScanBtn = Instance.new("TextButton", scanContent)
+toggleScanBtn.Size, toggleScanBtn.Position = UDim2.new(0.9, 0, 0, 32), UDim2.new(0.05, 0, 0, 10)
+toggleScanBtn.BackgroundColor3, toggleScanBtn.Text, toggleScanBtn.TextColor3 = Color3.fromRGB(75, 75, 88), "Mode Tap Scan: OFF", Color3.new(1, 1, 1)
+toggleScanBtn.Font, toggleScanBtn.TextSize = Enum.Font.GothamBold, 12
+addCorner(toggleScanBtn, 6)
+
+-- 2. Kotak Hasil Scan (Menampilkan nama benda/player yang di-tap)
+local resultBox = Instance.new("TextLabel", scanContent)
+resultBox.Size, resultBox.Position = UDim2.new(0.9, 0, 0, 34), UDim2.new(0.05, 0, 0, 50)
+resultBox.BackgroundColor3, resultBox.TextColor3 = Color3.fromRGB(22, 22, 27), Color3.fromRGB(100, 220, 140)
+resultBox.Text = "Target: (Belum ada)"
+resultBox.Font, resultBox.TextSize = Enum.Font.GothamSemibold, 12
+addCorner(resultBox, 6)
+
+-- 3. Tombol Langsung Teleport ke Hasil Scan
+local tpScanBtn = Instance.new("TextButton", scanContent)
+tpScanBtn.Size, tpScanBtn.Position = UDim2.new(0.9, 0, 0, 30), UDim2.new(0.05, 0, 0, 92)
+tpScanBtn.BackgroundColor3, tpScanBtn.Text, tpScanBtn.TextColor3 = Color3.fromRGB(70, 120, 200), "TP ke Hasil Scan", Color3.new(1, 1, 1)
+tpScanBtn.Font, tpScanBtn.TextSize = Enum.Font.GothamBold, 12
+addCorner(tpScanBtn, 6)
+
+-- 4. Tombol "+ Tambah ke Daftar TP" (Terhubung ke GUI 2)
+local addScanToListBtn = Instance.new("TextButton", scanContent)
+addScanToListBtn.Size, addScanToListBtn.Position = UDim2.new(0.9, 0, 0, 30), UDim2.new(0.05, 0, 0, 128)
+addScanToListBtn.BackgroundColor3, addScanToListBtn.Text, addScanToListBtn.TextColor3 = Color3.fromRGB(60, 150, 90), "+ Tambah ke Daftar TP", Color3.new(1, 1, 1)
+addScanToListBtn.Font, addScanToListBtn.TextSize = Enum.Font.GothamBold, 12
+addCorner(addScanToListBtn, 6)
+
+-- Efek Highlight agar benda/player yang di-scan terlihat jelas
+local scanHighlight = Instance.new("Highlight", gui)
+scanHighlight.FillColor = Color3.fromRGB(130, 80, 190)
+scanHighlight.OutlineColor = Color3.new(1, 1, 1)
+scanHighlight.FillTransparency = 0.6
+
+toggleScanBtn.MouseButton1Click:Connect(function()
+	scanModeOn = not scanModeOn
+	toggleScanBtn.Text = scanModeOn and "Mode Tap Scan: ON" or "Mode Tap Scan: OFF"
+	toggleScanBtn.BackgroundColor3 = scanModeOn and Color3.fromRGB(130, 80, 190) or Color3.fromRGB(75, 75, 88)
+	if not scanModeOn then scanHighlight.Adornee = nil end
+end)
+
+-- Logika Mendeteksi Klik / Tap pada Benda atau Karakter Player di Dunia 3D
+local mouse = player:GetMouse()
+mouse.Button1Down:Connect(function()
+	if not scanModeOn then return end
+	local target = mouse.Target
+	if not target then return end
+
+	-- Cek apakah yang di-tap adalah bagian tubuh Player lain
+	local model = target:FindFirstAncestorOfClass("Model")
+	local targetPlayer = model and Players:GetPlayerFromCharacter(model)
+
+	if targetPlayer and targetPlayer ~= player then
+		scannedName = targetPlayer.Name
+		scannedObject = model
+		resultBox.Text = "[Player] " .. scannedName
+	else
+		-- Jika bukan player, ambil nama Part atau Model terdekat
+		local obj = (model and model ~= Workspace) and model or target
+		scannedName = obj.Name
+		scannedObject = obj
+		resultBox.Text = "[Objek] " .. scannedName
+	end
+
+	-- Pasang garis sorot (Highlight) pada target terpilih & isi otomatis kolom target tunggal di GUI 2
+	scanHighlight.Adornee = scannedObject
+	singleBox.Text = scannedName
+end)
+
+-- Event Tombol TP Langsung dari GUI 3
+tpScanBtn.MouseButton1Click:Connect(function()
+	if scannedName ~= "" then
+		teleportTo(scannedName)
+	end
+end)
+
+-- Event Tombol Tambah Langsung ke Daftar Antrean Loop di GUI 2
+addScanToListBtn.MouseButton1Click:Connect(function()
+	if scannedName ~= "" then
+		table.insert(targetList, scannedName)
+		refreshList()
+	end
+end)
