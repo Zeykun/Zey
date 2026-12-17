@@ -1,4 +1,4 @@
-Players = game:GetService("Players")
+local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
 local RunService = game:GetService("RunService")
 
@@ -14,44 +14,82 @@ if workspace:FindFirstChild("ClientAvatarBot_" .. player.Name) then
 end
 
 ---------------------------------------------------------------------
--- 1. VARIABEL STATE & PENYIMPAN MOTOR6D
+-- 1. VARIABEL STATE & PENYIMPAN MOTOR6D (ORIG C0)
 ---------------------------------------------------------------------
 local currentBot = nil
 local isCarrying = false
 local isFollowing = false
 local activeCarryPreset = nil
 
-local BotMotors = {}
-local MyMotors = {}
+local BotMotors = {} -- { [JointName] = { Motor = Motor6D, OrigC0 = CFrame } }
+local MyMotors = {}  -- { [JointName] = Motor6D }
 local animTime = 0
 
 ---------------------------------------------------------------------
--- 2. HELPER MOTOR6D (SUPPORT R6 & R15 VIA TRANSFORM)
+-- 2. HELPER MOTOR6D (C0 UNTUK BOT + TRANSFORM UNTUK PLAYER)
 ---------------------------------------------------------------------
-local function cacheMotors(model, storageTable)
-	table.clear(storageTable)
+local function cacheBotMotors(model)
+	table.clear(BotMotors)
 	if not model then return end
 	for _, desc in ipairs(model:GetDescendants()) do
 		if desc:IsA("Motor6D") then
-			storageTable[desc.Name] = desc
+			BotMotors[desc.Name] = {
+				Motor = desc,
+				OrigC0 = desc.C0
+			}
 		end
 	end
 end
 
-local function resetTransforms(storageTable)
-	for _, motor in pairs(storageTable) do
+local function cacheMyMotors(model)
+	table.clear(MyMotors)
+	if not model then return end
+	for _, desc in ipairs(model:GetDescendants()) do
+		if desc:IsA("Motor6D") then
+			MyMotors[desc.Name] = desc
+		end
+	end
+end
+
+local function resetBotMotors()
+	for _, data in pairs(BotMotors) do
+		if data.Motor and data.Motor.Parent then
+			data.Motor.C0 = data.OrigC0
+			data.Motor.Transform = CFrame.new()
+		end
+	end
+end
+
+local function resetMyMotors()
+	for _, motor in pairs(MyMotors) do
 		if motor and motor.Parent then
 			motor.Transform = CFrame.new()
 		end
 	end
 end
 
-local function applyPoseTransforms(storageTable, poseMap)
+-- Terapkan pose ke Bot lewat C0 (100% jalan walau tanpa Animator)
+local function applyBotPose(poseMap)
 	if not poseMap then return end
-	for jointName, targetCF in pairs(poseMap) do
-		local motor = storageTable[jointName]
+	for jointName, data in pairs(BotMotors) do
+		if data.Motor and data.Motor.Parent then
+			local rotCF = poseMap[jointName]
+			if rotCF then
+				data.Motor.C0 = data.OrigC0 * rotCF
+			else
+				data.Motor.C0 = data.OrigC0
+			end
+		end
+	end
+end
+
+-- Terapkan pose ke Player lewat Transform (menimpa animasi bawaan Player)
+local function applyPlayerPose(poseMap)
+	if not poseMap then return end
+	for jointName, rotCF in pairs(poseMap) do
+		local motor = MyMotors[jointName]
 		if motor and motor.Parent then
-			motor.Transform = targetCF
+			motor.Transform = rotCF
 		end
 	end
 end
@@ -61,8 +99,7 @@ end
 ---------------------------------------------------------------------
 local function animateBotLocomotion(t, speed, isJumping)
 	if isJumping then
-		-- Pose melompat: tangan terangkat, kaki menekuk
-		applyPoseTransforms(BotMotors, {
+		applyBotPose({
 			RightShoulder = CFrame.Angles(math.rad(145), 0, math.rad(15)),
 			LeftShoulder  = CFrame.Angles(math.rad(145), 0, math.rad(-15)),
 			RightHip      = CFrame.Angles(math.rad(45), 0, 0),
@@ -71,16 +108,15 @@ local function animateBotLocomotion(t, speed, isJumping)
 			LeftKnee      = CFrame.Angles(math.rad(-25), 0, 0),
 		})
 	elseif speed > 0.5 then
-		-- Pose jalan / lari natural sesuai kecepatan
-		local freq = math.clamp(speed * 0.65, 6, 16)
-		local swing = math.sin(t * freq) * math.clamp(speed / 16, 0.4, 1.15)
-		local kneeBend = math.abs(math.cos(t * freq)) * 0.6
+		local freq = math.clamp(speed * 0.65, 7, 16)
+		local swing = math.sin(t * freq) * math.clamp(speed / 16, 0.45, 1.15)
+		local kneeBend = math.abs(math.cos(t * freq)) * 0.65
 
-		applyPoseTransforms(BotMotors, {
+		applyBotPose({
 			RightShoulder = CFrame.Angles(-swing * 0.85, 0, math.rad(6)),
 			LeftShoulder  = CFrame.Angles(swing * 0.85, 0, math.rad(-6)),
-			RightElbow    = CFrame.Angles(math.rad(18), 0, 0),
-			LeftElbow     = CFrame.Angles(math.rad(18), 0, 0),
+			RightElbow    = CFrame.Angles(math.rad(20), 0, 0),
+			LeftElbow     = CFrame.Angles(math.rad(20), 0, 0),
 			RightHip      = CFrame.Angles(swing, 0, 0),
 			LeftHip       = CFrame.Angles(-swing, 0, 0),
 			RightKnee     = CFrame.Angles(-kneeBend * (swing > 0 and 1 or 0.2), 0, 0),
@@ -89,18 +125,13 @@ local function animateBotLocomotion(t, speed, isJumping)
 			Neck          = CFrame.Angles(math.rad(6), 0, 0),
 		})
 	else
-		-- Pose Idle diam bernapas halus + tengok kanan kiri pelan
 		local breathe = math.sin(t * 2.4) * 0.045
-		local look = math.sin(t * 0.9) * 0.14
-		applyPoseTransforms(BotMotors, {
-			RightShoulder = CFrame.Angles(0, 0, math.rad(5) + breathe),
-			LeftShoulder  = CFrame.Angles(0, 0, math.rad(-5) - breathe),
-			RightElbow    = CFrame.Angles(math.rad(10), 0, 0),
-			LeftElbow     = CFrame.Angles(math.rad(10), 0, 0),
-			RightHip      = CFrame.new(),
-			LeftHip       = CFrame.new(),
-			RightKnee     = CFrame.new(),
-			LeftKnee      = CFrame.new(),
+		local look = math.sin(t * 0.9) * 0.16
+		applyBotPose({
+			RightShoulder = CFrame.Angles(0, 0, math.rad(6) + breathe),
+			LeftShoulder  = CFrame.Angles(0, 0, math.rad(-6) - breathe),
+			RightElbow    = CFrame.Angles(math.rad(12), 0, 0),
+			LeftElbow     = CFrame.Angles(math.rad(12), 0, 0),
 			Waist         = CFrame.Angles(breathe * 0.3, 0, 0),
 			Neck          = CFrame.Angles(breathe * 0.4, look, 0),
 		})
@@ -116,7 +147,6 @@ local CarryPresets = {
 		Name = "1. Gendong Punggung (Piggyback)",
 		Desc = "Bot duduk di punggung dengan tangan merangkul bahumu",
 		Offset = CFrame.new(0, 0.55, 1.05),
-		Sit = false,
 		AnimateJoints = function(t, isMoving)
 			local bob = isMoving and math.sin(t * 12) * 0.08 or math.sin(t * 2.5) * 0.02
 			return {
@@ -129,7 +159,7 @@ local CarryPresets = {
 					LeftHip       = CFrame.Angles(math.rad(78), math.rad(-18), math.rad(-22)),
 					RightKnee     = CFrame.Angles(math.rad(-75), 0, 0),
 					LeftKnee      = CFrame.Angles(math.rad(-75), 0, 0),
-					Neck          = CFrame.Angles(math.rad(-10), math.sin(t * 1.4) * 0.12, 0),
+					Neck          = CFrame.Angles(math.rad(-10), math.sin(t * 1.4) * 0.14, 0),
 				},
 				Player = {
 					RightShoulder = CFrame.Angles(math.rad(-35), math.rad(10), math.rad(18)),
@@ -145,7 +175,6 @@ local CarryPresets = {
 		Name = "2. Gendong Depan (Bridal Carry)",
 		Desc = "Bot digendong menyamping di depan dada ala pasangan",
 		Offset = CFrame.new(0, 0.35, -1.2) * CFrame.Angles(0, math.rad(90), math.rad(14)),
-		Sit = false,
 		AnimateJoints = function(t, isMoving)
 			local sway = isMoving and math.sin(t * 11) * 0.06 or math.sin(t * 2) * 0.02
 			return {
@@ -173,7 +202,6 @@ local CarryPresets = {
 		Name = "3. Gandeng Tangan (Hand Holding)",
 		Desc = "Berjalan berdampingan sambil bergandengan tangan & ayunan alami",
 		Offset = CFrame.new(2.05, 0, 0.1),
-		Sit = false,
 		AnimateJoints = function(t, isMoving)
 			local swing = isMoving and math.sin(t * 10) * 0.35 or math.sin(t * 2.2) * 0.06
 			local legSwing = isMoving and math.sin(t * 10) * 0.65 or 0
@@ -201,7 +229,6 @@ local CarryPresets = {
 		Name = "4. Duduk di Bahu (Shoulder Ride)",
 		Desc = "Bot duduk tinggi di atas kedua bahumu",
 		Offset = CFrame.new(0, 2.25, 0.15),
-		Sit = false,
 		AnimateJoints = function(t, isMoving)
 			local bounce = isMoving and math.sin(t * 11) * 0.08 or math.sin(t * 2) * 0.02
 			return {
@@ -227,7 +254,6 @@ local CarryPresets = {
 		Name = "5. Panggul di Satu Bahu (Fireman)",
 		Desc = "Bot dipanggul tengkurap di bahu kanan",
 		Offset = CFrame.new(1.05, 1.35, 0.2) * CFrame.Angles(math.rad(-85), math.rad(180), math.rad(10)),
-		Sit = false,
 		AnimateJoints = function(t, isMoving)
 			local dangle = isMoving and math.sin(t * 12) * 0.18 or math.sin(t * 2) * 0.04
 			return {
@@ -251,7 +277,6 @@ local CarryPresets = {
 		Name = "6. Gendong Samping Pinggang",
 		Desc = "Bot digendong di sisi kanan pinggang sambil berpegangan",
 		Offset = CFrame.new(1.3, 0.35, -0.3) * CFrame.Angles(0, math.rad(-55), 0),
-		Sit = false,
 		AnimateJoints = function(t, isMoving)
 			local bob = isMoving and math.sin(t * 11) * 0.05 or 0
 			return {
@@ -276,7 +301,6 @@ local CarryPresets = {
 		Name = "7. Peluk dari Belakang (Back Hug)",
 		Desc = "Bot menempel di belakang memeluk pinggangmu sambil ikut jalan",
 		Offset = CFrame.new(0, 0, 0.95),
-		Sit = false,
 		AnimateJoints = function(t, isMoving)
 			local step = isMoving and math.sin(t * 10) * 0.55 or 0
 			return {
@@ -298,7 +322,6 @@ local CarryPresets = {
 		Name = "8. Duduk Santai di Kepala (Mini Top)",
 		Desc = "Bot duduk santai di atas kepala sambil menggoyangkan kaki",
 		Offset = CFrame.new(0, 3.1, -0.1),
-		Sit = false,
 		AnimateJoints = function(t, isMoving)
 			local kick = math.sin(t * 4) * 0.25
 			return {
@@ -324,8 +347,8 @@ local function stopAllModes()
 	isFollowing = false
 	activeCarryPreset = nil
 
-	resetTransforms(BotMotors)
-	resetTransforms(MyMotors)
+	resetBotMotors()
+	resetMyMotors()
 
 	if currentBot and currentBot.Parent then
 		local botRoot = currentBot:FindFirstChild("HumanoidRootPart")
@@ -389,7 +412,6 @@ local function spawnAvatarByUsername(username, statusCallback)
 		botHum.WalkSpeed = 16
 		botHum.JumpPower = 50
 		botHum.UseJumpPower = true
-		-- Nonaktifkan state fisik yang bikin kaku
 		botHum:SetStateEnabled(Enum.HumanoidStateType.FallingDown, false)
 		botHum:SetStateEnabled(Enum.HumanoidStateType.Ragdoll, false)
 	end
@@ -410,8 +432,9 @@ local function spawnAvatarByUsername(username, statusCallback)
 	botModel.Parent = workspace
 	currentBot = botModel
 
-	cacheMotors(currentBot, BotMotors)
-	cacheMotors(player.Character, MyMotors)
+	-- Simpan C0 asli semua sendi bot agar bisa digerakkan langsung
+	cacheBotMotors(currentBot)
+	cacheMyMotors(player.Character)
 
 	statusCallback("Bot aktif: " .. username, Color3.fromRGB(110, 240, 140))
 end
@@ -436,15 +459,13 @@ local function activateCarryPreset(preset, statusCallback)
 	end
 
 	isFollowing = false
-	resetTransforms(BotMotors)
-	resetTransforms(MyMotors)
-	cacheMotors(currentBot, BotMotors)
-	cacheMotors(myChar, MyMotors)
+	resetBotMotors()
+	resetMyMotors()
+	cacheMyMotors(myChar)
 
 	isCarrying = true
 	activeCarryPreset = preset
 
-	-- Anchored + CFrame update setiap frame lebih mulus daripada WeldConstraint
 	botHum.PlatformStand = true
 	botRoot.Anchored = true
 
@@ -469,7 +490,6 @@ local function toggleFollowMode(enable, statusCallback)
 	if enable then
 		stopAllModes()
 		isFollowing = true
-		cacheMotors(currentBot, BotMotors)
 
 		local myChar = player.Character
 		local myRoot = myChar and myChar:FindFirstChild("HumanoidRootPart")
@@ -504,7 +524,7 @@ local function toggleFollowMode(enable, statusCallback)
 end
 
 ---------------------------------------------------------------------
--- 7. STEPPED LOOP (MENJALANKAN ANIMASI MOTOR6D SETELAH ANIMATOR)
+-- 7. LOOP ANIMASI & POSISI (STEPPED + HEARTBEAT)
 ---------------------------------------------------------------------
 RunService.Stepped:Connect(function(_, dt)
 	animTime += dt
@@ -518,7 +538,7 @@ RunService.Stepped:Connect(function(_, dt)
 
 	if not myRoot or not myHum or not botRoot or not botHum then return end
 
-	-- 1. MODE CARRY (POSISI PRESISI + ANIMASI SENDI)
+	-- 1. MODE CARRY (POSISI PRESISI + ANIMASI SENDI C0 & TRANSFORM)
 	if isCarrying and activeCarryPreset then
 		botRoot.Anchored = true
 		botRoot.CFrame = myRoot.CFrame * activeCarryPreset.Offset
@@ -527,8 +547,8 @@ RunService.Stepped:Connect(function(_, dt)
 			local isMoving = myHum.MoveDirection.Magnitude > 0.05
 			local poses = activeCarryPreset.AnimateJoints(animTime, isMoving)
 			if poses then
-				applyPoseTransforms(BotMotors, poses.Bot)
-				applyPoseTransforms(MyMotors, poses.Player)
+				applyBotPose(poses.Bot)
+				applyPlayerPose(poses.Player)
 			end
 		end
 
@@ -548,13 +568,11 @@ RunService.Stepped:Connect(function(_, dt)
 			botHum:MoveTo(botRoot.Position)
 		end
 
-		-- Ikut loncat saat pemain loncat
 		local isPlayerJumping = (myHum:GetState() == Enum.HumanoidStateType.Jumping) or (myRoot.Position.Y - botRoot.Position.Y > 2.2)
 		if isPlayerJumping and botHum.FloorMaterial ~= Enum.Material.Air then
 			botHum.Jump = true
 		end
 
-		-- Jalankan animasi jalan/lari/loncat/idle pada sendi bot
 		local horizSpeed = Vector3.new(botRoot.AssemblyLinearVelocity.X, 0, botRoot.AssemblyLinearVelocity.Z).Magnitude
 		local botInAir = (botHum.FloorMaterial == Enum.Material.Air)
 		animateBotLocomotion(animTime, horizSpeed, botInAir)
@@ -568,7 +586,7 @@ end)
 player.CharacterAdded:Connect(function(newChar)
 	local newRoot = newChar:WaitForChild("HumanoidRootPart", 5)
 	task.wait(0.25)
-	cacheMotors(newChar, MyMotors)
+	cacheMyMotors(newChar)
 	if newRoot and isCarrying and activeCarryPreset and currentBot and currentBot.Parent then
 		activateCarryPreset(activeCarryPreset, function() end)
 	end
@@ -636,7 +654,6 @@ local function createButton(parent, text, color, size, pos)
 	return btn
 end
 
--- Icon Kecil Melayang (Muncul saat GUI utama ditutup)
 local openIconBtn = createButton(screenGui, "BOT", Color3.fromRGB(45, 125, 210), UDim2.new(0, 48, 0, 34), UDim2.new(0.02, 0, 0.35, 0))
 openIconBtn.Visible = false
 makeDraggable(openIconBtn, openIconBtn)
@@ -678,7 +695,7 @@ local titleLbl = Instance.new("TextLabel")
 titleLbl.Size = UDim2.new(1, -45, 1, 0)
 titleLbl.Position = UDim2.new(0, 12, 0, 0)
 titleLbl.BackgroundTransparency = 1
-titleLbl.Text = "Avatar Bot & Carry V3"
+titleLbl.Text = "Avatar Bot & Carry V4"
 titleLbl.TextColor3 = Color3.fromRGB(255, 255, 255)
 titleLbl.Font = Enum.Font.GothamBold
 titleLbl.TextSize = 14
