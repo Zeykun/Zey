@@ -1,3 +1,6 @@
+-- LocalScript: Avatar Bot Spawner V10 (Fast Non-Blocking Spawn + DisplayName & Flag Tag)
+-- Tempatkan di: StarterPlayer > StarterPlayerScripts
+
 local Players = game:GetService("Players")
 local UserService = game:GetService("UserService")
 local LocalizationService = game:GetService("LocalizationService")
@@ -22,6 +25,7 @@ local isBotR6 = false
 local isCarrying = false
 local isFollowing = false
 local activeCarryPreset = nil
+local isSpawning = false
 
 local BotMotors = {}
 local MyMotors = {}
@@ -34,12 +38,18 @@ local animTime = 0
 local JumpWaypoints = {}
 local jumpConn = nil
 
+-- Daftar bendera populer untuk tombol ganti cepat
+local FlagList = {"🇮🇩", "🇲🇾", "🇸🇬", "🇵🇭", "🇹🇭", "🇯🇵", "🇰🇷", "🇺🇸", "🇬🇧", "🇧🇷"}
+local selectedFlagIndex = 1
+local currentDisplayName = ""
+local currentRealUsername = ""
+
 ---------------------------------------------------------------------
--- 2. KONVERSI KODE NEGARA KE EMOJI BENDERA & SCAN PROFIL USER
+-- 2. NAMETAG (BENDERA + DISPLAY NAME + @USERNAME)
 ---------------------------------------------------------------------
 local function countryCodeToFlag(code)
 	if not code or #code ~= 2 then
-		return "🇮🇩"
+		return FlagList[selectedFlagIndex]
 	end
 	code = string.upper(code)
 	local b1 = string.byte(code, 1) - 65 + 0x1F1E6
@@ -47,52 +57,15 @@ local function countryCodeToFlag(code)
 	local ok, flag = pcall(function()
 		return utf8.char(b1, b2)
 	end)
-	return (ok and flag) or "🇮🇩"
+	return (ok and flag) or FlagList[selectedFlagIndex]
 end
 
-local function fetchUserDisplayAndFlag(userId, fallbackUsername)
-	local displayName = fallbackUsername
-	local realUsername = fallbackUsername
-	local flagEmoji = "🇮🇩"
-
-	-- 1. Ambil DisplayName & Username asli dari UserService
-	local okInfo, infos = pcall(function()
-		return UserService:GetUserInfosByUserIdsAsync({ userId })
-	end)
-	if okInfo and infos and infos[1] then
-		displayName = infos[1].DisplayName or fallbackUsername
-		realUsername = infos[1].Username or fallbackUsername
-	end
-
-	-- 2. Cek apakah player target ada di dalam server untuk scan region negaranya
-	local targetPlayerInServer = Players:GetPlayerByUserId(userId)
-	if targetPlayerInServer then
-		local okRegion, regionCode = pcall(function()
-			return LocalizationService:GetCountryRegionForPlayerAsync(targetPlayerInServer)
-		end)
-		if okRegion and regionCode and regionCode ~= "" then
-			flagEmoji = countryCodeToFlag(regionCode)
-		end
-	else
-		-- Jika offline / beda server, ikuti region lokal pemain atau default ID
-		local okLocal, localRegion = pcall(function()
-			return LocalizationService:GetCountryRegionForPlayerAsync(player)
-		end)
-		if okLocal and localRegion and localRegion ~= "" then
-			flagEmoji = countryCodeToFlag(localRegion)
-		end
-	end
-
-	return displayName, realUsername, flagEmoji
-end
-
--- Pasang Nametag Realistis (Bendera + Display Name + @username) di atas kepala bot
 local function attachBotNametag(botModel, displayName, realUsername, flagEmoji)
+	if not botModel or not botModel.Parent then return end
 	local head = botModel:FindFirstChild("Head")
 	local hum = botModel:FindFirstChildOfClass("Humanoid")
 	if not head then return end
 
-	-- Sembunyikan nametag bawaan Humanoid agar tidak bertumpuk
 	if hum then
 		hum.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
 	end
@@ -103,7 +76,7 @@ local function attachBotNametag(botModel, displayName, realUsername, flagEmoji)
 	local billboard = Instance.new("BillboardGui")
 	billboard.Name = "BotRealNametag"
 	billboard.Adornee = head
-	billboard.Size = UDim2.new(0, 220, 0, 48)
+	billboard.Size = UDim2.new(0, 230, 0, 48)
 	billboard.StudsOffset = Vector3.new(0, 2.35, 0)
 	billboard.AlwaysOnTop = false
 	billboard.MaxDistance = 85
@@ -114,8 +87,8 @@ local function attachBotNametag(botModel, displayName, realUsername, flagEmoji)
 	container.BackgroundTransparency = 1
 	container.Parent = billboard
 
-	-- Baris 1: Bendera Negara + Display Name
 	local topLabel = Instance.new("TextLabel")
+	topLabel.Name = "TopLabel"
 	topLabel.Size = UDim2.new(1, 0, 0, 24)
 	topLabel.Position = UDim2.new(0, 0, 0, 2)
 	topLabel.BackgroundTransparency = 1
@@ -127,8 +100,8 @@ local function attachBotNametag(botModel, displayName, realUsername, flagEmoji)
 	topLabel.TextStrokeColor3 = Color3.fromRGB(15, 18, 25)
 	topLabel.Parent = container
 
-	-- Baris 2: @username (halus di bawah Display Name seperti player asli)
 	local subLabel = Instance.new("TextLabel")
+	subLabel.Name = "SubLabel"
 	subLabel.Size = UDim2.new(1, 0, 0, 16)
 	subLabel.Position = UDim2.new(0, 0, 0, 25)
 	subLabel.BackgroundTransparency = 1
@@ -217,7 +190,7 @@ local function applyCarryPoses(botPose, playerPose)
 end
 
 ---------------------------------------------------------------------
--- 4. PEMUAT ANIMASI ASLI MILIK AVATAR TARGET (IDLE, WALK, RUN, JUMP)
+-- 4. PEMUAT ANIMASI ASLI MILIK AVATAR TARGET (NON-BLOCKING)
 ---------------------------------------------------------------------
 local DefaultR15Anims = {
 	Idle = "rbxassetid://507766388",
@@ -269,6 +242,28 @@ local function playBotTrack(stateName, speedAdjust)
 	end
 end
 
+local function loadTracksIntoAnimator(animator, animIds)
+	for state, idStr in pairs(animIds) do
+		local anim = Instance.new("Animation")
+		anim.AnimationId = idStr
+		local okLoad, track = pcall(function()
+			return animator:LoadAnimation(anim)
+		end)
+		if okLoad and track then
+			if BotTracks[state] and BotTracks[state].IsPlaying then
+				BotTracks[state]:Stop(0.1)
+			end
+			track.Looped = (state == "Idle" or state == "Walk" or state == "Run" or state == "Fall")
+			track.Priority = Enum.AnimationPriority.Movement
+			BotTracks[state] = track
+		end
+	end
+	currentAnimState = ""
+	if not isCarrying then
+		playBotTrack("Idle", 1)
+	end
+end
+
 local function setupOriginalUserAnimations(botModel, desc)
 	table.clear(BotTracks)
 	currentAnimState = ""
@@ -282,51 +277,40 @@ local function setupOriginalUserAnimations(botModel, desc)
 		animator.Parent = hum
 	end
 
+	-- 1. Pasang animasi default dulu secara instan agar bot langsung punya gerakan
 	local fallback = isBotR6 and DefaultR6Anims or DefaultR15Anims
-	local animIds = {
-		Idle = fallback.Idle,
-		Walk = fallback.Walk,
-		Run  = fallback.Run,
-		Jump = fallback.Jump,
-		Fall = fallback.Fall,
-	}
+	loadTracksIntoAnimator(animator, fallback)
 
+	-- 2. Scan Animation Pack asli user di background (tanpa membuat spawn macet)
 	if desc and not isBotR6 then
-		local function resolveAssetAnim(assetId, defaultId)
-			if not assetId or assetId == 0 then return defaultId end
-			local okObj, objects = pcall(function()
-				return game:GetObjects("rbxassetid://" .. tostring(assetId))
-			end)
-			if okObj and objects and objects[1] then
-				local animObj = objects[1]:FindFirstChildWhichIsA("Animation", true)
-				if animObj and animObj.AnimationId ~= "" then
-					return animObj.AnimationId
+		task.spawn(function()
+			local function resolveAssetAnim(assetId, defaultId)
+				if not assetId or assetId == 0 then return defaultId end
+				local okObj, objects = pcall(function()
+					return game:GetObjects("rbxassetid://" .. tostring(assetId))
+				end)
+				if okObj and objects and objects[1] then
+					local animObj = objects[1]:FindFirstChildWhichIsA("Animation", true)
+					if animObj and animObj.AnimationId ~= "" then
+						return animObj.AnimationId
+					end
 				end
+				return defaultId
 			end
-			return defaultId
-		end
 
-		animIds.Idle = resolveAssetAnim(desc.IdleAnimation, fallback.Idle)
-		animIds.Walk = resolveAssetAnim(desc.WalkAnimation, fallback.Walk)
-		animIds.Run  = resolveAssetAnim(desc.RunAnimation, fallback.Run)
-		animIds.Jump = resolveAssetAnim(desc.JumpAnimation, fallback.Jump)
-		animIds.Fall = resolveAssetAnim(desc.FallAnimation, fallback.Fall)
-	end
+			local customAnims = {
+				Idle = resolveAssetAnim(desc.IdleAnimation, fallback.Idle),
+				Walk = resolveAssetAnim(desc.WalkAnimation, fallback.Walk),
+				Run  = resolveAssetAnim(desc.RunAnimation, fallback.Run),
+				Jump = resolveAssetAnim(desc.JumpAnimation, fallback.Jump),
+				Fall = resolveAssetAnim(desc.FallAnimation, fallback.Fall),
+			}
 
-	for state, idStr in pairs(animIds) do
-		local anim = Instance.new("Animation")
-		anim.AnimationId = idStr
-		local okLoad, track = pcall(function()
-			return animator:LoadAnimation(anim)
+			if botModel and botModel.Parent and animator and animator.Parent then
+				loadTracksIntoAnimator(animator, customAnims)
+			end
 		end)
-		if okLoad and track then
-			track.Looped = (state == "Idle" or state == "Walk" or state == "Run" or state == "Fall")
-			track.Priority = Enum.AnimationPriority.Movement
-			BotTracks[state] = track
-		end
 	end
-
-	playBotTrack("Idle", 1)
 end
 
 ---------------------------------------------------------------------
@@ -600,7 +584,7 @@ local CarryPresets = {
 }
 
 ---------------------------------------------------------------------
--- 6. FUNGSI SPAWN (AUTO-SCAN RIG + DISPLAY NAME + BENDERA), STOP & HAPUS
+-- 6. FUNGSI SPAWN (ANTI-MACET / NON-BLOCKING), STOP & HAPUS
 ---------------------------------------------------------------------
 local function stopAllModes()
 	isCarrying = false
@@ -636,115 +620,151 @@ local function removeBot()
 	table.clear(BotTracks)
 end
 
-local function detectUserRigType(desc)
-	if not desc then return Enum.HumanoidRigType.R15 end
-	if desc.UpperTorso ~= 0 or desc.LowerTorso ~= 0 or desc.LeftUpperArm ~= 0 or desc.RightUpperArm ~= 0
-		or desc.LeftUpperLeg ~= 0 or desc.RightUpperLeg ~= 0 or desc.RunAnimation ~= 0 or desc.WalkAnimation ~= 0 then
-		return Enum.HumanoidRigType.R15
-	end
-	return Enum.HumanoidRigType.R15
-end
-
 local function spawnAvatarByUsername(username, statusCallback)
+	if isSpawning then return end
 	if not username or username:match("^%s*$") then
 		statusCallback("Masukkan username dulu!", Color3.fromRGB(255, 110, 110))
 		return
 	end
 
+	isSpawning = true
 	username = username:match("^%s*(.-)%s*$")
-	statusCallback("Scanning profil: " .. username .. "...", Color3.fromRGB(255, 210, 90))
+	statusCallback("Mencari ID: " .. username .. "...", Color3.fromRGB(255, 210, 90))
 
-	local successId, userId = pcall(function()
-		return Players:GetUserIdFromNameAsync(username)
-	end)
-
-	if not successId or not userId then
-		statusCallback("Username tidak ditemukan!", Color3.fromRGB(255, 100, 100))
-		return
-	end
-
-	statusCallback("Memindai body, animasi & negara...", Color3.fromRGB(120, 200, 255))
-
-	local displayName, realUsername, flagEmoji = fetchUserDisplayAndFlag(userId, username)
-
-	local okDesc, desc = pcall(function()
-		return Players:GetHumanoidDescriptionFromUserId(userId)
-	end)
-
-	local botModel = nil
-	if okDesc and desc then
-		local targetRig = detectUserRigType(desc)
-		local okCreate, created = pcall(function()
-			return Players:CreateHumanoidModelFromDescription(desc, targetRig)
+	task.spawn(function()
+		local successId, userId = pcall(function()
+			return Players:GetUserIdFromNameAsync(username)
 		end)
-		if okCreate and created then
-			botModel = created
-		end
-	end
 
-	if not botModel then
-		local okFallback, fallbackModel = pcall(function()
-			return Players:CreateHumanoidModelFromUserId(userId)
+		if not successId or not userId then
+			isSpawning = false
+			statusCallback("Username tidak ditemukan!", Color3.fromRGB(255, 100, 100))
+			return
+		end
+
+		statusCallback("Memuat model avatar...", Color3.fromRGB(120, 200, 255))
+
+		local okDesc, desc = pcall(function()
+			return Players:GetHumanoidDescriptionFromUserId(userId)
 		end)
-		if okFallback and fallbackModel then
-			botModel = fallbackModel
+
+		local botModel = nil
+		if okDesc and desc then
+			local okCreate, created = pcall(function()
+				return Players:CreateHumanoidModelFromDescription(desc, Enum.HumanoidRigType.R15)
+			end)
+			if okCreate and created then
+				botModel = created
+			end
 		end
-	end
 
-	if not botModel then
-		statusCallback("Gagal memuat model avatar!", Color3.fromRGB(255, 100, 100))
-		return
-	end
-
-	removeBot()
-
-	botModel.Name = "ClientAvatarBot_" .. player.Name
-	local botHum = botModel:FindFirstChildOfClass("Humanoid")
-	local botRoot = botModel:FindFirstChild("HumanoidRootPart")
-
-	if botHum then
-		botHum.DisplayName = displayName
-		botHum.WalkSpeed = 16
-		botHum.JumpPower = 50
-		botHum.UseJumpPower = true
-		botHum:SetStateEnabled(Enum.HumanoidStateType.FallingDown, false)
-		botHum:SetStateEnabled(Enum.HumanoidStateType.Ragdoll, false)
-	end
-
-	local myChar = player.Character
-	local myRoot = myChar and myChar:FindFirstChild("HumanoidRootPart")
-	if myRoot and botRoot then
-		local spawnPos = (myRoot.CFrame * CFrame.new(3, 1.5, -2.5)).Position
-		botModel:PivotTo(CFrame.lookAt(spawnPos, Vector3.new(myRoot.Position.X, spawnPos.Y, myRoot.Position.Z)))
-	end
-
-	for _, part in ipairs(botModel:GetDescendants()) do
-		if part:IsA("BasePart") then
-			part.CanCollide = false
-			part.Massless = false
+		if not botModel then
+			local okFallback, fallbackModel = pcall(function()
+				return Players:CreateHumanoidModelFromUserId(userId)
+			end)
+			if okFallback and fallbackModel then
+				botModel = fallbackModel
+			end
 		end
-	end
 
-	for _, partName in ipairs({"Torso", "Left Leg", "Right Leg", "UpperTorso", "LowerTorso", "LeftFoot", "RightFoot"}) do
-		local p = botModel:FindFirstChild(partName)
-		if p and p:IsA("BasePart") then
-			p.CanCollide = true
+		if not botModel then
+			isSpawning = false
+			statusCallback("Gagal memuat avatar!", Color3.fromRGB(255, 100, 100))
+			return
 		end
-	end
 
-	botModel.Parent = workspace
-	currentBot = botModel
+		removeBot()
 
-	-- Pasang Nametag dengan Bendera Negara + Display Name di atas kepala bot
-	attachBotNametag(currentBot, displayName, realUsername, flagEmoji)
+		botModel.Name = "ClientAvatarBot_" .. player.Name
+		local botHum = botModel:FindFirstChildOfClass("Humanoid")
+		local botRoot = botModel:FindFirstChild("HumanoidRootPart")
 
-	isBotR6 = cacheMotors(currentBot, BotMotors, true)
-	isMyCharR6 = cacheMotors(player.Character, MyMotors, false)
+		if botHum then
+			botHum.DisplayName = username
+			botHum.WalkSpeed = 16
+			botHum.JumpPower = 50
+			botHum.UseJumpPower = true
+			botHum:SetStateEnabled(Enum.HumanoidStateType.FallingDown, false)
+			botHum:SetStateEnabled(Enum.HumanoidStateType.Ragdoll, false)
+		end
 
-	setupOriginalUserAnimations(currentBot, desc)
+		local myChar = player.Character
+		local myRoot = myChar and myChar:FindFirstChild("HumanoidRootPart")
+		if myRoot and botRoot then
+			local spawnPos = (myRoot.CFrame * CFrame.new(3, 1.5, -2.5)).Position
+			botModel:PivotTo(CFrame.lookAt(spawnPos, Vector3.new(myRoot.Position.X, spawnPos.Y, myRoot.Position.Z)))
+		end
 
-	local rigTag = isBotR6 and " [R6]" or " [R15]"
-	statusCallback("Aktif: " .. flagEmoji .. " " .. displayName .. rigTag, Color3.fromRGB(110, 240, 140))
+		for _, part in ipairs(botModel:GetDescendants()) do
+			if part:IsA("BasePart") then
+				part.CanCollide = false
+				part.Massless = false
+			end
+		end
+
+		for _, partName in ipairs({"Torso", "Left Leg", "Right Leg", "UpperTorso", "LowerTorso", "LeftFoot", "RightFoot"}) do
+			local p = botModel:FindFirstChild(partName)
+			if p and p:IsA("BasePart") then
+				p.CanCollide = true
+			end
+		end
+
+		botModel.Parent = workspace
+		currentBot = botModel
+
+		isBotR6 = cacheMotors(currentBot, BotMotors, true)
+		isMyCharR6 = cacheMotors(player.Character, MyMotors, false)
+
+		-- Pasang Nametag instan dulu, lalu update DisplayName & Flag di background
+		currentDisplayName = username
+		currentRealUsername = username
+		local initialFlag = FlagList[selectedFlagIndex]
+		attachBotNametag(currentBot, currentDisplayName, currentRealUsername, initialFlag)
+
+		-- Pasang animasi
+		setupOriginalUserAnimations(currentBot, okDesc and desc or nil)
+
+		isSpawning = false
+		local rigTag = isBotR6 and " [R6]" or " [R15]"
+		statusCallback("Aktif: " .. initialFlag .. " " .. username .. rigTag, Color3.fromRGB(110, 240, 140))
+
+		-- Ambil DisplayName & Region asli di thread terpisah agar tidak pernah bikin macet
+		task.spawn(function()
+			local okInfo, infos = pcall(function()
+				return UserService:GetUserInfosByUserIdsAsync({ userId })
+			end)
+			if okInfo and infos and infos[1] then
+				currentDisplayName = infos[1].DisplayName or username
+				currentRealUsername = infos[1].Username or username
+			end
+
+			local targetInServer = Players:GetPlayerByUserId(userId)
+			if targetInServer then
+				local okReg, reg = pcall(function()
+					return LocalizationService:GetCountryRegionForPlayerAsync(targetInServer)
+				end)
+				if okReg and reg and reg ~= "" then
+					local detectedFlag = countryCodeToFlag(reg)
+					for idx, f in ipairs(FlagList) do
+						if f == detectedFlag then
+							selectedFlagIndex = idx
+							break
+						end
+					end
+					if currentBot == botModel and botModel.Parent then
+						attachBotNametag(botModel, currentDisplayName, currentRealUsername, detectedFlag)
+						statusCallback("Aktif: " .. detectedFlag .. " " .. currentDisplayName .. rigTag, Color3.fromRGB(110, 240, 140))
+					end
+					return
+				end
+			end
+
+			if currentBot == botModel and botModel.Parent then
+				attachBotNametag(botModel, currentDisplayName, currentRealUsername, FlagList[selectedFlagIndex])
+				statusCallback("Aktif: " .. FlagList[selectedFlagIndex] .. " " .. currentDisplayName .. rigTag, Color3.fromRGB(110, 240, 140))
+			end
+		end)
+	end)
 end
 
 ---------------------------------------------------------------------
@@ -1093,7 +1113,7 @@ local titleLbl = Instance.new("TextLabel")
 titleLbl.Size = UDim2.new(1, -45, 1, 0)
 titleLbl.Position = UDim2.new(0, 12, 0, 0)
 titleLbl.BackgroundTransparency = 1
-titleLbl.Text = "Avatar Bot & Carry V9"
+titleLbl.Text = "Avatar Bot & Carry V10"
 titleLbl.TextColor3 = Color3.fromRGB(255, 255, 255)
 titleLbl.Font = Enum.Font.GothamBold
 titleLbl.TextSize = 14
@@ -1119,12 +1139,13 @@ statusLbl.TextSize = 12
 statusLbl.TextXAlignment = Enum.TextXAlignment.Left
 statusLbl.Parent = body
 
+-- Baris Input Username + Tombol Ganti Bendera Cepat
 local usernameBox = Instance.new("TextBox")
-usernameBox.Size = UDim2.new(1, 0, 0, 34)
+usernameBox.Size = UDim2.new(0.76, 0, 0, 34)
 usernameBox.Position = UDim2.new(0, 0, 0, 24)
 usernameBox.BackgroundColor3 = Color3.fromRGB(16, 18, 24)
 usernameBox.TextColor3 = Color3.fromRGB(255, 255, 255)
-usernameBox.PlaceholderText = "Ketik Username Roblox..."
+usernameBox.PlaceholderText = "Ketik Username..."
 usernameBox.Text = ""
 usernameBox.Font = Enum.Font.GothamSemibold
 usernameBox.TextSize = 13
@@ -1134,6 +1155,9 @@ usernameBox.Parent = body
 local boxCorner = Instance.new("UICorner")
 boxCorner.CornerRadius = UDim.new(0, 6)
 boxCorner.Parent = usernameBox
+
+local btnFlag = createButton(body, FlagList[selectedFlagIndex], Color3.fromRGB(45, 52, 68), UDim2.new(0.21, 0, 0, 34), UDim2.new(0.79, 0, 0, 24))
+btnFlag.TextSize = 18
 
 local btnSpawn     = createButton(body, "Spawn Avatar Bot", Color3.fromRGB(45, 125, 210), UDim2.new(1, 0, 0, 36), UDim2.new(0, 0, 0, 66))
 local btnCarryMenu = createButton(body, "Posisi Carry (8 Pose) >", Color3.fromRGB(125, 65, 195), UDim2.new(1, 0, 0, 36), UDim2.new(0, 0, 0, 108))
@@ -1217,6 +1241,15 @@ local function refreshFollowButtonVisual()
 		btnFollow.BackgroundColor3 = Color3.fromRGB(52, 58, 72)
 	end
 end
+
+btnFlag.MouseButton1Click:Connect(function()
+	selectedFlagIndex = (selectedFlagIndex % #FlagList) + 1
+	local chosenFlag = FlagList[selectedFlagIndex]
+	btnFlag.Text = chosenFlag
+	if currentBot and currentBot.Parent and currentDisplayName ~= "" then
+		attachBotNametag(currentBot, currentDisplayName, currentRealUsername, chosenFlag)
+	end
+end)
 
 for _, preset in ipairs(CarryPresets) do
 	local itemBtn = Instance.new("TextButton")
