@@ -23,44 +23,32 @@ local isFollowing = false
 local activeCarryPreset = nil
 
 local BotMotors = {} -- { [MotorName] = { Motor = Motor6D, OrigC0 = CFrame } }
-local MyMotors = {}  -- { [MotorName] = Motor6D }
+local MyMotors = {}  -- { [MotorName] = { Motor = Motor6D, OrigC0 = CFrame } }
 local isMyCharR6 = false
 local animTime = 0
 
 ---------------------------------------------------------------------
--- 2. HELPER MOTOR6D (OTOMATIS DETEKSI R6 & R15)
+-- 2. HELPER MOTOR6D (DUAL C0 + TRANSFORM OVERRIDE)
 ---------------------------------------------------------------------
-local function cacheBotMotors(model)
-	table.clear(BotMotors)
-	if not model then return end
+local function cacheMotors(model, storageTable)
+	table.clear(storageTable)
+	if not model then return false end
 	local hum = model:FindFirstChildOfClass("Humanoid")
-	isBotR6 = hum and (hum.RigType == Enum.HumanoidRigType.R6) or (model:FindFirstChild("Torso") ~= nil)
+	local isR6 = (hum and hum.RigType == Enum.HumanoidRigType.R6) or (model:FindFirstChild("Torso") ~= nil)
 
 	for _, desc in ipairs(model:GetDescendants()) do
 		if desc:IsA("Motor6D") then
-			BotMotors[desc.Name] = {
+			storageTable[desc.Name] = {
 				Motor = desc,
 				OrigC0 = desc.C0
 			}
 		end
 	end
+	return isR6
 end
 
-local function cacheMyMotors(model)
-	table.clear(MyMotors)
-	if not model then return end
-	local hum = model:FindFirstChildOfClass("Humanoid")
-	isMyCharR6 = hum and (hum.RigType == Enum.HumanoidRigType.R6) or (model:FindFirstChild("Torso") ~= nil)
-
-	for _, desc in ipairs(model:GetDescendants()) do
-		if desc:IsA("Motor6D") then
-			MyMotors[desc.Name] = desc
-		end
-	end
-end
-
-local function resetBotMotors()
-	for _, data in pairs(BotMotors) do
+local function resetMotors(storageTable)
+	for _, data in pairs(storageTable) do
 		if data.Motor and data.Motor.Parent then
 			data.Motor.C0 = data.OrigC0
 			data.Motor.Transform = CFrame.new()
@@ -68,21 +56,9 @@ local function resetBotMotors()
 	end
 end
 
-local function resetMyMotors()
-	for _, motor in pairs(MyMotors) do
-		if motor and motor.Parent then
-			motor.Transform = CFrame.new()
-		end
-	end
-end
-
--- Fungsi universal mengatur sudut sendi (otomatis terjemahkan ke R6 atau R15)
--- Format input: { RightArm = Vector3(pitch, yaw, roll), LeftArm = ..., RightLeg = ..., LeftLeg = ..., Head = ... } (dalam derajat)
-local function applyUniversalBotPose(anglesDeg)
-	if not anglesDeg then
-		resetBotMotors()
-		return
-	end
+local function buildRotationMap(isR6, anglesDeg)
+	local map = {}
+	if not anglesDeg then return map end
 
 	local rArm = anglesDeg.RightArm or Vector3.zero
 	local lArm = anglesDeg.LeftArm or Vector3.zero
@@ -90,71 +66,45 @@ local function applyUniversalBotPose(anglesDeg)
 	local lLeg = anglesDeg.LeftLeg or Vector3.zero
 	local head = anglesDeg.Head or Vector3.zero
 
-	local map = {}
-	if isBotR6 then
-		-- Di R6, C0 sendi bahu & pinggul menghadap ke samping, sehingga Pitch (angkat depan/belakang) adalah sumbu Z!
+	if isR6 then
 		map["Right Shoulder"] = CFrame.Angles(math.rad(rArm.Z), math.rad(rArm.Y), math.rad(rArm.X))
 		map["Left Shoulder"]  = CFrame.Angles(math.rad(lArm.Z), math.rad(lArm.Y), math.rad(-lArm.X))
 		map["Right Hip"]      = CFrame.Angles(math.rad(rLeg.Z), math.rad(rLeg.Y), math.rad(rLeg.X))
 		map["Left Hip"]       = CFrame.Angles(math.rad(lLeg.Z), math.rad(lLeg.Y), math.rad(-lLeg.X))
 		map["Neck"]           = CFrame.Angles(math.rad(-head.X), math.rad(head.Z), math.rad(head.Y))
 	else
-		-- Di R15, Pitch (angkat depan/belakang) adalah sumbu X
 		map["RightShoulder"] = CFrame.Angles(math.rad(rArm.X), math.rad(rArm.Y), math.rad(rArm.Z))
 		map["LeftShoulder"]  = CFrame.Angles(math.rad(lArm.X), math.rad(lArm.Y), math.rad(lArm.Z))
 		map["RightHip"]      = CFrame.Angles(math.rad(rLeg.X), math.rad(rLeg.Y), math.rad(rLeg.Z))
 		map["LeftHip"]       = CFrame.Angles(math.rad(lLeg.X), math.rad(lLeg.Y), math.rad(lLeg.Z))
 		map["Neck"]          = CFrame.Angles(math.rad(head.X), math.rad(head.Y), math.rad(head.Z))
 
-		if anglesDeg.RightKnee then
-			map["RightKnee"] = CFrame.Angles(math.rad(anglesDeg.RightKnee), 0, 0)
-		end
-		if anglesDeg.LeftKnee then
-			map["LeftKnee"] = CFrame.Angles(math.rad(anglesDeg.LeftKnee), 0, 0)
-		end
-		if anglesDeg.RightElbow then
-			map["RightElbow"] = CFrame.Angles(math.rad(anglesDeg.RightElbow), 0, 0)
-		end
-		if anglesDeg.LeftElbow then
-			map["LeftElbow"] = CFrame.Angles(math.rad(anglesDeg.LeftElbow), 0, 0)
-		end
+		if anglesDeg.RightKnee then map["RightKnee"] = CFrame.Angles(math.rad(anglesDeg.RightKnee), 0, 0) end
+		if anglesDeg.LeftKnee then map["LeftKnee"] = CFrame.Angles(math.rad(anglesDeg.LeftKnee), 0, 0) end
+		if anglesDeg.RightElbow then map["RightElbow"] = CFrame.Angles(math.rad(anglesDeg.RightElbow), 0, 0) end
+		if anglesDeg.LeftElbow then map["LeftElbow"] = CFrame.Angles(math.rad(anglesDeg.LeftElbow), 0, 0) end
 	end
+	return map
+end
 
+local function applyBotPose(anglesDeg)
+	local map = buildRotationMap(isBotR6, anglesDeg)
 	for motorName, data in pairs(BotMotors) do
 		if data.Motor and data.Motor.Parent then
-			if map[motorName] then
-				data.Motor.C0 = data.OrigC0 * map[motorName]
-			else
-				data.Motor.C0 = data.OrigC0
-			end
+			local rot = map[motorName] or CFrame.new()
+			data.Motor.C0 = data.OrigC0 * rot
+			data.Motor.Transform = rot
 		end
 	end
 end
 
-local function applyUniversalPlayerPose(anglesDeg)
+local function applyPlayerPose(anglesDeg)
 	if not anglesDeg then return end
-	local rArm = anglesDeg.RightArm
-	local lArm = anglesDeg.LeftArm
-
-	if isMyCharR6 then
-		if rArm and MyMotors["Right Shoulder"] then
-			MyMotors["Right Shoulder"].Transform = CFrame.Angles(math.rad(rArm.Z), math.rad(rArm.Y), math.rad(rArm.X))
-		end
-		if lArm and MyMotors["Left Shoulder"] then
-			MyMotors["Left Shoulder"].Transform = CFrame.Angles(math.rad(lArm.Z), math.rad(lArm.Y), math.rad(-lArm.X))
-		end
-	else
-		if rArm and MyMotors["RightShoulder"] then
-			MyMotors["RightShoulder"].Transform = CFrame.Angles(math.rad(rArm.X), math.rad(rArm.Y), math.rad(rArm.Z))
-		end
-		if lArm and MyMotors["LeftShoulder"] then
-			MyMotors["LeftShoulder"].Transform = CFrame.Angles(math.rad(lArm.X), math.rad(lArm.Y), math.rad(lArm.Z))
-		end
-		if anglesDeg.RightElbow and MyMotors["RightElbow"] then
-			MyMotors["RightElbow"].Transform = CFrame.Angles(math.rad(anglesDeg.RightElbow), 0, 0)
-		end
-		if anglesDeg.LeftElbow and MyMotors["LeftElbow"] then
-			MyMotors["LeftElbow"].Transform = CFrame.Angles(math.rad(anglesDeg.LeftElbow), 0, 0)
+	local map = buildRotationMap(isMyCharR6, anglesDeg)
+	for motorName, rot in pairs(map) do
+		local data = MyMotors[motorName]
+		if data and data.Motor and data.Motor.Parent then
+			data.Motor.Transform = rot
 		end
 	end
 end
@@ -164,7 +114,7 @@ end
 ---------------------------------------------------------------------
 local function animateBotLocomotion(t, speed, isJumping)
 	if isJumping then
-		applyUniversalBotPose({
+		applyBotPose({
 			RightArm  = Vector3.new(150, 0, 15),
 			LeftArm   = Vector3.new(150, 0, -15),
 			RightLeg  = Vector3.new(40, 0, 5),
@@ -174,12 +124,12 @@ local function animateBotLocomotion(t, speed, isJumping)
 		})
 	elseif speed > 0.5 then
 		local freq = math.clamp(speed * 0.65, 7, 16)
-		local swingDeg = math.sin(t * freq) * math.clamp(speed * 3.2, 25, 65)
-		local kneeDeg = -math.abs(math.cos(t * freq)) * 35
+		local swingDeg = math.sin(t * freq) * math.clamp(speed * 3.5, 30, 68)
+		local kneeDeg = -math.abs(math.cos(t * freq)) * 38
 
-		applyUniversalBotPose({
-			RightArm   = Vector3.new(-swingDeg * 0.85, 0, 6),
-			LeftArm    = Vector3.new(swingDeg * 0.85, 0, -6),
+		applyBotPose({
+			RightArm   = Vector3.new(-swingDeg * 0.9, 0, 6),
+			LeftArm    = Vector3.new(swingDeg * 0.9, 0, -6),
 			RightElbow = 20,
 			LeftElbow  = 20,
 			RightLeg   = Vector3.new(swingDeg, 0, 0),
@@ -189,13 +139,13 @@ local function animateBotLocomotion(t, speed, isJumping)
 			Head       = Vector3.new(4, 0, 0),
 		})
 	else
-		local breathe = math.sin(t * 2.5) * 3
-		local look = math.sin(t * 1.1) * 10
-		applyUniversalBotPose({
-			RightArm   = Vector3.new(0, 0, 5 + breathe),
-			LeftArm    = Vector3.new(0, 0, -5 - breathe),
-			RightElbow = 10,
-			LeftElbow  = 10,
+		local breathe = math.sin(t * 2.6) * 4
+		local look = math.sin(t * 1.1) * 14
+		applyBotPose({
+			RightArm   = Vector3.new(0, 0, 6 + breathe),
+			LeftArm    = Vector3.new(0, 0, -6 - breathe),
+			RightElbow = 12,
+			LeftElbow  = 12,
 			Head       = Vector3.new(breathe * 0.5, look, 0),
 		})
 	end
@@ -264,16 +214,16 @@ local CarryPresets = {
 		Id = "HandHolding",
 		Name = "3. Gandeng Tangan (Hand Holding)",
 		Desc = "Berjalan berdampingan sambil bergandengan tangan & ayunan alami",
-		Offset = CFrame.new(2.05, 0, 0.1),
+		Offset = CFrame.new(2.0, 0, 0.1),
 		GetPoses = function(t, isMoving)
 			local swing = isMoving and math.sin(t * 10) * 18 or math.sin(t * 2.2) * 3
-			local legSwing = isMoving and math.sin(t * 10) * 40 or 0
-			local knee = isMoving and -math.abs(math.cos(t * 10)) * 30 or 0
+			local legSwing = isMoving and math.sin(t * 10) * 42 or 0
+			local knee = isMoving and -math.abs(math.cos(t * 10)) * 32 or 0
 			return {
 				Bot = {
-					LeftArm    = Vector3.new(38 + swing * 0.5, 0, -24),
+					LeftArm    = Vector3.new(42 + swing * 0.5, 0, -26),
 					LeftElbow  = 22,
-					RightArm   = Vector3.new(-legSwing * 0.75, 0, 8),
+					RightArm   = Vector3.new(-legSwing * 0.8, 0, 8),
 					RightLeg   = Vector3.new(legSwing, 0, 0),
 					LeftLeg    = Vector3.new(-legSwing, 0, 0),
 					RightKnee  = (legSwing > 0) and knee or -6,
@@ -281,7 +231,7 @@ local CarryPresets = {
 					Head       = Vector3.new(0, 14 + math.sin(t * 1.4) * 6, 0),
 				},
 				Player = {
-					RightArm   = Vector3.new(38 + swing * 0.5, 0, 24),
+					RightArm   = Vector3.new(42 + swing * 0.5, 0, 26),
 					RightElbow = 22,
 				}
 			}
@@ -410,8 +360,8 @@ local function stopAllModes()
 	isFollowing = false
 	activeCarryPreset = nil
 
-	resetBotMotors()
-	resetMyMotors()
+	resetMotors(BotMotors)
+	resetMotors(MyMotors)
 
 	if currentBot and currentBot.Parent then
 		local botRoot = currentBot:FindFirstChild("HumanoidRootPart")
@@ -477,6 +427,12 @@ local function spawnAvatarByUsername(username, statusCallback)
 		botHum.UseJumpPower = true
 		botHum:SetStateEnabled(Enum.HumanoidStateType.FallingDown, false)
 		botHum:SetStateEnabled(Enum.HumanoidStateType.Ragdoll, false)
+
+		-- Suntikkan Animator jika belum ada agar Motor6D.Transform aktif di engine
+		if not botHum:FindFirstChildOfClass("Animator") then
+			local animator = Instance.new("Animator")
+			animator.Parent = botHum
+		end
 	end
 
 	local myChar = player.Character
@@ -495,11 +451,15 @@ local function spawnAvatarByUsername(username, statusCallback)
 	botModel.Parent = workspace
 	currentBot = botModel
 
-	cacheBotMotors(currentBot)
-	cacheMyMotors(player.Character)
+	isBotR6 = cacheMotors(currentBot, BotMotors)
+	isMyCharR6 = cacheMotors(player.Character, MyMotors)
+
+	-- Hitung jumlah Motor6D yang terdeteksi untuk memastikan sendi terbaca
+	local motorCount = 0
+	for _ in pairs(BotMotors) do motorCount += 1 end
 
 	local rigTag = isBotR6 and " [R6]" or " [R15]"
-	statusCallback("Bot aktif: " .. username .. rigTag, Color3.fromRGB(110, 240, 140))
+	statusCallback("Bot aktif: " .. username .. rigTag .. " (" .. motorCount .. " sendi)", Color3.fromRGB(110, 240, 140))
 end
 
 ---------------------------------------------------------------------
@@ -522,9 +482,10 @@ local function activateCarryPreset(preset, statusCallback)
 	end
 
 	isFollowing = false
-	resetBotMotors()
-	resetMyMotors()
-	cacheMyMotors(myChar)
+	resetMotors(BotMotors)
+	resetMotors(MyMotors)
+	isBotR6 = cacheMotors(currentBot, BotMotors)
+	isMyCharR6 = cacheMotors(myChar, MyMotors)
 
 	isCarrying = true
 	activeCarryPreset = preset
@@ -553,6 +514,7 @@ local function toggleFollowMode(enable, statusCallback)
 	if enable then
 		stopAllModes()
 		isFollowing = true
+		isBotR6 = cacheMotors(currentBot, BotMotors)
 
 		local myChar = player.Character
 		local myRoot = myChar and myChar:FindFirstChild("HumanoidRootPart")
@@ -563,10 +525,7 @@ local function toggleFollowMode(enable, statusCallback)
 		if botHum then
 			botHum.Sit = false
 			botHum.PlatformStand = false
-			-- Pastikan HipHeight R6/R15 pas agar bot tidak tenggelam ke tanah
-			if isBotR6 then
-				botHum.HipHeight = 0
-			end
+			if isBotR6 then botHum.HipHeight = 0 end
 		end
 
 		for _, part in ipairs(currentBot:GetDescendants()) do
@@ -576,7 +535,6 @@ local function toggleFollowMode(enable, statusCallback)
 			end
 		end
 
-		-- Aktifkan kolisi pada Torso & Kaki agar bot berdiri tegak di atas tanah
 		for _, partName in ipairs({"Torso", "Left Leg", "Right Leg", "UpperTorso", "LowerTorso", "LeftFoot", "RightFoot"}) do
 			local p = currentBot:FindFirstChild(partName)
 			if p and p:IsA("BasePart") then
@@ -600,9 +558,9 @@ local function toggleFollowMode(enable, statusCallback)
 end
 
 ---------------------------------------------------------------------
--- 7. STEPPED LOOP: JALANKAN ANIMASI R6/R15 & LOGIKA FOLLOW
+-- 7. RENDERSTEPPED LOOP (MENIMPA POSE TEPAT SEBELUM FRAME DIRENDER)
 ---------------------------------------------------------------------
-RunService.Stepped:Connect(function(_, dt)
+RunService.RenderStepped:Connect(function(dt)
 	animTime += dt
 
 	if not currentBot or not currentBot.Parent then return end
@@ -622,8 +580,8 @@ RunService.Stepped:Connect(function(_, dt)
 			local isMoving = myHum.MoveDirection.Magnitude > 0.05
 			local poses = activeCarryPreset.GetPoses(animTime, isMoving)
 			if poses then
-				applyUniversalBotPose(poses.Bot)
-				applyUniversalPlayerPose(poses.Player)
+				applyBotPose(poses.Bot)
+				applyPlayerPose(poses.Player)
 			end
 		end
 
@@ -659,7 +617,7 @@ end)
 player.CharacterAdded:Connect(function(newChar)
 	local newRoot = newChar:WaitForChild("HumanoidRootPart", 5)
 	task.wait(0.25)
-	cacheMyMotors(newChar)
+	isMyCharR6 = cacheMotors(newChar, MyMotors)
 	if newRoot and isCarrying and activeCarryPreset and currentBot and currentBot.Parent then
 		activateCarryPreset(activeCarryPreset, function() end)
 	end
@@ -768,7 +726,7 @@ local titleLbl = Instance.new("TextLabel")
 titleLbl.Size = UDim2.new(1, -45, 1, 0)
 titleLbl.Position = UDim2.new(0, 12, 0, 0)
 titleLbl.BackgroundTransparency = 1
-titleLbl.Text = "Avatar Bot & Carry V5"
+titleLbl.Text = "Avatar Bot & Carry V6"
 titleLbl.TextColor3 = Color3.fromRGB(255, 255, 255)
 titleLbl.Font = Enum.Font.GothamBold
 titleLbl.TextSize = 14
