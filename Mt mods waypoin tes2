@@ -1,4 +1,4 @@
--- LocalScript: Multi-Bot Avatar Spawner V16 (Bagian 1 - Core & Animasi)
+-- LocalScript: Multi-Bot Avatar Spawner V17 (Bagian 1/3 - Core, Formasi & Animasi)
 -- Tempatkan di: StarterPlayer > StarterPlayerScripts
 
 local Players = game:GetService("Players")
@@ -30,47 +30,71 @@ local jumpConn = nil
 
 local FlagList = {"", "🇮🇩", "🇲🇾", "🇸🇬", "🇵🇭", "🇹🇭", "🇯🇵", "🇰🇷", "🇺🇸", "🇬🇧", "🇧🇷"}
 
+-- Dipakai untuk Formasi Follow & Formasi Copy Emote
 local FormationPresets = {
 	{
 		Id = "RightSide",
 		Name = "1. Samping Kanan",
-		GetOffset = function(d) return CFrame.new(d, 0, 0) end,
+		GetOffset = function(d, slot) return CFrame.new(d + (slot * 2.5), 0, 0) end,
 		YawOffset = 0
 	},
 	{
 		Id = "LeftSide",
 		Name = "2. Samping Kiri",
-		GetOffset = function(d) return CFrame.new(-d, 0, 0) end,
+		GetOffset = function(d, slot) return CFrame.new(-(d + (slot * 2.5)), 0, 0) end,
+		YawOffset = 0
+	},
+	{
+		Id = "BackLine",
+		Name = "3. Baris Belakang",
+		GetOffset = function(d, slot)
+			local side = ((slot % 2 == 0) and 1 or -1) * math.ceil(slot / 2) * 2.8
+			return CFrame.new(side, 0, d)
+		end,
+		YawOffset = 0
+	},
+	{
+		Id = "FrontLine",
+		Name = "4. Baris Depan",
+		GetOffset = function(d, slot)
+			local side = ((slot % 2 == 0) and 1 or -1) * math.ceil(slot / 2) * 2.8
+			return CFrame.new(side, 0, -d)
+		end,
 		YawOffset = 0
 	},
 	{
 		Id = "FaceToFace",
-		Name = "3. Berhadapan",
-		GetOffset = function(d) return CFrame.new(0, 0, -d) end,
+		Name = "5. Berhadapan",
+		GetOffset = function(d, slot)
+			local side = ((slot % 2 == 0) and 1 or -1) * math.ceil(slot / 2) * 2.8
+			return CFrame.new(side, 0, -d)
+		end,
 		YawOffset = math.rad(180)
 	},
 	{
-		Id = "FrontLead",
-		Name = "4. Depan Sejajar",
-		GetOffset = function(d) return CFrame.new(0, 0, -d) end,
+		Id = "VShape",
+		Name = "6. Formasi Huruf V",
+		GetOffset = function(d, slot)
+			local dir = (slot % 2 == 0) and 1 or -1
+			local tier = math.ceil(slot / 2)
+			return CFrame.new(dir * (d * 0.7 + tier * 2.2), 0, (d * 0.7) + (tier * 2.2))
+		end,
 		YawOffset = 0
 	},
 	{
-		Id = "BackFollow",
-		Name = "5. Belakang Dekat",
-		GetOffset = function(d) return CFrame.new(0, 0, d) end,
-		YawOffset = 0
-	},
-	{
-		Id = "DiagonalRight",
-		Name = "6. Serong Kanan (V)",
-		GetOffset = function(d) return CFrame.new(d * 0.85, 0, d * 0.85) end,
+		Id = "Circle",
+		Name = "7. Melingkar (Orbit)",
+		GetOffset = function(d, slot)
+			local angle = (slot * 45) % 360
+			local rad = math.rad(angle)
+			return CFrame.new(math.sin(rad) * d, 0, math.cos(rad) * d)
+		end,
 		YawOffset = 0
 	}
 }
 
 ---------------------------------------------------------------------
--- 2. NAMETAG (BISA DISABLE / HIDE NAMA KEPALA)
+-- 2. NAMETAG
 ---------------------------------------------------------------------
 local function countryCodeToFlag(code)
 	if not code or #code ~= 2 then return "" end
@@ -96,8 +120,6 @@ local function attachBotNametag(botData)
 
 	local oldTag = head:FindFirstChild("BotRealNametag")
 	if oldTag then oldTag:Destroy() end
-
-	-- Jika NametagVisible = false, nama kepala dihilangkan sepenuhnya
 	if not botData.NametagVisible then return end
 
 	local flagEmoji = FlagList[botData.FlagIndex] or ""
@@ -141,7 +163,7 @@ local function attachBotNametag(botData)
 end
 
 ---------------------------------------------------------------------
--- 3. HELPER FISIKA & ANIMASI MULTI-BOT (COPY EMOTE MAP & TAS)
+-- 3. HELPER FISIKA & ANIMASI (TERMASUK COPY EMOTE MAP)
 ---------------------------------------------------------------------
 local function cacheBotParts(botData)
 	table.clear(botData.Parts)
@@ -201,9 +223,34 @@ local DefaultR6Anims = {
 	Sit  = "rbxassetid://178130996",
 }
 
+-- Menyimpan ID bawaan agar tidak dianggap emote map
 local IgnoredLocomotionIds = {}
-for _, id in pairs(DefaultR15Anims) do IgnoredLocomotionIds[id] = true end
-for _, id in pairs(DefaultR6Anims) do IgnoredLocomotionIds[id] = true end
+local function registerIgnoredId(id)
+	if id and id ~= "" then
+		IgnoredLocomotionIds[id] = true
+		local num = id:match("%d+")
+		if num then
+			IgnoredLocomotionIds["rbxassetid://" .. num] = true
+			IgnoredLocomotionIds["http://roblox.com" .. num] = true
+		end
+	end
+end
+
+for _, id in pairs(DefaultR15Anims) do registerIgnoredId(id) end
+for _, id in pairs(DefaultR6Anims) do registerIgnoredId(id) end
+
+-- Daftarkan juga animasi Animate script milik player sendiri
+local function cachePlayerDefaultAnims(char)
+	if not char then return end
+	local animateScript = char:FindFirstChild("Animate")
+	if animateScript then
+		for _, desc in ipairs(animateScript:GetDescendants()) do
+			if desc:IsA("Animation") then
+				registerIgnoredId(desc.AnimationId)
+			end
+		end
+	end
+end
 
 local function stopBotSyncedEmote(botData)
 	for _, track in pairs(botData.SyncedTracks) do
@@ -245,7 +292,7 @@ local function playBotTrack(botData, stateName, speedAdjust)
 	end
 end
 
-local function playSyncedEmoteById(botData, animId, speed, timePos)
+local function playSyncedEmoteById(botData, animId, speed, timePos, isLooped)
 	local model = botData.Model
 	if not model or not model.Parent then return end
 	local hum = model:FindFirstChildOfClass("Humanoid")
@@ -283,6 +330,7 @@ local function playSyncedEmoteById(botData, animId, speed, timePos)
 
 		if track then
 			botData.CurrentSyncedId = animId
+			track.Looped = (isLooped ~= nil) and isLooped or true
 			track:Play(0.15)
 			if timePos then
 				pcall(function() track.TimePosition = timePos end)
@@ -482,7 +530,26 @@ local CarryPresets = {
 ---------------------------------------------------------------------
 -- 5. FUNGSI SPAWN, HAPUS & KONTROL INDIVIDUAL BOT
 ---------------------------------------------------------------------
-local refreshBotListUI -- Dideklarasikan di atas agar bisa dipanggil saat spawn/hapus
+local refreshBotListUI
+local refreshControlPanel
+local refreshFormasiPanel
+
+-- Hitung urutan slot aktif agar formasi tidak menumpuk
+local function getBotFormationSlot(targetBot)
+	local orderedIds = {}
+	for id, b in pairs(Bots) do
+		if b.Model and b.Model.Parent then
+			table.insert(orderedIds, id)
+		end
+	end
+	table.sort(orderedIds)
+	for index, id in ipairs(orderedIds) do
+		if id == targetBot.Id then
+			return index - 1
+		end
+	end
+	return 0
+end
 
 local function stopBotModes(botData)
 	if not botData then return end
@@ -525,6 +592,8 @@ local function removeBotById(botId)
 		selectedBotId = nil
 	end
 	if refreshBotListUI then refreshBotListUI() end
+	if refreshControlPanel then refreshControlPanel() end
+	if refreshFormasiPanel then refreshFormasiPanel() end
 end
 
 local function activateBotCarry(botData, preset, statusCallback)
@@ -583,13 +652,16 @@ local function setBotFollowMode(botData, enable, statusCallback)
 			botHum.PlatformStand = false
 			if botData.IsR6 then botHum.HipHeight = 0 end
 		end
-		if myRoot and botRoot and (botRoot.Position - myRoot.Position).Magnitude > 40 then
-			botData.Model:PivotTo(myRoot.CFrame * CFrame.new(2.5, 1.5, 2.5))
+
+		local slot = getBotFormationSlot(botData)
+		local fPreset = FormationPresets[botData.FollowFormationIndex] or FormationPresets[1]
+		if myRoot and botRoot and (botRoot.Position - myRoot.Position).Magnitude > 65 then
+			botData.Model:PivotTo(myRoot.CFrame * fPreset.GetOffset(botData.FollowDist, slot) + Vector3.new(0, 1.5, 0))
 		end
 
 		playBotTrack(botData, "Idle", 1)
 		if statusCallback then
-			statusCallback(string.format("%s: Follow (%.1f stud)", botData.Username, botData.FollowDist), Color3.fromRGB(95, 205, 255))
+			statusCallback(string.format("%s: Follow %s (%.1f stud)", botData.Username, fPreset.Name:gsub("^%d+%.%s*", ""), botData.FollowDist), Color3.fromRGB(95, 205, 255))
 		end
 	else
 		stopBotModes(botData)
@@ -622,13 +694,14 @@ local function setBotSyncEmoteMode(botData, enable, statusCallback)
 			if botData.IsR6 then botHum.HipHeight = 0 end
 		end
 
-		local formation = FormationPresets[botData.FormationIndex]
+		local slot = getBotFormationSlot(botData)
+		local formation = FormationPresets[botData.FormationIndex] or FormationPresets[1]
 		if myRoot and botRoot then
-			botData.Model:PivotTo(myRoot.CFrame * formation.GetOffset(botData.FormationDist) * CFrame.Angles(0, formation.YawOffset, 0))
+			botData.Model:PivotTo(myRoot.CFrame * formation.GetOffset(botData.FormationDist, slot) * CFrame.Angles(0, formation.YawOffset, 0))
 		end
 
 		if statusCallback then
-			statusCallback(string.format("%s: Sync (%s)", botData.Username, formation.Name:gsub("^%d+%.%s*", "")), Color3.fromRGB(255, 185, 75))
+			statusCallback(string.format("%s: Copy Emote (%s)", botData.Username, formation.Name:gsub("^%d+%.%s*", "")), Color3.fromRGB(255, 185, 75))
 		end
 	else
 		stopBotModes(botData)
@@ -685,7 +758,6 @@ local function spawnAvatarSlot(botData, statusCallback)
 			return
 		end
 
-		-- Hapus model lama di slot ini jika sedang di-respawn
 		stopBotModes(botData)
 		stopAllBotTracks(botData)
 		if botData.Model then botData.Model:Destroy() end
@@ -708,7 +780,7 @@ local function spawnAvatarSlot(botData, statusCallback)
 		local myChar = player.Character
 		local myRoot = myChar and myChar:FindFirstChild("HumanoidRootPart")
 		if myRoot and botRoot then
-			local spreadX = ((botData.Id % 3) - 1) * 3.2
+			local spreadX = ((botData.Id % 4) - 1.5) * 3.2
 			local spawnPos = (myRoot.CFrame * CFrame.new(spreadX + 2.5, 1.5, -3)).Position
 			botModel:PivotTo(CFrame.lookAt(spawnPos, Vector3.new(myRoot.Position.X, spawnPos.Y, myRoot.Position.Z)))
 		end
@@ -727,7 +799,6 @@ local function spawnAvatarSlot(botData, statusCallback)
 		if refreshBotListUI then refreshBotListUI() end
 		if statusCallback then statusCallback("Spawned: " .. username, Color3.fromRGB(110, 240, 140)) end
 
-		-- Ambil DisplayName asli & negara jika di server
 		task.spawn(function()
 			local okInfo, infos = pcall(function()
 				return UserService:GetUserInfosByUserIdsAsync({ userId })
@@ -785,12 +856,13 @@ local function createNewBotSlot(username, autoSpawn, statusCallback)
 		IsRunningAnim = false,
 		IsR6 = false,
 		IsSpawning = false,
-		Mode = "Idle", -- "Idle", "Carry", "Follow", "SyncEmote"
+		Mode = "Idle",
 		ActiveCarry = nil,
 		FollowDist = 4.5,
+		FollowFormationIndex = 3, -- Default Baris Belakang agar tidak numpuk
 		FormationIndex = 1,
 		FormationDist = 3.5,
-		FlagIndex = 2, -- Default 🇮🇩
+		FlagIndex = 2,
 		NametagVisible = true,
 		JumpWaypoints = {},
 		IsMovingInZone = false
@@ -814,6 +886,8 @@ local function bindPlayerJumpTracker(char)
 		jumpConn = nil
 	end
 	if not char then return end
+	cachePlayerDefaultAnims(char)
+
 	local hum = char:WaitForChild("Humanoid", 5)
 	local root = char:WaitForChild("HumanoidRootPart", 5)
 	if not hum or not root then return end
@@ -825,13 +899,17 @@ local function bindPlayerJumpTracker(char)
 					local botRoot = botData.Model:FindFirstChild("HumanoidRootPart")
 					local botHum = botData.Model:FindFirstChildOfClass("Humanoid")
 					if botRoot and botHum then
-						local dist = (Vector3.new(root.Position.X, botRoot.Position.Y, root.Position.Z) - botRoot.Position).Magnitude
-						if dist <= botData.FollowDist + 3 then
+						local slot = getBotFormationSlot(botData)
+						local fPreset = FormationPresets[botData.FollowFormationIndex] or FormationPresets[1]
+						local targetPos = (root.CFrame * fPreset.GetOffset(botData.FollowDist, slot)).Position
+						local dist = (Vector3.new(targetPos.X, botRoot.Position.Y, targetPos.Z) - botRoot.Position).Magnitude
+
+						if dist <= 4.0 then
 							if botHum.FloorMaterial ~= Enum.Material.Air then
 								botHum.Jump = true
 							end
 						else
-							table.insert(botData.JumpWaypoints, { Pos = root.Position, Time = tick() })
+							table.insert(botData.JumpWaypoints, { Pos = targetPos, Time = tick() })
 							if #botData.JumpWaypoints > 8 then
 								table.remove(botData.JumpWaypoints, 1)
 							end
@@ -868,38 +946,40 @@ RunService.RenderStepped:Connect(function(dt)
 	local myHum = myChar and myChar:FindFirstChildOfClass("Humanoid")
 	if not myRoot or not myHum then return end
 
-	-- Deteksi animasi/emote custom map atau emote tas yang sedang dipakai player sekali per frame
+	-- Deteksi SEMUA animasi/emote custom dari map maupun tas (termasuk prioritas Core/Movement)
 	local activePlayerEmote = nil
 	local myAnimator = myHum:FindFirstChildOfClass("Animator")
 	if myAnimator then
 		local bestScore = -1
 		for _, track in ipairs(myAnimator:GetPlayingAnimationTracks()) do
 			local animId = track.Animation and track.Animation.AnimationId or ""
-			if animId ~= "" and not IgnoredLocomotionIds[animId] then
-				local lowerName = string.lower(track.Name or "")
-				-- Filter agar bukan animasi jalan/idle bawaan server, tapi emote tas/map (Dance, Emote, Action, Pose, dll)
-				local isLikelyEmote = (track.Priority.Value >= Enum.AnimationPriority.Action.Value)
-					or lowerName:find("emote") or lowerName:find("dance") or lowerName:find("pose")
-					or lowerName:find("sit") or lowerName:find("wave") or lowerName:find("cheer")
+			local cleanNum = animId:match("%d+") or ""
+			local isDefault = IgnoredLocomotionIds[animId] or (cleanNum ~= "" and IgnoredLocomotionIds["rbxassetid://" .. cleanNum])
 
-				if isLikelyEmote then
-					local score = (track.Priority.Value * 100) + (track.WeightCurrent * 10)
-					if score > bestScore then
-						bestScore = score
-						activePlayerEmote = track
-					end
+			-- Abaikan track bawaan Animate script (idle, walk, run, jump, fall, climb, swim)
+			local tName = string.lower(track.Name or "")
+			local isAnimateBuiltIn = (tName == "animation1" or tName == "animation2" or tName == "walkanim"
+				or tName == "runanim" or tName == "jumpanim" or tName == "fallanim"
+				or tName == "climbanim" or tName == "swim" or tName == "swimidle")
+
+			if animId ~= "" and not isDefault and not isAnimateBuiltIn and track.WeightCurrent > 0.05 then
+				local score = (track.Priority.Value * 100) + (track.WeightCurrent * 20)
+				if score > bestScore then
+					bestScore = score
+					activePlayerEmote = track
 				end
 			end
 		end
 	end
 
-	-- Update semua bot yang aktif
 	for _, botData in pairs(Bots) do
 		local model = botData.Model
 		if model and model.Parent then
 			local botRoot = model:FindFirstChild("HumanoidRootPart")
 			local botHum = model:FindFirstChildOfClass("Humanoid")
 			if botRoot and botHum then
+				local slot = getBotFormationSlot(botData)
+
 				if botData.Mode == "Carry" and botData.ActiveCarry then
 					botRoot.Anchored = true
 					local isMoving = myHum.MoveDirection.Magnitude > 0.05
@@ -913,12 +993,16 @@ RunService.RenderStepped:Connect(function(dt)
 
 				elseif botData.Mode == "Follow" then
 					botHum.WalkSpeed = myHum.WalkSpeed
-					local flatPlayerPos = Vector3.new(myRoot.Position.X, botRoot.Position.Y, myRoot.Position.Z)
-					local distToPlayer = (flatPlayerPos - botRoot.Position).Magnitude
+					local fPreset = FormationPresets[botData.FollowFormationIndex] or FormationPresets[1]
+					local targetCFrame = myRoot.CFrame * fPreset.GetOffset(botData.FollowDist, slot) * CFrame.Angles(0, fPreset.YawOffset, 0)
+					local targetPos = targetCFrame.Position
 
-					if distToPlayer > 55 then
+					local flatTargetPos = Vector3.new(targetPos.X, botRoot.Position.Y, targetPos.Z)
+					local distToTarget = (flatTargetPos - botRoot.Position).Magnitude
+
+					if distToTarget > 75 then
 						table.clear(botData.JumpWaypoints)
-						model:PivotTo(myRoot.CFrame * CFrame.new(2.5, 1.5, 2.5))
+						model:PivotTo(targetCFrame + Vector3.new(0, 1.5, 0))
 					else
 						while #botData.JumpWaypoints > 0 and (tick() - botData.JumpWaypoints[1].Time > 5) do
 							table.remove(botData.JumpWaypoints, 1)
@@ -933,16 +1017,22 @@ RunService.RenderStepped:Connect(function(dt)
 								table.remove(botData.JumpWaypoints, 1)
 							end
 						else
-							if distToPlayer > (botData.FollowDist + 1.5) then
+							if distToTarget > 2.2 then
 								botData.IsMovingInZone = true
-							elseif distToPlayer <= botData.FollowDist then
+							elseif distToTarget <= 1.2 then
 								botData.IsMovingInZone = false
 							end
 
 							if botData.IsMovingInZone then
-								botHum:MoveTo(myRoot.Position)
+								botHum:MoveTo(targetPos)
 							else
 								botHum:MoveTo(botRoot.Position)
+								local targetLook = targetCFrame.LookVector
+								local flatLook = Vector3.new(targetLook.X, 0, targetLook.Z)
+								if flatLook.Magnitude > 0.01 then
+									local desiredRot = CFrame.lookAt(botRoot.Position, botRoot.Position + flatLook)
+									botRoot.CFrame = botRoot.CFrame:Lerp(desiredRot, math.clamp(dt * 10, 0, 1))
+								end
 							end
 						end
 
@@ -952,13 +1042,13 @@ RunService.RenderStepped:Connect(function(dt)
 
 				elseif botData.Mode == "SyncEmote" then
 					botHum.WalkSpeed = myHum.WalkSpeed
-					local formation = FormationPresets[botData.FormationIndex]
-					local targetCFrame = myRoot.CFrame * formation.GetOffset(botData.FormationDist) * CFrame.Angles(0, formation.YawOffset, 0)
+					local formation = FormationPresets[botData.FormationIndex] or FormationPresets[1]
+					local targetCFrame = myRoot.CFrame * formation.GetOffset(botData.FormationDist, slot) * CFrame.Angles(0, formation.YawOffset, 0)
 					local targetPos = targetCFrame.Position
 					local flatTarget = Vector3.new(targetPos.X, botRoot.Position.Y, targetPos.Z)
 					local distToTarget = (flatTarget - botRoot.Position).Magnitude
 
-					if distToTarget > 45 then
+					if distToTarget > 70 then
 						model:PivotTo(targetCFrame + Vector3.new(0, 1, 0))
 					elseif distToTarget > 2.2 then
 						botHum:MoveTo(targetPos)
@@ -977,7 +1067,8 @@ RunService.RenderStepped:Connect(function(dt)
 							botData,
 							activePlayerEmote.Animation.AnimationId,
 							activePlayerEmote.Speed,
-							activePlayerEmote.TimePosition
+							activePlayerEmote.TimePosition,
+							activePlayerEmote.Looped
 						)
 					else
 						local horizSpeed = Vector3.new(botRoot.AssemblyLinearVelocity.X, 0, botRoot.AssemblyLinearVelocity.Z).Magnitude
@@ -1009,7 +1100,7 @@ player.CharacterAdded:Connect(function(newChar)
 end)
 
 ---------------------------------------------------------------------
--- 7. GUI 1 (DAFTAR MULTI-BOT) & GUI 2 (PANEL KONTROL BOT TERPILIH)
+-- 7. GUI 1 (DAFTAR BOT), GUI 2 (KONTROL BOT) & GUI 3 (MENU FORMASI)
 ---------------------------------------------------------------------
 local screenGui = Instance.new("ScreenGui")
 screenGui.Name = "AvatarBotGUI"
@@ -1057,7 +1148,7 @@ local function createButton(parent, text, color, size, pos)
 	btn.Text = text
 	btn.TextColor3 = Color3.fromRGB(245, 245, 245)
 	btn.Font = Enum.Font.GothamBold
-	btn.TextSize = 12
+	btn.TextSize = 11
 	btn.AutoButtonColor = true
 	btn.Parent = parent
 
@@ -1071,42 +1162,35 @@ local openIconBtn = createButton(screenGui, "BOTS", Color3.fromRGB(45, 125, 210)
 openIconBtn.Visible = false
 makeDraggable(openIconBtn, openIconBtn)
 
+-- =================================================================
 -- GUI 1: DAFTAR MULTI-BOT
+-- =================================================================
 local mainFrame = Instance.new("Frame")
 mainFrame.Name = "MainFrame"
-mainFrame.Size = UDim2.new(0, 275, 0, 340)
-mainFrame.Position = UDim2.new(0.03, 0, 0.22, 0)
+mainFrame.Size = UDim2.new(0, 270, 0, 330)
+mainFrame.Position = UDim2.new(0.02, 0, 0.22, 0)
 mainFrame.BackgroundColor3 = Color3.fromRGB(22, 24, 30)
 mainFrame.BorderSizePixel = 0
 mainFrame.Parent = screenGui
 
-local mainCorner = Instance.new("UICorner")
-mainCorner.CornerRadius = UDim.new(0, 10)
-mainCorner.Parent = mainFrame
-
-local mainStroke = Instance.new("UIStroke")
-mainStroke.Color = Color3.fromRGB(65, 75, 95)
-mainStroke.Thickness = 1.5
-mainStroke.Parent = mainFrame
+local mainCorner = Instance.new("UICorner") mainCorner.CornerRadius = UDim.new(0, 10) mainCorner.Parent = mainFrame
+local mainStroke = Instance.new("UIStroke") mainStroke.Color = Color3.fromRGB(65, 75, 95) mainStroke.Thickness = 1.5 mainStroke.Parent = mainFrame
 
 local topBar = Instance.new("Frame")
 topBar.Size = UDim2.new(1, 0, 0, 34)
 topBar.BackgroundColor3 = Color3.fromRGB(32, 36, 46)
 topBar.BorderSizePixel = 0
 topBar.Parent = mainFrame
-
-local topCorner = Instance.new("UICorner")
-topCorner.CornerRadius = UDim.new(0, 10)
-topCorner.Parent = topBar
+local topCorner = Instance.new("UICorner") topCorner.CornerRadius = UDim.new(0, 10) topCorner.Parent = topBar
 
 local titleLbl = Instance.new("TextLabel")
 titleLbl.Size = UDim2.new(1, -45, 1, 0)
 titleLbl.Position = UDim2.new(0, 12, 0, 0)
 titleLbl.BackgroundTransparency = 1
-titleLbl.Text = "Multi-Bot Manager V16"
+titleLbl.Text = "Multi-Bot Manager V17"
 titleLbl.TextColor3 = Color3.fromRGB(255, 255, 255)
 titleLbl.Font = Enum.Font.GothamBold
-titleLbl.TextSize = 14
+titleLbl.TextSize = 13
 titleLbl.TextXAlignment = Enum.TextXAlignment.Left
 titleLbl.Parent = topBar
 
@@ -1125,11 +1209,10 @@ statusLbl.BackgroundTransparency = 1
 statusLbl.Text = "Status: Tambah & Spawn Bot"
 statusLbl.TextColor3 = Color3.fromRGB(165, 180, 205)
 statusLbl.Font = Enum.Font.GothamSemibold
-statusLbl.TextSize = 12
+statusLbl.TextSize = 11
 statusLbl.TextXAlignment = Enum.TextXAlignment.Left
 statusLbl.Parent = body
 
--- Baris Input + Tombol (+ Tambah)
 local usernameBox = Instance.new("TextBox")
 usernameBox.Size = UDim2.new(0.67, 0, 0, 34)
 usernameBox.Position = UDim2.new(0, 0, 0, 22)
@@ -1141,14 +1224,10 @@ usernameBox.Font = Enum.Font.GothamSemibold
 usernameBox.TextSize = 12
 usernameBox.ClearTextOnFocus = false
 usernameBox.Parent = body
-
-local boxCorner = Instance.new("UICorner")
-boxCorner.CornerRadius = UDim.new(0, 6)
-boxCorner.Parent = usernameBox
+local boxCorner = Instance.new("UICorner") boxCorner.CornerRadius = UDim.new(0, 6) boxCorner.Parent = usernameBox
 
 local btnAddBot = createButton(body, "+ Tambah", Color3.fromRGB(45, 135, 215), UDim2.new(0.30, 0, 0, 34), UDim2.new(0.70, 0, 0, 22))
 
--- Daftar Kartu Bot (Scrollable)
 local botListScroll = Instance.new("ScrollingFrame")
 botListScroll.Size = UDim2.new(1, 0, 1, -64)
 botListScroll.Position = UDim2.new(0, 0, 0, 62)
@@ -1157,50 +1236,38 @@ botListScroll.BorderSizePixel = 0
 botListScroll.ScrollBarThickness = 5
 botListScroll.CanvasSize = UDim2.new(0, 0, 0, 0)
 botListScroll.Parent = body
-
-local listCorner = Instance.new("UICorner")
-listCorner.CornerRadius = UDim.new(0, 8)
-listCorner.Parent = botListScroll
+local listCorner = Instance.new("UICorner") listCorner.CornerRadius = UDim.new(0, 8) listCorner.Parent = botListScroll
 
 local botListLayout = Instance.new("UIListLayout")
 botListLayout.Padding = UDim.new(0, 6)
 botListLayout.Parent = botListScroll
 
----------------------------------------------------------------------
--- 8. GUI 2: PANEL KONTROL BOT (CARRY, FOLLOW, COPY EMOTE, NAMETAG)
----------------------------------------------------------------------
+-- =================================================================
+-- GUI 2: PANEL KONTROL MODE & JARAK BOT (3 - 50 STUD)
+-- =================================================================
 local ctrlFrame = Instance.new("Frame")
 ctrlFrame.Name = "BotControlFrame"
-ctrlFrame.Size = UDim2.new(0, 290, 0, 415)
-ctrlFrame.Position = UDim2.new(0.25, 0, 0.18, 0)
+ctrlFrame.Size = UDim2.new(0, 275, 0, 315)
+ctrlFrame.Position = UDim2.new(0.24, 0, 0.22, 0)
 ctrlFrame.BackgroundColor3 = Color3.fromRGB(22, 24, 30)
 ctrlFrame.Visible = false
 ctrlFrame.Parent = screenGui
 
-local ctrlCorner = Instance.new("UICorner")
-ctrlCorner.CornerRadius = UDim.new(0, 10)
-ctrlCorner.Parent = ctrlFrame
-
-local ctrlStroke = Instance.new("UIStroke")
-ctrlStroke.Color = Color3.fromRGB(125, 65, 195)
-ctrlStroke.Thickness = 1.5
-ctrlStroke.Parent = ctrlFrame
+local ctrlCorner = Instance.new("UICorner") ctrlCorner.CornerRadius = UDim.new(0, 10) ctrlCorner.Parent = ctrlFrame
+local ctrlStroke = Instance.new("UIStroke") ctrlStroke.Color = Color3.fromRGB(125, 65, 195) ctrlStroke.Thickness = 1.5 ctrlStroke.Parent = ctrlFrame
 
 local ctrlTopBar = Instance.new("Frame")
 ctrlTopBar.Size = UDim2.new(1, 0, 0, 34)
 ctrlTopBar.BackgroundColor3 = Color3.fromRGB(36, 30, 50)
 ctrlTopBar.BorderSizePixel = 0
 ctrlTopBar.Parent = ctrlFrame
-
-local ctrlTopCorner = Instance.new("UICorner")
-ctrlTopCorner.CornerRadius = UDim.new(0, 10)
-ctrlTopCorner.Parent = ctrlTopBar
+local ctrlTopCorner = Instance.new("UICorner") ctrlTopCorner.CornerRadius = UDim.new(0, 10) ctrlTopCorner.Parent = ctrlTopBar
 
 local ctrlTitle = Instance.new("TextLabel")
 ctrlTitle.Size = UDim2.new(1, -45, 1, 0)
 ctrlTitle.Position = UDim2.new(0, 12, 0, 0)
 ctrlTitle.BackgroundTransparency = 1
-ctrlTitle.Text = "Menu Bot: -"
+ctrlTitle.Text = "Kontrol Bot: -"
 ctrlTitle.TextColor3 = Color3.fromRGB(255, 255, 255)
 ctrlTitle.Font = Enum.Font.GothamBold
 ctrlTitle.TextSize = 13
@@ -1210,21 +1277,19 @@ ctrlTitle.Parent = ctrlTopBar
 local btnCloseCtrl = createButton(ctrlTopBar, "X", Color3.fromRGB(190, 55, 55), UDim2.new(0, 26, 0, 24), UDim2.new(1, -31, 0, 5))
 makeDraggable(ctrlFrame, ctrlTopBar)
 
-local ctrlBody = Instance.new("ScrollingFrame")
+local ctrlBody = Instance.new("Frame")
 ctrlBody.Size = UDim2.new(1, -16, 1, -44)
 ctrlBody.Position = UDim2.new(0, 8, 0, 38)
 ctrlBody.BackgroundTransparency = 1
-ctrlBody.ScrollBarThickness = 5
-ctrlBody.CanvasSize = UDim2.new(0, 0, 0, 620)
 ctrlBody.Parent = ctrlFrame
 
 local ctrlLayout = Instance.new("UIListLayout")
-ctrlLayout.Padding = UDim.new(0, 6)
+ctrlLayout.Padding = UDim.new(0, 7)
 ctrlLayout.Parent = ctrlBody
 
--- Section Nametag (Show/Hide Nama + Bendera)
+-- Nametag & Bendera
 local tagRow = Instance.new("Frame")
-tagRow.Size = UDim2.new(1, -6, 0, 32)
+tagRow.Size = UDim2.new(1, 0, 0, 32)
 tagRow.BackgroundTransparency = 1
 tagRow.Parent = ctrlBody
 
@@ -1232,82 +1297,227 @@ local btnToggleName = createButton(tagRow, "Nama Kepala: ON", Color3.fromRGB(45,
 local btnCtrlFlag   = createButton(tagRow, "🇮🇩", Color3.fromRGB(45, 52, 68), UDim2.new(0.29, 0, 1, 0), UDim2.new(0.71, 0, 0, 0))
 btnCtrlFlag.TextSize = 16
 
--- Section Follow + Jarak Follow
-local btnCtrlFollow = createButton(ctrlBody, "Follow (Ikut Jalan): OFF", Color3.fromRGB(52, 58, 72), UDim2.new(1, -6, 0, 34), UDim2.new(0, 0, 0, 0))
+-- Tombol Follow + Pengatur Jarak 3 - 50 Stud
+local btnCtrlFollow = createButton(ctrlBody, "Follow (Ikut Formasi): OFF", Color3.fromRGB(52, 58, 72), UDim2.new(1, 0, 0, 34), UDim2.new(0, 0, 0, 0))
 
 local followDistBar = Instance.new("Frame")
-followDistBar.Size = UDim2.new(1, -6, 0, 28)
+followDistBar.Size = UDim2.new(1, 0, 0, 30)
 followDistBar.BackgroundColor3 = Color3.fromRGB(30, 34, 44)
 followDistBar.Parent = ctrlBody
 local fdC = Instance.new("UICorner") fdC.CornerRadius = UDim.new(0, 6) fdC.Parent = followDistBar
 
 local followDistLbl = Instance.new("TextLabel")
-followDistLbl.Size = UDim2.new(0.62, 0, 1, 0)
+followDistLbl.Size = UDim2.new(0.46, 0, 1, 0)
 followDistLbl.Position = UDim2.new(0, 8, 0, 0)
 followDistLbl.BackgroundTransparency = 1
-followDistLbl.Text = "Jarak Follow: 4.5 stud"
+followDistLbl.Text = "Jarak Follow: 4.5"
 followDistLbl.TextColor3 = Color3.fromRGB(205, 220, 240)
 followDistLbl.Font = Enum.Font.GothamSemibold
 followDistLbl.TextSize = 11
 followDistLbl.TextXAlignment = Enum.TextXAlignment.Left
 followDistLbl.Parent = followDistBar
 
-local btnFMinus = createButton(followDistBar, "-", Color3.fromRGB(58, 66, 84), UDim2.new(0, 34, 0, 22), UDim2.new(1, -74, 0, 3))
-local btnFPlus  = createButton(followDistBar, "+", Color3.fromRGB(58, 66, 84), UDim2.new(0, 34, 0, 22), UDim2.new(1, -37, 0, 3))
+local btnFMinus5 = createButton(followDistBar, "-5", Color3.fromRGB(58, 66, 84), UDim2.new(0, 30, 0, 22), UDim2.new(1, -134, 0, 4))
+local btnFMinus1 = createButton(followDistBar, "-1", Color3.fromRGB(58, 66, 84), UDim2.new(0, 30, 0, 22), UDim2.new(1, -101, 0, 4))
+local btnFPlus1  = createButton(followDistBar, "+1", Color3.fromRGB(58, 66, 84), UDim2.new(0, 30, 0, 22), UDim2.new(1, -68, 0, 4))
+local btnFPlus5  = createButton(followDistBar, "+5", Color3.fromRGB(58, 66, 84), UDim2.new(0, 30, 0, 22), UDim2.new(1, -35, 0, 4))
 
--- Section Copy Emote (Map & Tas) + Formasi & Jarak
-local btnCtrlSync = createButton(ctrlBody, "Copy Emote (Map & Tas): OFF", Color3.fromRGB(52, 58, 72), UDim2.new(1, -6, 0, 34), UDim2.new(0, 0, 0, 0))
+-- Tombol Copy Emote + Pengatur Jarak 3 - 50 Stud
+local btnCtrlSync = createButton(ctrlBody, "Copy Emote (Map & Tas): OFF", Color3.fromRGB(52, 58, 72), UDim2.new(1, 0, 0, 34), UDim2.new(0, 0, 0, 0))
 
-local formRow = Instance.new("Frame")
-formRow.Size = UDim2.new(1, -6, 0, 30)
-formRow.BackgroundColor3 = Color3.fromRGB(36, 32, 28)
-formRow.Parent = ctrlBody
-local frC = Instance.new("UICorner") frC.CornerRadius = UDim.new(0, 6) frC.Parent = formRow
+local syncDistBar = Instance.new("Frame")
+syncDistBar.Size = UDim2.new(1, 0, 0, 30)
+syncDistBar.BackgroundColor3 = Color3.fromRGB(36, 32, 28)
+syncDistBar.Parent = ctrlBody
+local sdC = Instance.new("UICorner") sdC.CornerRadius = UDim.new(0, 6) sdC.Parent = syncDistBar
 
-local btnCycleForm = createButton(formRow, "Formasi: Samping Kanan", Color3.fromRGB(165, 95, 30), UDim2.new(0.56, 0, 0, 24), UDim2.new(0, 3, 0, 3))
-btnCycleForm.TextSize = 11
 local formDistLbl = Instance.new("TextLabel")
-formDistLbl.Size = UDim2.new(0.20, 0, 1, 0)
-formDistLbl.Position = UDim2.new(0.57, 0, 0, 0)
+formDistLbl.Size = UDim2.new(0.46, 0, 1, 0)
+formDistLbl.Position = UDim2.new(0, 8, 0, 0)
 formDistLbl.BackgroundTransparency = 1
-formDistLbl.Text = "3.5"
+formDistLbl.Text = "Jarak Emote: 3.5"
 formDistLbl.TextColor3 = Color3.fromRGB(255, 215, 150)
-formDistLbl.Font = Enum.Font.GothamBold
+formDistLbl.Font = Enum.Font.GothamSemibold
 formDistLbl.TextSize = 11
-formDistLbl.Parent = formRow
+formDistLbl.TextXAlignment = Enum.TextXAlignment.Left
+formDistLbl.Parent = syncDistBar
 
-local btnFormMinus = createButton(formRow, "-", Color3.fromRGB(85, 62, 36), UDim2.new(0, 28, 0, 24), UDim2.new(1, -60, 0, 3))
-local btnFormPlus  = createButton(formRow, "+", Color3.fromRGB(85, 62, 36), UDim2.new(0, 28, 0, 24), UDim2.new(1, -30, 0, 3))
+local btnSMinus5 = createButton(syncDistBar, "-5", Color3.fromRGB(85, 62, 36), UDim2.new(0, 30, 0, 22), UDim2.new(1, -134, 0, 4))
+local btnSMinus1 = createButton(syncDistBar, "-1", Color3.fromRGB(85, 62, 36), UDim2.new(0, 30, 0, 22), UDim2.new(1, -101, 0, 4))
+local btnSPlus1  = createButton(syncDistBar, "+1", Color3.fromRGB(85, 62, 36), UDim2.new(0, 30, 0, 22), UDim2.new(1, -68, 0, 4))
+local btnSPlus5  = createButton(syncDistBar, "+5", Color3.fromRGB(85, 62, 36), UDim2.new(0, 30, 0, 22), UDim2.new(1, -35, 0, 4))
 
--- Section Carry (Lepas + 8 Pose)
-local btnDropCarry = createButton(ctrlBody, "Lepas Carry / Mode Diam", Color3.fromRGB(70, 75, 92), UDim2.new(1, -6, 0, 30), UDim2.new(0, 0, 0, 0))
+-- Tombol Buka GUI 3 (Menu Pilihan Formasi Follow, Emote & Carry)
+local btnOpenFormasi = createButton(ctrlBody, "Pilih Formasi Follow, Emote & Carry >", Color3.fromRGB(45, 120, 195), UDim2.new(1, 0, 0, 36), UDim2.new(0, 0, 0, 0))
+local btnDropCarry   = createButton(ctrlBody, "Lepas Carry / Mode Diam", Color3.fromRGB(70, 75, 92), UDim2.new(1, 0, 0, 32), UDim2.new(0, 0, 0, 0))
 
-for _, preset in ipairs(CarryPresets) do
-	local pBtn = createButton(ctrlBody, preset.Name, Color3.fromRGB(48, 38, 68), UDim2.new(1, -6, 0, 30), UDim2.new(0, 0, 0, 0))
-	pBtn.TextXAlignment = Enum.TextXAlignment.Left
-	pBtn.MouseButton1Click:Connect(function()
-		local botData = selectedBotId and Bots[selectedBotId]
-		if botData then
-			activateBotCarry(botData, preset, function(txt, col)
-				statusLbl.Text = txt
-				statusLbl.TextColor3 = col
-			end)
-			refreshControlPanel()
-		end
-	end)
-end
+-- =================================================================
+-- GUI 3: JENDELA BARU KHUSUS PILIHAN FORMASI FOLLOW, EMOTE & CARRY
+-- =================================================================
+local formasiFrame = Instance.new("Frame")
+formasiFrame.Name = "FormasiWindow"
+formasiFrame.Size = UDim2.new(0, 300, 0, 370)
+formasiFrame.Position = UDim2.new(0.47, 0, 0.20, 0)
+formasiFrame.BackgroundColor3 = Color3.fromRGB(22, 24, 30)
+formasiFrame.Visible = false
+formasiFrame.Parent = screenGui
+
+local fCorner = Instance.new("UICorner") fCorner.CornerRadius = UDim.new(0, 10) fCorner.Parent = formasiFrame
+local fStroke = Instance.new("UIStroke") fStroke.Color = Color3.fromRGB(45, 155, 225) fStroke.Thickness = 1.5 fStroke.Parent = formasiFrame
+
+local fTopBar = Instance.new("Frame")
+fTopBar.Size = UDim2.new(1, 0, 0, 34)
+fTopBar.BackgroundColor3 = Color3.fromRGB(28, 42, 58)
+fTopBar.BorderSizePixel = 0
+fTopBar.Parent = formasiFrame
+local fTopCorner = Instance.new("UICorner") fTopCorner.CornerRadius = UDim.new(0, 10) fTopCorner.Parent = fTopBar
+
+local fTitle = Instance.new("TextLabel")
+fTitle.Size = UDim2.new(1, -45, 1, 0)
+fTitle.Position = UDim2.new(0, 12, 0, 0)
+fTitle.BackgroundTransparency = 1
+fTitle.Text = "Formasi Follow, Emote & Carry"
+fTitle.TextColor3 = Color3.fromRGB(255, 255, 255)
+fTitle.Font = Enum.Font.GothamBold
+fTitle.TextSize = 12
+fTitle.TextXAlignment = Enum.TextXAlignment.Left
+fTitle.Parent = fTopBar
+
+local btnCloseFormasi = createButton(fTopBar, "X", Color3.fromRGB(190, 55, 55), UDim2.new(0, 26, 0, 24), UDim2.new(1, -31, 0, 5))
+makeDraggable(formasiFrame, fTopBar)
+
+-- Tab Bar di GUI 3: [1. Formasi Follow] | [2. Formasi Emote] | [3. Pose Carry]
+local tabBar = Instance.new("Frame")
+tabBar.Size = UDim2.new(1, -16, 0, 30)
+tabBar.Position = UDim2.new(0, 8, 0, 40)
+tabBar.BackgroundTransparency = 1
+tabBar.Parent = formasiFrame
+
+local tabFollowBtn = createButton(tabBar, "Formasi Follow", Color3.fromRGB(40, 135, 195), UDim2.new(0.32, 0, 1, 0), UDim2.new(0, 0, 0, 0))
+local tabEmoteBtn  = createButton(tabBar, "Formasi Emote", Color3.fromRGB(48, 54, 68), UDim2.new(0.32, 0, 1, 0), UDim2.new(0.34, 0, 0, 0))
+local tabCarryBtn  = createButton(tabBar, "Pose Carry", Color3.fromRGB(48, 54, 68), UDim2.new(0.32, 0, 1, 0), UDim2.new(0.68, 0, 0, 0))
+
+local activeFormasiTab = "Follow"
+
+local fScroll = Instance.new("ScrollingFrame")
+fScroll.Size = UDim2.new(1, -16, 1, -82)
+fScroll.Position = UDim2.new(0, 8, 0, 76)
+fScroll.BackgroundColor3 = Color3.fromRGB(17, 19, 24)
+fScroll.BorderSizePixel = 0
+fScroll.ScrollBarThickness = 5
+fScroll.CanvasSize = UDim2.new(0, 0, 0, 0)
+fScroll.Parent = formasiFrame
+local fsCorner = Instance.new("UICorner") fsCorner.CornerRadius = UDim.new(0, 8) fsCorner.Parent = fScroll
+
+local fListLayout = Instance.new("UIListLayout")
+fListLayout.Padding = UDim.new(0, 6)
+fListLayout.Parent = fScroll
 
 ---------------------------------------------------------------------
--- 9. SINKRONISASI UI & EVENT KONEKSI
+-- 8. SINKRONISASI UI & EVENT KONEKSI
 ---------------------------------------------------------------------
-function refreshControlPanel()
+refreshFormasiPanel = function()
 	local botData = selectedBotId and Bots[selectedBotId]
 	if not botData then
-		ctrlFrame.Visible = false
+		formasiFrame.Visible = false
 		return
 	end
 
-	ctrlTitle.Text = "Menu: " .. botData.Username
+	fTitle.Text = "Formasi & Pose: " .. botData.Username
+	tabFollowBtn.BackgroundColor3 = (activeFormasiTab == "Follow") and Color3.fromRGB(40, 145, 110) or Color3.fromRGB(48, 54, 68)
+	tabEmoteBtn.BackgroundColor3  = (activeFormasiTab == "Emote") and Color3.fromRGB(205, 120, 35) or Color3.fromRGB(48, 54, 68)
+	tabCarryBtn.BackgroundColor3  = (activeFormasiTab == "Carry") and Color3.fromRGB(125, 65, 195) or Color3.fromRGB(48, 54, 68)
+
+	for _, child in ipairs(fScroll:GetChildren()) do
+		if child:IsA("TextButton") then child:Destroy() end
+	end
+
+	local itemCount = 0
+	if activeFormasiTab == "Follow" then
+		for idx, preset in ipairs(FormationPresets) do
+			itemCount += 1
+			local isSelected = (botData.FollowFormationIndex == idx)
+			local btn = createButton(
+				fScroll,
+				(isSelected and "✅ " or "   ") .. preset.Name,
+				isSelected and Color3.fromRGB(38, 135, 95) or Color3.fromRGB(34, 40, 52),
+				UDim2.new(1, -8, 0, 32),
+				UDim2.new(0, 0, 0, 0)
+			)
+			btn.TextXAlignment = Enum.TextXAlignment.Left
+			btn.MouseButton1Click:Connect(function()
+				botData.FollowFormationIndex = idx
+				if botData.Mode ~= "Follow" then
+					setBotFollowMode(botData, true, function(txt, col)
+						statusLbl.Text = txt
+						statusLbl.TextColor3 = col
+					end)
+				end
+				refreshControlPanel()
+				refreshFormasiPanel()
+			end)
+		end
+
+	elseif activeFormasiTab == "Emote" then
+		for idx, preset in ipairs(FormationPresets) do
+			itemCount += 1
+			local isSelected = (botData.FormationIndex == idx)
+			local btn = createButton(
+				fScroll,
+				(isSelected and "✅ " or "   ") .. preset.Name,
+				isSelected and Color3.fromRGB(195, 115, 35) or Color3.fromRGB(34, 40, 52),
+				UDim2.new(1, -8, 0, 32),
+				UDim2.new(0, 0, 0, 0)
+			)
+			btn.TextXAlignment = Enum.TextXAlignment.Left
+			btn.MouseButton1Click:Connect(function()
+				botData.FormationIndex = idx
+				if botData.Mode ~= "SyncEmote" then
+					setBotSyncEmoteMode(botData, true, function(txt, col)
+						statusLbl.Text = txt
+						statusLbl.TextColor3 = col
+					end)
+				end
+				refreshControlPanel()
+				refreshFormasiPanel()
+			end)
+		end
+
+	elseif activeFormasiTab == "Carry" then
+		for _, preset in ipairs(CarryPresets) do
+			itemCount += 1
+			local isSelected = (botData.Mode == "Carry" and botData.ActiveCarry and botData.ActiveCarry.Id == preset.Id)
+			local btn = createButton(
+				fScroll,
+				(isSelected and "✅ " or "   ") .. preset.Name,
+				isSelected and Color3.fromRGB(125, 65, 195) or Color3.fromRGB(34, 40, 52),
+				UDim2.new(1, -8, 0, 32),
+				UDim2.new(0, 0, 0, 0)
+			)
+			btn.TextXAlignment = Enum.TextXAlignment.Left
+			btn.MouseButton1Click:Connect(function()
+				activateBotCarry(botData, preset, function(txt, col)
+					statusLbl.Text = txt
+					statusLbl.TextColor3 = col
+				end)
+				refreshControlPanel()
+				refreshFormasiPanel()
+			end)
+		end
+	end
+
+	fScroll.CanvasSize = UDim2.new(0, 0, 0, itemCount * 38 + 8)
+end
+
+refreshControlPanel = function()
+	local botData = selectedBotId and Bots[selectedBotId]
+	if not botData then
+		ctrlFrame.Visible = false
+		formasiFrame.Visible = false
+		return
+	end
+
+	ctrlTitle.Text = "Kontrol: " .. botData.Username
 	if botData.NametagVisible then
 		btnToggleName.Text = "Nama Kepala: ON"
 		btnToggleName.BackgroundColor3 = Color3.fromRGB(45, 130, 95)
@@ -1319,26 +1529,25 @@ function refreshControlPanel()
 	local flagVal = FlagList[botData.FlagIndex]
 	btnCtrlFlag.Text = (flagVal == "") and "🚫" or flagVal
 
+	local fFollow = FormationPresets[botData.FollowFormationIndex] or FormationPresets[1]
 	if botData.Mode == "Follow" then
-		btnCtrlFollow.Text = "Follow (Ikut Jalan): ON"
+		btnCtrlFollow.Text = "Follow (" .. fFollow.Name:gsub("^%d+%.%s*", "") .. "): ON"
 		btnCtrlFollow.BackgroundColor3 = Color3.fromRGB(40, 155, 95)
 	else
-		btnCtrlFollow.Text = "Follow (Ikut Jalan): OFF"
+		btnCtrlFollow.Text = "Follow (" .. fFollow.Name:gsub("^%d+%.%s*", "") .. "): OFF"
 		btnCtrlFollow.BackgroundColor3 = Color3.fromRGB(52, 58, 72)
 	end
-	followDistLbl.Text = string.format("Jarak Follow: %.1f stud", botData.FollowDist)
+	followDistLbl.Text = string.format("Jarak Follow: %.1f", botData.FollowDist)
 
+	local fEmote = FormationPresets[botData.FormationIndex] or FormationPresets[1]
 	if botData.Mode == "SyncEmote" then
-		btnCtrlSync.Text = "Copy Emote (Map & Tas): ON"
+		btnCtrlSync.Text = "Copy Emote (" .. fEmote.Name:gsub("^%d+%.%s*", "") .. "): ON"
 		btnCtrlSync.BackgroundColor3 = Color3.fromRGB(215, 130, 35)
 	else
-		btnCtrlSync.Text = "Copy Emote (Map & Tas): OFF"
+		btnCtrlSync.Text = "Copy Emote (" .. fEmote.Name:gsub("^%d+%.%s*", "") .. "): OFF"
 		btnCtrlSync.BackgroundColor3 = Color3.fromRGB(52, 58, 72)
 	end
-
-	local f = FormationPresets[botData.FormationIndex]
-	btnCycleForm.Text = f.Name:gsub("^%d+%.%s*", "")
-	formDistLbl.Text = string.format("%.1f", botData.FormationDist)
+	formDistLbl.Text = string.format("Jarak Emote: %.1f", botData.FormationDist)
 end
 
 refreshBotListUI = function()
@@ -1371,7 +1580,6 @@ refreshBotListUI = function()
 		nameLbl.TextXAlignment = Enum.TextXAlignment.Left
 		nameLbl.Parent = card
 
-		-- 3 Tombol tepat di bawah nama bot: [Spawn], [Menu], [Hapus]
 		local btnCardSpawn = createButton(card, isSpawned and "Respawn" or "Spawn", Color3.fromRGB(45, 135, 95), UDim2.new(0.32, 0, 0, 26), UDim2.new(0, 6, 0, 30))
 		local btnCardMenu  = createButton(card, "Menu >", Color3.fromRGB(125, 65, 195), UDim2.new(0.32, 0, 0, 26), UDim2.new(0.34, 0, 0, 30))
 		local btnCardDel   = createButton(card, "Hapus", Color3.fromRGB(165, 55, 55), UDim2.new(0.30, 0, 0, 26), UDim2.new(0.68, 0, 0, 30))
@@ -1393,11 +1601,11 @@ refreshBotListUI = function()
 			ctrlFrame.Visible = true
 			refreshBotListUI()
 			refreshControlPanel()
+			refreshFormasiPanel()
 		end)
 
 		btnCardDel.MouseButton1Click:Connect(function()
 			removeBotById(id)
-			refreshControlPanel()
 			statusLbl.Text = "Bot dihapus"
 			statusLbl.TextColor3 = Color3.fromRGB(170, 185, 210)
 		end)
@@ -1441,21 +1649,20 @@ btnCtrlFollow.MouseButton1Click:Connect(function()
 		statusLbl.TextColor3 = col
 	end)
 	refreshControlPanel()
+	refreshFormasiPanel()
 end)
 
-btnFMinus.MouseButton1Click:Connect(function()
+-- Pengaturan Jarak Follow: 3.0 sampai 50.0 stud
+local function adjustFollowDist(delta)
 	local botData = selectedBotId and Bots[selectedBotId]
 	if not botData then return end
-	botData.FollowDist = math.clamp(botData.FollowDist - 0.5, 3.0, 10.0)
+	botData.FollowDist = math.clamp(botData.FollowDist + delta, 3.0, 50.0)
 	refreshControlPanel()
-end)
-
-btnFPlus.MouseButton1Click:Connect(function()
-	local botData = selectedBotId and Bots[selectedBotId]
-	if not botData then return end
-	botData.FollowDist = math.clamp(botData.FollowDist + 0.5, 3.0, 10.0)
-	refreshControlPanel()
-end)
+end
+btnFMinus5.MouseButton1Click:Connect(function() adjustFollowDist(-5.0) end)
+btnFMinus1.MouseButton1Click:Connect(function() adjustFollowDist(-1.0) end)
+btnFPlus1.MouseButton1Click:Connect(function() adjustFollowDist(1.0) end)
+btnFPlus5.MouseButton1Click:Connect(function() adjustFollowDist(5.0) end)
 
 btnCtrlSync.MouseButton1Click:Connect(function()
 	local botData = selectedBotId and Bots[selectedBotId]
@@ -1465,27 +1672,41 @@ btnCtrlSync.MouseButton1Click:Connect(function()
 		statusLbl.TextColor3 = col
 	end)
 	refreshControlPanel()
+	refreshFormasiPanel()
 end)
 
-btnCycleForm.MouseButton1Click:Connect(function()
+-- Pengaturan Jarak Copy Emote: 3.0 sampai 50.0 stud
+local function adjustSyncDist(delta)
 	local botData = selectedBotId and Bots[selectedBotId]
 	if not botData then return end
-	botData.FormationIndex = (botData.FormationIndex % #FormationPresets) + 1
+	botData.FormationDist = math.clamp(botData.FormationDist + delta, 3.0, 50.0)
 	refreshControlPanel()
+end
+btnSMinus5.MouseButton1Click:Connect(function() adjustSyncDist(-5.0) end)
+btnSMinus1.MouseButton1Click:Connect(function() adjustSyncDist(-1.0) end)
+btnSPlus1.MouseButton1Click:Connect(function() adjustSyncDist(1.0) end)
+btnSPlus5.MouseButton1Click:Connect(function() adjustSyncDist(5.0) end)
+
+btnOpenFormasi.MouseButton1Click:Connect(function()
+	formasiFrame.Visible = not formasiFrame.Visible
+	if formasiFrame.Visible then
+		refreshFormasiPanel()
+	end
 end)
 
-btnFormMinus.MouseButton1Click:Connect(function()
-	local botData = selectedBotId and Bots[selectedBotId]
-	if not botData then return end
-	botData.FormationDist = math.clamp(botData.FormationDist - 0.5, 2.0, 12.0)
-	refreshControlPanel()
+tabFollowBtn.MouseButton1Click:Connect(function()
+	activeFormasiTab = "Follow"
+	refreshFormasiPanel()
 end)
 
-btnFormPlus.MouseButton1Click:Connect(function()
-	local botData = selectedBotId and Bots[selectedBotId]
-	if not botData then return end
-	botData.FormationDist = math.clamp(botData.FormationDist + 0.5, 2.0, 12.0)
-	refreshControlPanel()
+tabEmoteBtn.MouseButton1Click:Connect(function()
+	activeFormasiTab = "Emote"
+	refreshFormasiPanel()
+end)
+
+tabCarryBtn.MouseButton1Click:Connect(function()
+	activeFormasiTab = "Carry"
+	refreshFormasiPanel()
 end)
 
 btnDropCarry.MouseButton1Click:Connect(function()
@@ -1493,19 +1714,26 @@ btnDropCarry.MouseButton1Click:Connect(function()
 	if not botData then return end
 	stopBotModes(botData)
 	refreshControlPanel()
+	refreshFormasiPanel()
 	local myRoot = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
 	if myRoot and botData.Model then
 		botData.Model:PivotTo(myRoot.CFrame * CFrame.new(2.5, 1.5, -1))
 	end
 end)
 
+btnCloseFormasi.MouseButton1Click:Connect(function()
+	formasiFrame.Visible = false
+end)
+
 btnCloseCtrl.MouseButton1Click:Connect(function()
 	ctrlFrame.Visible = false
+	formasiFrame.Visible = false
 end)
 
 btnClose.MouseButton1Click:Connect(function()
 	mainFrame.Visible = false
 	ctrlFrame.Visible = false
+	formasiFrame.Visible = false
 	openIconBtn.Visible = true
 end)
 
