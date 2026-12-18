@@ -1,4 +1,4 @@
--- LocalScript: Avatar Bot Spawner V16 (Multi-Bot + Per-Bot Menu + Map Emote Sync + Disable Nametag)
+-- LocalScript: Multi-Bot Avatar Spawner V16 (Bagian 1 - Core & Animasi)
 -- Tempatkan di: StarterPlayer > StarterPlayerScripts
 
 local Players = game:GetService("Players")
@@ -14,23 +14,174 @@ if playerGui:FindFirstChild("AvatarBotGUI") then
 	playerGui.AvatarBotGUI:Destroy()
 end
 for _, obj in ipairs(workspace:GetChildren()) do
-	if obj:IsA("Model") and obj.Name:match("^ClientAvatarBot_" .. player.Name) then
+	if obj.Name:match("^ClientAvatarBot_" .. player.Name) then
 		obj:Destroy()
 	end
 end
 
 ---------------------------------------------------------------------
--- 1. DATA MULTI-BOT, PRESET CARRY & FORMASI
+-- 1. VARIABEL STATE MULTI-BOT, FORMASI & ANIMASI
 ---------------------------------------------------------------------
-local BotList = {} -- Menyimpan objek data setiap bot yang dipanggil
-local nextBotUid = 1
-local selectedBotUid = nil
-local isSpawning = false
+local Bots = {}
+local botCounter = 0
+local selectedBotId = nil
 local animTime = 0
 local jumpConn = nil
 
 local FlagList = {"", "🇮🇩", "🇲🇾", "🇸🇬", "🇵🇭", "🇹🇭", "🇯🇵", "🇰🇷", "🇺🇸", "🇬🇧", "🇧🇷"}
-local defaultFlagIndex = 2
+
+local FormationPresets = {
+	{
+		Id = "RightSide",
+		Name = "1. Samping Kanan",
+		GetOffset = function(d) return CFrame.new(d, 0, 0) end,
+		YawOffset = 0
+	},
+	{
+		Id = "LeftSide",
+		Name = "2. Samping Kiri",
+		GetOffset = function(d) return CFrame.new(-d, 0, 0) end,
+		YawOffset = 0
+	},
+	{
+		Id = "FaceToFace",
+		Name = "3. Berhadapan",
+		GetOffset = function(d) return CFrame.new(0, 0, -d) end,
+		YawOffset = math.rad(180)
+	},
+	{
+		Id = "FrontLead",
+		Name = "4. Depan Sejajar",
+		GetOffset = function(d) return CFrame.new(0, 0, -d) end,
+		YawOffset = 0
+	},
+	{
+		Id = "BackFollow",
+		Name = "5. Belakang Dekat",
+		GetOffset = function(d) return CFrame.new(0, 0, d) end,
+		YawOffset = 0
+	},
+	{
+		Id = "DiagonalRight",
+		Name = "6. Serong Kanan (V)",
+		GetOffset = function(d) return CFrame.new(d * 0.85, 0, d * 0.85) end,
+		YawOffset = 0
+	}
+}
+
+---------------------------------------------------------------------
+-- 2. NAMETAG (BISA DISABLE / HIDE NAMA KEPALA)
+---------------------------------------------------------------------
+local function countryCodeToFlag(code)
+	if not code or #code ~= 2 then return "" end
+	code = string.upper(code)
+	local b1 = string.byte(code, 1) - 65 + 0x1F1E6
+	local b2 = string.byte(code, 2) - 65 + 0x1F1E6
+	local ok, flag = pcall(function()
+		return utf8.char(b1, b2)
+	end)
+	return (ok and flag) or ""
+end
+
+local function attachBotNametag(botData)
+	local botModel = botData and botData.Model
+	if not botModel or not botModel.Parent then return end
+	local head = botModel:FindFirstChild("Head")
+	local hum = botModel:FindFirstChildOfClass("Humanoid")
+	if not head then return end
+
+	if hum then
+		hum.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
+	end
+
+	local oldTag = head:FindFirstChild("BotRealNametag")
+	if oldTag then oldTag:Destroy() end
+
+	-- Jika NametagVisible = false, nama kepala dihilangkan sepenuhnya
+	if not botData.NametagVisible then return end
+
+	local flagEmoji = FlagList[botData.FlagIndex] or ""
+	local billboard = Instance.new("BillboardGui")
+	billboard.Name = "BotRealNametag"
+	billboard.Adornee = head
+	billboard.Size = UDim2.new(0, 230, 0, 48)
+	billboard.StudsOffset = Vector3.new(0, 2.35, 0)
+	billboard.AlwaysOnTop = false
+	billboard.MaxDistance = 85
+	billboard.Parent = head
+
+	local container = Instance.new("Frame")
+	container.Size = UDim2.new(1, 0, 1, 0)
+	container.BackgroundTransparency = 1
+	container.Parent = billboard
+
+	local topLabel = Instance.new("TextLabel")
+	topLabel.Size = UDim2.new(1, 0, 0, 24)
+	topLabel.Position = UDim2.new(0, 0, 0, 2)
+	topLabel.BackgroundTransparency = 1
+	topLabel.Text = (flagEmoji ~= "") and (flagEmoji .. " " .. botData.DisplayName) or botData.DisplayName
+	topLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+	topLabel.Font = Enum.Font.GothamBold
+	topLabel.TextSize = 15
+	topLabel.TextStrokeTransparency = 0.25
+	topLabel.TextStrokeColor3 = Color3.fromRGB(15, 18, 25)
+	topLabel.Parent = container
+
+	local subLabel = Instance.new("TextLabel")
+	subLabel.Size = UDim2.new(1, 0, 0, 16)
+	subLabel.Position = UDim2.new(0, 0, 0, 25)
+	subLabel.BackgroundTransparency = 1
+	subLabel.Text = "@" .. botData.RealUsername
+	subLabel.TextColor3 = Color3.fromRGB(215, 225, 240)
+	subLabel.Font = Enum.Font.GothamSemibold
+	subLabel.TextSize = 11
+	subLabel.TextStrokeTransparency = 0.4
+	subLabel.TextStrokeColor3 = Color3.fromRGB(15, 18, 25)
+	subLabel.Parent = container
+end
+
+---------------------------------------------------------------------
+-- 3. HELPER FISIKA & ANIMASI MULTI-BOT (COPY EMOTE MAP & TAS)
+---------------------------------------------------------------------
+local function cacheBotParts(botData)
+	table.clear(botData.Parts)
+	if not botData.Model then return end
+	for _, obj in ipairs(botData.Model:GetDescendants()) do
+		if obj:IsA("BasePart") then
+			table.insert(botData.Parts, obj)
+		end
+	end
+end
+
+local function setBotNoCollision(botData)
+	for _, obj in ipairs(botData.Parts) do
+		if obj and obj.Parent then
+			obj.CanCollide = false
+			obj.CanTouch = false
+			obj.CanQuery = false
+			obj.Massless = true
+		end
+	end
+end
+
+local function setBotGroundCollision(botData)
+	for _, obj in ipairs(botData.Parts) do
+		if obj and obj.Parent then
+			obj.CanCollide = false
+			obj.CanTouch = true
+			obj.CanQuery = true
+			obj.Massless = false
+		end
+	end
+	if botData.Model then
+		for _, partName in ipairs({"Torso", "Left Leg", "Right Leg", "UpperTorso", "LowerTorso", "LeftFoot", "RightFoot"}) do
+			local p = botData.Model:FindFirstChild(partName)
+			if p and p:IsA("BasePart") then
+				p.CanCollide = true
+			end
+		end
+	end
+end
 
 local DefaultR15Anims = {
 	Idle = "rbxassetid://507766388",
@@ -50,6 +201,207 @@ local DefaultR6Anims = {
 	Sit  = "rbxassetid://178130996",
 }
 
+local IgnoredLocomotionIds = {}
+for _, id in pairs(DefaultR15Anims) do IgnoredLocomotionIds[id] = true end
+for _, id in pairs(DefaultR6Anims) do IgnoredLocomotionIds[id] = true end
+
+local function stopBotSyncedEmote(botData)
+	for _, track in pairs(botData.SyncedTracks) do
+		if track and track.IsPlaying then
+			track:Stop(0.15)
+		end
+	end
+	botData.CurrentSyncedId = ""
+end
+
+local function stopAllBotTracks(botData)
+	for _, track in pairs(botData.Tracks) do
+		if track and track.IsPlaying then
+			track:Stop(0.15)
+		end
+	end
+	stopBotSyncedEmote(botData)
+	botData.CurrentAnimState = ""
+	botData.IsRunningAnim = false
+end
+
+local function playBotTrack(botData, stateName, speedAdjust)
+	stopBotSyncedEmote(botData)
+	local targetTrack = botData.Tracks[stateName]
+	if not targetTrack then return end
+
+	if botData.CurrentAnimState ~= stateName then
+		for name, track in pairs(botData.Tracks) do
+			if name ~= stateName and track and track.IsPlaying then
+				track:Stop(0.15)
+			end
+		end
+		botData.CurrentAnimState = stateName
+		targetTrack:Play(0.15)
+	end
+
+	if speedAdjust ~= nil then
+		targetTrack:AdjustSpeed(speedAdjust)
+	end
+end
+
+local function playSyncedEmoteById(botData, animId, speed, timePos)
+	local model = botData.Model
+	if not model or not model.Parent then return end
+	local hum = model:FindFirstChildOfClass("Humanoid")
+	local animator = hum and hum:FindFirstChildOfClass("Animator")
+	if not animator then return end
+
+	for _, track in pairs(botData.Tracks) do
+		if track and track.IsPlaying then
+			track:Stop(0.15)
+		end
+	end
+	botData.CurrentAnimState = ""
+	botData.IsRunningAnim = false
+
+	if botData.CurrentSyncedId ~= animId then
+		for id, track in pairs(botData.SyncedTracks) do
+			if id ~= animId and track and track.IsPlaying then
+				track:Stop(0.15)
+			end
+		end
+
+		local track = botData.SyncedTracks[animId]
+		if not track then
+			local anim = Instance.new("Animation")
+			anim.AnimationId = animId
+			local ok, loaded = pcall(function()
+				return animator:LoadAnimation(anim)
+			end)
+			if ok and loaded then
+				loaded.Priority = Enum.AnimationPriority.Action4
+				botData.SyncedTracks[animId] = loaded
+				track = loaded
+			end
+		end
+
+		if track then
+			botData.CurrentSyncedId = animId
+			track:Play(0.15)
+			if timePos then
+				pcall(function() track.TimePosition = timePos end)
+			end
+		end
+	end
+
+	local activeTrack = botData.SyncedTracks[animId]
+	if activeTrack then
+		activeTrack:AdjustSpeed(speed or 1)
+	end
+end
+
+local function loadTracksIntoBot(botData, animator, animIds)
+	for state, idStr in pairs(animIds) do
+		local anim = Instance.new("Animation")
+		anim.AnimationId = idStr
+		local okLoad, track = pcall(function()
+			return animator:LoadAnimation(anim)
+		end)
+		if okLoad and track then
+			if botData.Tracks[state] and botData.Tracks[state].IsPlaying then
+				botData.Tracks[state]:Stop(0.1)
+			end
+			track.Looped = true
+			track.Priority = Enum.AnimationPriority.Action4
+			botData.Tracks[state] = track
+		end
+	end
+	botData.CurrentAnimState = ""
+	if botData.Mode == "Idle" then
+		playBotTrack(botData, "Idle", 1)
+	end
+end
+
+local function setupOriginalUserAnimations(botData, desc)
+	table.clear(botData.Tracks)
+	table.clear(botData.SyncedTracks)
+	botData.CurrentAnimState = ""
+	botData.CurrentSyncedId = ""
+	botData.IsRunningAnim = false
+
+	local hum = botData.Model:FindFirstChildOfClass("Humanoid")
+	if not hum then return end
+
+	local animator = hum:FindFirstChildOfClass("Animator")
+	if not animator then
+		animator = Instance.new("Animator")
+		animator.Parent = hum
+	end
+
+	local fallback = botData.IsR6 and DefaultR6Anims or DefaultR15Anims
+	local animIds = {}
+	for k, v in pairs(fallback) do animIds[k] = v end
+
+	if desc and not botData.IsR6 then
+		task.spawn(function()
+			local function resolveAssetAnim(assetId, defaultId)
+				if not assetId or assetId == 0 then return defaultId end
+				local okObj, objects = pcall(function()
+					return game:GetObjects("rbxassetid://" .. tostring(assetId))
+				end)
+				if okObj and objects and objects[1] then
+					local animObj = objects[1]:FindFirstChildWhichIsA("Animation", true)
+					if animObj and animObj.AnimationId ~= "" then
+						return animObj.AnimationId
+					end
+				end
+				return defaultId
+			end
+
+			animIds.Idle = resolveAssetAnim(desc.IdleAnimation, fallback.Idle)
+			animIds.Walk = resolveAssetAnim(desc.WalkAnimation, fallback.Walk)
+			animIds.Run  = resolveAssetAnim(desc.RunAnimation, fallback.Run)
+			animIds.Jump = resolveAssetAnim(desc.JumpAnimation, fallback.Jump)
+			animIds.Fall = resolveAssetAnim(desc.FallAnimation, fallback.Fall)
+
+			if botData.Model and botData.Model.Parent and animator and animator.Parent then
+				loadTracksIntoBot(botData, animator, animIds)
+			end
+		end)
+	end
+
+	loadTracksIntoBot(botData, animator, animIds)
+end
+
+local function updateBotLocomotionAnim(botData, horizSpeed, vertVel, inAir)
+	if inAir then
+		botData.IsRunningAnim = false
+		if vertVel > 1 then
+			playBotTrack(botData, "Jump", 1)
+		else
+			playBotTrack(botData, "Fall", 1)
+		end
+		return
+	end
+
+	if horizSpeed <= 0.6 then
+		botData.IsRunningAnim = false
+		playBotTrack(botData, "Idle", 1)
+		return
+	end
+
+	if botData.IsRunningAnim then
+		if horizSpeed < 10.0 then botData.IsRunningAnim = false end
+	else
+		if horizSpeed >= 12.5 then botData.IsRunningAnim = true end
+	end
+
+	if botData.IsRunningAnim then
+		playBotTrack(botData, "Run", math.clamp(horizSpeed / 16, 0.85, 2.5))
+	else
+		playBotTrack(botData, "Walk", math.clamp(horizSpeed / 11, 0.65, 1.35))
+	end
+end
+
+---------------------------------------------------------------------
+-- 4. DAFTAR 8 POSISI CARRY
+---------------------------------------------------------------------
 local CarryPresets = {
 	{
 		Id = "Piggyback",
@@ -110,14 +462,14 @@ local CarryPresets = {
 	},
 	{
 		Id = "BackHug",
-		Name = "7. Peluk / Ikut dari Belakang Dekat",
+		Name = "7. Peluk / Ikut dari Belakang",
 		BaseOffset = CFrame.new(0, 0, 1.25),
 		BotTrack = "DynamicWalk",
 		UpdateMotion = function() return CFrame.new(0, 0, 1.25) end
 	},
 	{
 		Id = "HeadSit",
-		Name = "8. Duduk Santai di Kepala (Mini Top)",
+		Name = "8. Duduk Santai di Kepala",
 		BaseOffset = CFrame.new(0, 3.35, 0),
 		BotTrack = "Sit",
 		UpdateMotion = function(t, isMoving)
@@ -126,324 +478,6 @@ local CarryPresets = {
 		end
 	}
 }
-
-local FormationPresets = {
-	{ Id = "RightSide",     Name = "1. Samping Kanan",      GetOffset = function(d) return CFrame.new(d, 0, 0) end,              YawOffset = 0 },
-	{ Id = "LeftSide",      Name = "2. Samping Kiri",       GetOffset = function(d) return CFrame.new(-d, 0, 0) end,             YawOffset = 0 },
-	{ Id = "FaceToFace",    Name = "3. Berhadapan",         GetOffset = function(d) return CFrame.new(0, 0, -d) end,             YawOffset = math.rad(180) },
-	{ Id = "FrontLead",     Name = "4. Depan Sejajar",      GetOffset = function(d) return CFrame.new(0, 0, -d) end,             YawOffset = 0 },
-	{ Id = "BackFollow",    Name = "5. Belakang Dekat",     GetOffset = function(d) return CFrame.new(0, 0, d) end,              YawOffset = 0 },
-	{ Id = "DiagonalRight", Name = "6. Serong Kanan (V)",   GetOffset = function(d) return CFrame.new(d * 0.85, 0, d * 0.85) end, YawOffset = 0 },
-}
-
----------------------------------------------------------------------
--- 2. HELPER PER-BOT (NAMETAG, FISIKA, ANIMASI & COPY EMOTE MAP)
----------------------------------------------------------------------
-local function getBotByUid(uid)
-	for _, b in ipairs(BotList) do
-		if b.Uid == uid then return b end
-	end
-	return nil
-end
-
-local function countryCodeToFlag(code, fallbackIdx)
-	if not code or #code ~= 2 then return FlagList[fallbackIdx] end
-	code = string.upper(code)
-	local b1 = string.byte(code, 1) - 65 + 0x1F1E6
-	local b2 = string.byte(code, 2) - 65 + 0x1F1E6
-	local ok, flag = pcall(function() return utf8.char(b1, b2) end)
-	return (ok and flag) or FlagList[fallbackIdx]
-end
-
-local function updateBotNametag(botData)
-	if not botData or not botData.Model or not botData.Model.Parent then return end
-	local head = botData.Model:FindFirstChild("Head")
-	local hum = botData.Model:FindFirstChildOfClass("Humanoid")
-	if not head then return end
-
-	if hum then
-		hum.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
-	end
-
-	local oldTag = head:FindFirstChild("BotRealNametag")
-	if oldTag then oldTag:Destroy() end
-
-	-- Jika Nametag di-disable, berhenti di sini
-	if not botData.NametagEnabled then return end
-
-	local flagEmoji = FlagList[botData.FlagIndex] or ""
-	local billboard = Instance.new("BillboardGui")
-	billboard.Name = "BotRealNametag"
-	billboard.Adornee = head
-	billboard.Size = UDim2.new(0, 230, 0, 48)
-	billboard.StudsOffset = Vector3.new(0, 2.35, 0)
-	billboard.AlwaysOnTop = false
-	billboard.MaxDistance = 85
-	billboard.Parent = head
-
-	local container = Instance.new("Frame")
-	container.Size = UDim2.new(1, 0, 1, 0)
-	container.BackgroundTransparency = 1
-	container.Parent = billboard
-
-	local topLabel = Instance.new("TextLabel")
-	topLabel.Size = UDim2.new(1, 0, 0, 24)
-	topLabel.Position = UDim2.new(0, 0, 0, 2)
-	topLabel.BackgroundTransparency = 1
-	topLabel.Text = (flagEmoji ~= "") and (flagEmoji .. " " .. botData.DisplayName) or botData.DisplayName
-	topLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
-	topLabel.Font = Enum.Font.GothamBold
-	topLabel.TextSize = 15
-	topLabel.TextStrokeTransparency = 0.25
-	topLabel.TextStrokeColor3 = Color3.fromRGB(15, 18, 25)
-	topLabel.Parent = container
-
-	local subLabel = Instance.new("TextLabel")
-	subLabel.Size = UDim2.new(1, 0, 0, 16)
-	subLabel.Position = UDim2.new(0, 0, 0, 25)
-	subLabel.BackgroundTransparency = 1
-	subLabel.Text = "@" .. botData.Username
-	subLabel.TextColor3 = Color3.fromRGB(215, 225, 240)
-	subLabel.Font = Enum.Font.GothamSemibold
-	subLabel.TextSize = 11
-	subLabel.TextStrokeTransparency = 0.4
-	subLabel.TextStrokeColor3 = Color3.fromRGB(15, 18, 25)
-	subLabel.Parent = container
-end
-
-local function setBotNoCollision(botData)
-	for _, obj in ipairs(botData.Parts) do
-		if obj and obj.Parent then
-			obj.CanCollide = false
-			obj.CanTouch = false
-			obj.CanQuery = false
-			obj.Massless = true
-		end
-	end
-end
-
-local function setBotGroundCollision(botData)
-	if not botData.Model or not botData.Model.Parent then return end
-	for _, obj in ipairs(botData.Parts) do
-		if obj and obj.Parent then
-			obj.CanCollide = false
-			obj.CanTouch = true
-			obj.CanQuery = true
-			obj.Massless = false
-		end
-	end
-	for _, partName in ipairs({"Torso", "Left Leg", "Right Leg", "UpperTorso", "LowerTorso", "LeftFoot", "RightFoot"}) do
-		local p = botData.Model:FindFirstChild(partName)
-		if p and p:IsA("BasePart") then
-			p.CanCollide = true
-		end
-	end
-end
-
-local function stopBotSyncedEmotes(botData)
-	for _, track in pairs(botData.SyncedTracks) do
-		if track and track.IsPlaying then
-			track:Stop(0.15)
-		end
-	end
-	botData.CurrentSyncedAnimId = ""
-end
-
-local function playBotTrack(botData, stateName, speedAdjust)
-	stopBotSyncedEmotes(botData)
-	local targetTrack = botData.Tracks[stateName]
-	if not targetTrack then return end
-
-	if botData.CurrentAnimState ~= stateName then
-		for name, track in pairs(botData.Tracks) do
-			if name ~= stateName and track and track.IsPlaying then
-				track:Stop(0.15)
-			end
-		end
-		botData.CurrentAnimState = stateName
-		targetTrack:Play(0.15)
-	end
-
-	if speedAdjust ~= nil then
-		targetTrack:AdjustSpeed(speedAdjust)
-	end
-end
-
-local function playBotSyncedEmote(botData, animId, speed, timePos)
-	if not botData.Model or not botData.Model.Parent then return end
-	local hum = botData.Model:FindFirstChildOfClass("Humanoid")
-	local animator = hum and hum:FindFirstChildOfClass("Animator")
-	if not animator then return end
-
-	for _, track in pairs(botData.Tracks) do
-		if track and track.IsPlaying then
-			track:Stop(0.15)
-		end
-	end
-	botData.CurrentAnimState = ""
-	botData.IsRunningAnim = false
-
-	if botData.CurrentSyncedAnimId ~= animId then
-		for id, track in pairs(botData.SyncedTracks) do
-			if id ~= animId and track and track.IsPlaying then
-				track:Stop(0.15)
-			end
-		end
-
-		local track = botData.SyncedTracks[animId]
-		if not track then
-			local anim = Instance.new("Animation")
-			anim.AnimationId = animId
-			local ok, loaded = pcall(function() return animator:LoadAnimation(anim) end)
-			if ok and loaded then
-				loaded.Priority = Enum.AnimationPriority.Action4
-				botData.SyncedTracks[animId] = loaded
-				track = loaded
-			end
-		end
-
-		if track then
-			botData.CurrentSyncedAnimId = animId
-			track:Play(0.15)
-			if timePos then
-				pcall(function() track.TimePosition = timePos end)
-			end
-		end
-	end
-
-	local activeTrack = botData.SyncedTracks[animId]
-	if activeTrack then
-		activeTrack:AdjustSpeed(speed or 1)
-	end
-end
-
-local function updateBotLocomotionAnim(botData, horizSpeed, vertVel, inAir)
-	if inAir then
-		botData.IsRunningAnim = false
-		if vertVel > 1 then
-			playBotTrack(botData, "Jump", 1)
-		else
-			playBotTrack(botData, "Fall", 1)
-		end
-		return
-	end
-
-	if horizSpeed <= 0.6 then
-		botData.IsRunningAnim = false
-		playBotTrack(botData, "Idle", 1)
-		return
-	end
-
-	if botData.IsRunningAnim then
-		if horizSpeed < 10.0 then botData.IsRunningAnim = false end
-	else
-		if horizSpeed >= 12.5 then botData.IsRunningAnim = true end
-	end
-
-	if botData.IsRunningAnim then
-		playBotTrack(botData, "Run", math.clamp(horizSpeed / 16, 0.85, 2.5))
-	else
-		playBotTrack(botData, "Walk", math.clamp(horizSpeed / 11, 0.65, 1.35))
-	end
-end
-
-local function setupBotAnimations(botData, desc)
-	local hum = botData.Model:FindFirstChildOfClass("Humanoid")
-	if not hum then return end
-	local animator = hum:FindFirstChildOfClass("Animator") or Instance.new("Animator", hum)
-
-	local fallback = botData.IsR6 and DefaultR6Anims or DefaultR15Anims
-	local animIds = {}
-	for k, v in pairs(fallback) do animIds[k] = v end
-
-	local function loadAll()
-		for state, idStr in pairs(animIds) do
-			local anim = Instance.new("Animation")
-			anim.AnimationId = idStr
-			local ok, track = pcall(function() return animator:LoadAnimation(anim) end)
-			if ok and track then
-				if botData.Tracks[state] and botData.Tracks[state].IsPlaying then
-					botData.Tracks[state]:Stop(0.1)
-				end
-				track.Looped = true
-				track.Priority = Enum.AnimationPriority.Action4
-				botData.Tracks[state] = track
-			end
-		end
-		botData.CurrentAnimState = ""
-		if botData.Mode == "Idle" then playBotTrack(botData, "Idle", 1) end
-	end
-
-	loadAll()
-
-	if desc and not botData.IsR6 then
-		task.spawn(function()
-			local function resolve(assetId, def)
-				if not assetId or assetId == 0 then return def end
-				local ok, objs = pcall(function() return game:GetObjects("rbxassetid://" .. tostring(assetId)) end)
-				if ok and objs and objs[1] then
-					local a = objs[1]:FindFirstChildWhichIsA("Animation", true)
-					if a and a.AnimationId ~= "" then return a.AnimationId end
-				end
-				return def
-			end
-			animIds.Idle = resolve(desc.IdleAnimation, fallback.Idle)
-			animIds.Walk = resolve(desc.WalkAnimation, fallback.Walk)
-			animIds.Run  = resolve(desc.RunAnimation, fallback.Run)
-			animIds.Jump = resolve(desc.JumpAnimation, fallback.Jump)
-			animIds.Fall = resolve(desc.FallAnimation, fallback.Fall)
-			if botData.Model and botData.Model.Parent then loadAll() end
-		end)
-	end
-end
-
--- Deteksi Emote dari Tas MAUPUN Emote/Dance Bawaan Map!
-local function getActivePlayerEmoteTrack(myChar, myHum)
-	local myAnimator = myHum:FindFirstChildOfClass("Animator")
-	if not myAnimator then return nil end
-
-	-- Kumpulkan ID animasi jalan/idle bawaan karakter pemain dari script Animate agar tidak dianggap emote
-	local standardIds = {
-		[DefaultR15Anims.Idle] = true, [DefaultR15Anims.Walk] = true, [DefaultR15Anims.Run] = true,
-		[DefaultR15Anims.Jump] = true, [DefaultR15Anims.Fall] = true, [DefaultR15Anims.Sit] = true,
-		[DefaultR6Anims.Idle]  = true, [DefaultR6Anims.Walk]  = true, [DefaultR6Anims.Run]  = true,
-		[DefaultR6Anims.Jump]  = true, [DefaultR6Anims.Fall]  = true, [DefaultR6Anims.Sit]  = true,
-		["rbxassetid://507766666"] = true, -- Idle alt R15
-		["rbxassetid://180435792"] = true, -- Idle alt R6
-	}
-
-	local animateScript = myChar:FindFirstChild("Animate")
-	if animateScript then
-		for _, folderName in ipairs({"idle", "walk", "run", "jump", "fall", "climb", "swim", "swimidle", "sit"}) do
-			local folder = animateScript:FindFirstChild(folderName)
-			if folder then
-				for _, animObj in ipairs(folder:GetDescendants()) do
-					if animObj:IsA("Animation") and animObj.AnimationId ~= "" then
-						standardIds[animObj.AnimationId] = true
-					end
-				end
-			end
-		end
-	end
-
-	local bestTrack = nil
-	local bestScore = -1
-
-	for _, track in ipairs(myAnimator:GetPlayingAnimationTracks()) do
-		local animId = track.Animation and track.Animation.AnimationId or ""
-		if animId ~= "" and not standardIds[animId] and track.WeightCurrent > 0.05 then
-			-- Mendukung emote dari tas maupun emote map (prioritas Core/Idle/Movement/Action/Action2/3/4)
-			local score = (track.Priority.Value * 10) + track.WeightCurrent
-			if score > bestScore then
-				bestScore = score
-				bestTrack = track
-			end
-		end
-	end
-
-	return bestTrack
-end
-
 
 ---------------------------------------------------------------------
 -- 5. FUNGSI SPAWN, HAPUS & KONTROL INDIVIDUAL BOT
