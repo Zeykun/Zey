@@ -1,7 +1,6 @@
 local Players = game:GetService("Players")
 local Lighting = game:GetService("Lighting")
 local UserInputService = game:GetService("UserInputService")
-local RunService = game:GetService("RunService")
 
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
@@ -39,7 +38,26 @@ local DefaultWater = {
 local DefaultFOV = camera.FieldOfView
 local SavedMaterials = {}
 local SavedTextures = {}
+local SavedEffects = {}
 local SavedAvatarParts = {}
+
+-- Amankan Atmosphere bawaan map agar tidak bentrok
+local ExistingAtmo = nil
+local DefaultAtmoProps = nil
+for _, child in ipairs(Lighting:GetChildren()) do
+	if child:IsA("Atmosphere") and child.Name ~= "CustomGFX_Atmo" then
+		ExistingAtmo = child
+		DefaultAtmoProps = {
+			Density = child.Density,
+			Offset = child.Offset,
+			Color = child.Color,
+			Decay = child.Decay,
+			Glare = child.Glare,
+			Haze = child.Haze,
+		}
+		break
+	end
+end
 
 ---------------------------------------------------------------------
 -- 2. INISIALISASI POST-PROCESSING EFFECTS (CLIENT-SIDE)
@@ -60,7 +78,7 @@ local Bloom = getOrCreateEffect("BloomEffect", "CustomGFX_Bloom")
 local DOF = getOrCreateEffect("DepthOfFieldEffect", "CustomGFX_DOF")
 local SunRays = getOrCreateEffect("SunRaysEffect", "CustomGFX_SunRays")
 local Blur = getOrCreateEffect("BlurEffect", "CustomGFX_Blur")
-local Atmo = getOrCreateEffect("Atmosphere", "CustomGFX_Atmo")
+local Atmo = ExistingAtmo or getOrCreateEffect("Atmosphere", "CustomGFX_Atmo")
 
 ---------------------------------------------------------------------
 -- 3. FUNGSI AVATAR MENGKILAP (GLOSSY / WET SHADER EFFECT)
@@ -101,7 +119,7 @@ player.CharacterAdded:Connect(function()
 end)
 
 ---------------------------------------------------------------------
--- 4. BUAT GUI UTAMA & OVERLAY VIGNETTE
+-- 4. BUAT SCREENGUI UTAMA (TANPA VIGNETTE)
 ---------------------------------------------------------------------
 local screenGui = Instance.new("ScreenGui")
 screenGui.Name = "GraphicsProGUI"
@@ -109,45 +127,8 @@ screenGui.ResetOnSpawn = false
 screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 screenGui.Parent = playerGui
 
-local vignetteFrame = Instance.new("Frame")
-vignetteFrame.Name = "VignetteOverlay"
-vignetteFrame.Size = UDim2.new(1, 0, 1, 0)
-vignetteFrame.BackgroundColor3 = Color3.new(0, 0, 0)
-vignetteFrame.BackgroundTransparency = 1
-vignetteFrame.BorderSizePixel = 0
-vignetteFrame.ZIndex = 0
-vignetteFrame.Active = false
-vignetteFrame.Parent = screenGui
-
-local vignetteStroke = Instance.new("UIStroke")
-vignetteStroke.Color = Color3.new(0, 0, 0)
-vignetteStroke.Thickness = 0
-vignetteStroke.Transparency = 1
-vignetteStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-vignetteStroke.Parent = vignetteFrame
-
-local vignetteGradient = Instance.new("UIGradient")
-vignetteGradient.Transparency = NumberSequence.new({
-	NumberSequenceKeypoint.new(0, 1),
-	NumberSequenceKeypoint.new(0.65, 1),
-	NumberSequenceKeypoint.new(1, 0)
-})
-vignetteGradient.Parent = vignetteFrame
-
-local function applyVignette(intensity)
-	if intensity <= 0 then
-		vignetteFrame.BackgroundTransparency = 1
-		vignetteStroke.Thickness = 0
-		vignetteStroke.Transparency = 1
-	else
-		vignetteFrame.BackgroundTransparency = 1 - (intensity * 0.22)
-		vignetteStroke.Thickness = intensity * 65
-		vignetteStroke.Transparency = 1 - (intensity * 0.75)
-	end
-end
-
 ---------------------------------------------------------------------
--- 5. DATA & KONFIGURASI PENGATURAN PRO MODE (LENGKAP)
+-- 5. DATA & KONFIGURASI PENGATURAN PRO MODE
 ---------------------------------------------------------------------
 local SettingsList = {
 	{
@@ -156,13 +137,6 @@ local SettingsList = {
 		Category = "Karakter",
 		Min = 0, Max = 1, Default = 0, Step = 0.05,
 		Apply = function(val) applyAvatarGloss(val) end
-	},
-	{
-		Id = "Vignette",
-		Name = "Vignette (Pinggiran Sinematik)",
-		Category = "Layar",
-		Min = 0, Max = 1, Default = 0, Step = 0.05,
-		Apply = function(val) applyVignette(val) end
 	},
 	{
 		Id = "WaterReflect",
@@ -321,7 +295,7 @@ local SettingsList = {
 		Id = "AtmoDensity",
 		Name = "Feel / Kabut Atmosfer (Density)",
 		Category = "Efek",
-		Min = 0, Max = 1, Default = 0.25, Step = 0.05,
+		Min = 0, Max = 1, Default = DefaultAtmoProps and DefaultAtmoProps.Density or 0.25, Step = 0.05,
 		Apply = function(val) Atmo.Density = val end
 	},
 	{
@@ -363,7 +337,7 @@ local function applySettingById(id, value)
 end
 
 ---------------------------------------------------------------------
--- 6. FUNGSI 6 MODE PRESET (ANTI-LAG, NORMAL, HD, NIGHT NEON, SUNSET, PRO)
+-- 6. FUNGSI PRESET BAWAAN & CUSTOM PRESET (3 SLOT + EXPORT)
 ---------------------------------------------------------------------
 local isAntiLagActive = false
 
@@ -379,6 +353,7 @@ local function togglePotatoTextures(enable)
 				SavedTextures[obj] = obj.Transparency
 				obj.Transparency = 1
 			elseif obj:IsA("ParticleEmitter") or obj:IsA("Trail") or obj:IsA("Beam") then
+				SavedEffects[obj] = obj.Enabled
 				obj.Enabled = false
 			end
 		end
@@ -395,16 +370,29 @@ local function togglePotatoTextures(enable)
 				obj.Transparency = trans
 			end
 		end
+		for obj, state in pairs(SavedEffects) do
+			if obj and obj.Parent then
+				obj.Enabled = state
+			end
+		end
 		table.clear(SavedMaterials)
 		table.clear(SavedTextures)
+		table.clear(SavedEffects)
 	end
 end
 
 local function resetAtmosphereColors()
-	Atmo.Color = Color3.fromRGB(199, 199, 199)
-	Atmo.Decay = Color3.fromRGB(106, 112, 125)
-	Atmo.Glare = 0
-	Atmo.Haze = 0
+	if DefaultAtmoProps then
+		for prop, val in pairs(DefaultAtmoProps) do
+			Atmo[prop] = val
+		end
+	else
+		Atmo.Color = Color3.fromRGB(199, 199, 199)
+		Atmo.Decay = Color3.fromRGB(106, 112, 125)
+		Atmo.Glare = 0
+		Atmo.Haze = 0
+		Atmo.Density = 0.25
+	end
 	Lighting.Ambient = DefaultLighting.Ambient
 	Lighting.OutdoorAmbient = DefaultLighting.OutdoorAmbient
 end
@@ -425,7 +413,6 @@ local function setModeAntiLag()
 	Atmo.Density = 0
 	
 	applySettingById("AvatarGloss", 0)
-	applySettingById("Vignette", 0)
 	applySettingById("WaterReflect", 0)
 	applySettingById("ShadowSoftness", 0)
 	applySettingById("Brightness", 1.5)
@@ -455,10 +442,8 @@ local function setModeNormal()
 	DOF.Enabled = false
 	SunRays.Enabled = false
 	Blur.Enabled = false
-	Atmo.Density = 0.25
 
 	applyAvatarGloss(0)
-	applyVignette(0)
 
 	for _, item in ipairs(SettingsList) do
 		CurrentValues[item.Id] = item.Default
@@ -484,7 +469,6 @@ local function setModeHD_DLSS5()
 	
 	applySettingById("AvatarGloss", 0.45)
 	applySettingById("WaterReflect", 1)
-	applySettingById("Vignette", 0.35)
 	
 	applySettingById("BloomIntensity", 0.45)
 	applySettingById("BloomThreshold", 1.2)
@@ -500,7 +484,6 @@ end
 local function setModeNightNeon()
 	togglePotatoTextures(false)
 	
-	-- Langit malam pekat dengan nuansa biru/ungu cyberpunk
 	applySettingById("ClockTime", 0.5)
 	Lighting.Ambient = Color3.fromRGB(28, 34, 65)
 	Lighting.OutdoorAmbient = Color3.fromRGB(45, 55, 95)
@@ -512,7 +495,7 @@ local function setModeNightNeon()
 	applySettingById("Contrast", 0.42)
 	applySettingById("Saturation", 0.55)
 	applySettingById("CCBrightness", 0.02)
-	applySettingById("ColorTemp", -0.45) -- Cool blue/cyan tint
+	applySettingById("ColorTemp", -0.45)
 	
 	applySettingById("Brightness", 1.8)
 	applySettingById("Exposure", 0.25)
@@ -520,12 +503,9 @@ local function setModeNightNeon()
 	applySettingById("Diffuse", 1)
 	applySettingById("Specular", 1)
 	
-	-- Avatar sangat mengkilap memantulkan cahaya neon malam + air memantul penuh
 	applySettingById("AvatarGloss", 0.7)
 	applySettingById("WaterReflect", 1)
-	applySettingById("Vignette", 0.5)
 	
-	-- Bloom kuat agar lampu & warna terang berpendar seperti neon
 	applySettingById("BloomIntensity", 1.15)
 	applySettingById("BloomThreshold", 0.9)
 	applySettingById("SunRays", 0)
@@ -540,7 +520,6 @@ end
 local function setModeSunsetCinematic()
 	togglePotatoTextures(false)
 	
-	-- Golden Hour / Sore Senja (Jam 17:45)
 	applySettingById("ClockTime", 17.75)
 	Lighting.Ambient = Color3.fromRGB(95, 65, 50)
 	Lighting.OutdoorAmbient = Color3.fromRGB(165, 105, 70)
@@ -553,7 +532,7 @@ local function setModeSunsetCinematic()
 	applySettingById("Contrast", 0.32)
 	applySettingById("Saturation", 0.38)
 	applySettingById("CCBrightness", 0.04)
-	applySettingById("ColorTemp", 0.55) -- Hangat keemasan
+	applySettingById("ColorTemp", 0.55)
 	
 	applySettingById("Brightness", 2.9)
 	applySettingById("Exposure", 0.2)
@@ -563,9 +542,7 @@ local function setModeSunsetCinematic()
 	
 	applySettingById("AvatarGloss", 0.5)
 	applySettingById("WaterReflect", 1)
-	applySettingById("Vignette", 0.45)
 	
-	-- SunRays & Bloom hangat ala film sinematik
 	applySettingById("BloomIntensity", 0.75)
 	applySettingById("BloomThreshold", 1.1)
 	applySettingById("SunRays", 0.55)
@@ -575,6 +552,54 @@ local function setModeSunsetCinematic()
 	applySettingById("BokehFocus", 32)
 	applySettingById("BokehRadius", 22)
 	applySettingById("AtmoDensity", 0.34)
+end
+
+-- Sistem Penyimpanan 3 Slot Preset Custom
+local CustomPresets = { [1] = nil, [2] = nil, [3] = nil }
+local selectedSlot = 1
+
+local function saveCustomPreset(slot)
+	local snapshot = {
+		Values = {},
+		Ambient = Lighting.Ambient,
+		OutdoorAmbient = Lighting.OutdoorAmbient,
+		AtmoColor = Atmo.Color,
+		AtmoDecay = Atmo.Decay,
+		AtmoGlare = Atmo.Glare,
+		AtmoHaze = Atmo.Haze,
+	}
+	for id, val in pairs(CurrentValues) do
+		snapshot.Values[id] = val
+	end
+	CustomPresets[slot] = snapshot
+end
+
+local function loadCustomPreset(slot)
+	local snapshot = CustomPresets[slot]
+	if not snapshot then
+		return false
+	end
+	togglePotatoTextures(false)
+	CC.Enabled = true
+	Lighting.Ambient = snapshot.Ambient
+	Lighting.OutdoorAmbient = snapshot.OutdoorAmbient
+	Atmo.Color = snapshot.AtmoColor
+	Atmo.Decay = snapshot.AtmoDecay
+	Atmo.Glare = snapshot.AtmoGlare
+	Atmo.Haze = snapshot.AtmoHaze
+	
+	for id, val in pairs(snapshot.Values) do
+		applySettingById(id, val)
+	end
+	return true
+end
+
+local function exportPresetToString()
+	local parts = {}
+	for _, item in ipairs(SettingsList) do
+		table.insert(parts, item.Id .. "=" .. tostring(CurrentValues[item.Id]))
+	end
+	return table.concat(parts, "; ")
 end
 
 ---------------------------------------------------------------------
@@ -623,7 +648,7 @@ local function createStyledButton(parent, text, bgColor, size, pos)
 	btn.Text = text
 	btn.TextColor3 = Color3.fromRGB(245, 245, 245)
 	btn.Font = Enum.Font.GothamBold
-	btn.TextSize = 13
+	btn.TextSize = 12
 	btn.AutoButtonColor = true
 	btn.Parent = parent
 
@@ -647,12 +672,12 @@ reopenStroke.Thickness = 1.2
 reopenStroke.Parent = reopenBtn
 
 ---------------------------------------------------------------------
--- 9. GUI 1: MENU UTAMA (6 PILIHAN MODE)
+-- 9. GUI 1: MENU UTAMA (PRESET BAWAAN + CUSTOM PRESET SLOT)
 ---------------------------------------------------------------------
 local mainFrame = Instance.new("Frame")
 mainFrame.Name = "MainFrame"
-mainFrame.Size = UDim2.new(0, 270, 0, 342)
-mainFrame.Position = UDim2.new(0.03, 0, 0.2, 0)
+mainFrame.Size = UDim2.new(0, 275, 0, 418)
+mainFrame.Position = UDim2.new(0.03, 0, 0.16, 0)
 mainFrame.BackgroundColor3 = Color3.fromRGB(22, 24, 30)
 mainFrame.BorderSizePixel = 0
 mainFrame.ZIndex = 2
@@ -681,7 +706,7 @@ local mainTitle = Instance.new("TextLabel")
 mainTitle.Size = UDim2.new(1, -75, 1, 0)
 mainTitle.Position = UDim2.new(0, 12, 0, 0)
 mainTitle.BackgroundTransparency = 1
-mainTitle.Text = "GFX & Shader Studio V3"
+mainTitle.Text = "GFX & Shader Studio V4"
 mainTitle.TextColor3 = Color3.fromRGB(255, 255, 255)
 mainTitle.Font = Enum.Font.GothamBold
 mainTitle.TextSize = 14
@@ -708,28 +733,38 @@ statusLabel.Font = Enum.Font.GothamSemibold
 statusLabel.TextSize = 12
 statusLabel.Parent = mainBody
 
-local btnAntiLag   = createStyledButton(mainBody, "1. Anti-Lag (Grafik Burik FPS)", Color3.fromRGB(48, 54, 68), UDim2.new(1, 0, 0, 36), UDim2.new(0, 0, 0, 24))
-local btnNormal    = createStyledButton(mainBody, "2. Normal (Reset Awal)", Color3.fromRGB(48, 54, 68), UDim2.new(1, 0, 0, 36), UDim2.new(0, 0, 0, 66))
-local btnHD        = createStyledButton(mainBody, "3. HD (DLSS 5 + Glossy Avatar)", Color3.fromRGB(35, 115, 185), UDim2.new(1, 0, 0, 36), UDim2.new(0, 0, 0, 108))
-local btnNightNeon = createStyledButton(mainBody, "4. Night Neon (Cyberpunk Malam)", Color3.fromRGB(30, 75, 155), UDim2.new(1, 0, 0, 36), UDim2.new(0, 0, 0, 150))
-local btnSunset    = createStyledButton(mainBody, "5. Sunset Cinematic (Golden Hour)", Color3.fromRGB(185, 95, 45), UDim2.new(1, 0, 0, 36), UDim2.new(0, 0, 0, 192))
-local btnPro       = createStyledButton(mainBody, "6. Pro Mode (Full Custom) >", Color3.fromRGB(125, 65, 195), UDim2.new(1, 0, 0, 36), UDim2.new(0, 0, 0, 234))
+local btnAntiLag   = createStyledButton(mainBody, "1. Anti-Lag (Grafik Burik FPS)", Color3.fromRGB(48, 54, 68), UDim2.new(1, 0, 0, 32), UDim2.new(0, 0, 0, 24))
+local btnNormal    = createStyledButton(mainBody, "2. Normal (Reset Awal Map)", Color3.fromRGB(48, 54, 68), UDim2.new(1, 0, 0, 32), UDim2.new(0, 0, 0, 61))
+local btnHD        = createStyledButton(mainBody, "3. HD (DLSS 5 + Glossy Avatar)", Color3.fromRGB(35, 115, 185), UDim2.new(1, 0, 0, 32), UDim2.new(0, 0, 0, 98))
+local btnNightNeon = createStyledButton(mainBody, "4. Night Neon (Cyberpunk Malam)", Color3.fromRGB(30, 75, 155), UDim2.new(1, 0, 0, 32), UDim2.new(0, 0, 0, 135))
+local btnSunset    = createStyledButton(mainBody, "5. Sunset Cinematic (Golden Hour)", Color3.fromRGB(185, 95, 45), UDim2.new(1, 0, 0, 32), UDim2.new(0, 0, 0, 172))
+local btnPro       = createStyledButton(mainBody, "6. Pro Mode (Racik Custom) >", Color3.fromRGB(125, 65, 195), UDim2.new(1, 0, 0, 32), UDim2.new(0, 0, 0, 209))
 
-local keyHintLabel = Instance.new("TextLabel")
-keyHintLabel.Size = UDim2.new(1, 0, 0, 18)
-keyHintLabel.Position = UDim2.new(0, 0, 0, 275)
-keyHintLabel.BackgroundTransparency = 1
-keyHintLabel.Text = "Hide/Show: [K] / [RightCtrl] / Tombol [X]"
-keyHintLabel.TextColor3 = Color3.fromRGB(120, 130, 150)
-keyHintLabel.Font = Enum.Font.Gotham
-keyHintLabel.TextSize = 11
-keyHintLabel.Parent = mainBody
+-- Seksi Preset Sendiri (Custom Slot 1-3)
+local customHeader = Instance.new("TextLabel")
+customHeader.Size = UDim2.new(1, 0, 0, 18)
+customHeader.Position = UDim2.new(0, 0, 0, 248)
+customHeader.BackgroundTransparency = 1
+customHeader.Text = "-- Preset Sendiri (Custom Slot) --"
+customHeader.TextColor3 = Color3.fromRGB(120, 200, 255)
+customHeader.Font = Enum.Font.GothamBold
+customHeader.TextSize = 11
+customHeader.Parent = mainBody
+
+local btnSlot1 = createStyledButton(mainBody, "Slot 1", Color3.fromRGB(45, 135, 95), UDim2.new(0.31, 0, 0, 28), UDim2.new(0, 0, 0, 269))
+local btnSlot2 = createStyledButton(mainBody, "Slot 2", Color3.fromRGB(48, 54, 68), UDim2.new(0.31, 0, 0, 28), UDim2.new(0.345, 0, 0, 269))
+local btnSlot3 = createStyledButton(mainBody, "Slot 3", Color3.fromRGB(48, 54, 68), UDim2.new(0.31, 0, 0, 28), UDim2.new(0.69, 0, 0, 269))
+
+local btnSavePreset = createStyledButton(mainBody, "Save ke Slot", Color3.fromRGB(40, 120, 85), UDim2.new(0.48, 0, 0, 32), UDim2.new(0, 0, 0, 303))
+local btnLoadPreset = createStyledButton(mainBody, "Pakai Slot", Color3.fromRGB(45, 105, 175), UDim2.new(0.48, 0, 0, 32), UDim2.new(0.52, 0, 0, 303))
+
+local btnCopyPreset = createStyledButton(mainBody, "Copy Config (Clipboard)", Color3.fromRGB(55, 62, 78), UDim2.new(1, 0, 0, 26), UDim2.new(0, 0, 0, 340))
 
 local isMainMinimized = false
 btnMinMain.MouseButton1Click:Connect(function()
 	isMainMinimized = not isMainMinimized
 	mainBody.Visible = not isMainMinimized
-	mainFrame.Size = isMainMinimized and UDim2.new(0, 270, 0, 34) or UDim2.new(0, 270, 0, 342)
+	mainFrame.Size = isMainMinimized and UDim2.new(0, 275, 0, 34) or UDim2.new(0, 275, 0, 418)
 	btnMinMain.Text = isMainMinimized and "+" or "-"
 end)
 
@@ -739,7 +774,7 @@ end)
 local proFrame = Instance.new("Frame")
 proFrame.Name = "ProFrame"
 proFrame.Size = UDim2.new(0, 295, 0, 365)
-proFrame.Position = UDim2.new(0.25, 0, 0.2, 0)
+proFrame.Position = UDim2.new(0.26, 0, 0.16, 0)
 proFrame.BackgroundColor3 = Color3.fromRGB(22, 24, 30)
 proFrame.Visible = false
 proFrame.ZIndex = 2
@@ -810,7 +845,7 @@ end)
 local editorFrame = Instance.new("Frame")
 editorFrame.Name = "EditorFrame"
 editorFrame.Size = UDim2.new(0, 300, 0, 175)
-editorFrame.Position = UDim2.new(0.49, 0, 0.3, 0)
+editorFrame.Position = UDim2.new(0.51, 0, 0.25, 0)
 editorFrame.BackgroundColor3 = Color3.fromRGB(25, 28, 36)
 editorFrame.Visible = false
 editorFrame.ZIndex = 2
@@ -1070,8 +1105,51 @@ local function refreshAllProLabels()
 end
 
 ---------------------------------------------------------------------
--- 13. EVENT TOMBOL 6 MODE, HIDE/SHOW & KEYBIND
+-- 13. EVENT TOMBOL MODE, CUSTOM PRESET & KEYBIND
 ---------------------------------------------------------------------
+local function updateSlotButtons()
+	local activeCol = Color3.fromRGB(45, 135, 95)
+	local idleCol = Color3.fromRGB(48, 54, 68)
+	btnSlot1.BackgroundColor3 = (selectedSlot == 1) and activeCol or idleCol
+	btnSlot2.BackgroundColor3 = (selectedSlot == 2) and activeCol or idleCol
+	btnSlot3.BackgroundColor3 = (selectedSlot == 3) and activeCol or idleCol
+	
+	btnSlot1.Text = CustomPresets[1] and "Slot 1 *" or "Slot 1"
+	btnSlot2.Text = CustomPresets[2] and "Slot 2 *" or "Slot 2"
+	btnSlot3.Text = CustomPresets[3] and "Slot 3 *" or "Slot 3"
+end
+
+btnSlot1.MouseButton1Click:Connect(function() selectedSlot = 1 updateSlotButtons() end)
+btnSlot2.MouseButton1Click:Connect(function() selectedSlot = 2 updateSlotButtons() end)
+btnSlot3.MouseButton1Click:Connect(function() selectedSlot = 3 updateSlotButtons() end)
+
+btnSavePreset.MouseButton1Click:Connect(function()
+	saveCustomPreset(selectedSlot)
+	updateSlotButtons()
+	statusLabel.Text = "Tersimpan ke Custom Slot " .. selectedSlot .. "!"
+end)
+
+btnLoadPreset.MouseButton1Click:Connect(function()
+	local ok = loadCustomPreset(selectedSlot)
+	if ok then
+		refreshAllProLabels()
+		statusLabel.Text = "Mode Aktif: Custom Slot " .. selectedSlot
+	else
+		statusLabel.Text = "Slot " .. selectedSlot .. " masih kosong!"
+	end
+end)
+
+btnCopyPreset.MouseButton1Click:Connect(function()
+	local dataStr = exportPresetToString()
+	if setclipboard then
+		setclipboard(dataStr)
+		statusLabel.Text = "Config disalin ke Clipboard!"
+	else
+		print("[GFX Config]:", dataStr)
+		statusLabel.Text = "Cek F9 Console (Clipboard tidak didukung)"
+	end
+end)
+
 local function toggleMainVisibility(show)
 	mainFrame.Visible = show
 	reopenBtn.Visible = not show
@@ -1089,7 +1167,7 @@ end)
 
 btnNormal.MouseButton1Click:Connect(function()
 	setModeNormal()
-	statusLabel.Text = "Mode Aktif: Normal (Default)"
+	statusLabel.Text = "Mode Aktif: Normal (Default Map)"
 	refreshAllProLabels()
 end)
 
