@@ -1,4 +1,4 @@
---// AUTO & MANUAL CINEMATIC CAMERA V3 (MOBILE FRIENDLY + FREECAM + BLUR + JUMP CUT)
+--// AUTO & MANUAL CINEMATIC CAMERA V4 (D-PAD FREECAM + PER-KEYFRAME DURATION)
 --// Taruh di StarterPlayerScripts (LocalScript) atau Executor
 
 local Players = game:GetService("Players")
@@ -49,20 +49,22 @@ local autoAngle = 0
 local autoProgress = 0
 
 -- Setting Manual & Freecam
-local keyframes = {} -- {CFrame = cf, FOV = fov, Blur = blur, Connect = bool}
-local manualDuration = 3.0
+local keyframes = {} -- {CFrame = cf, FOV = fov, Blur = blur, Connect = bool, Duration = num}
+local defaultDuration = 3.0
 local playbackModes = {"Sekali Jalan", "Loop (Ulang)", "Bolak-balik"}
 local currentModeIdx = 1
-local nextKeyConnected = true -- true = Smooth Transisi, false = Lompat (Jump Cut)
+local nextKeyConnected = true
 
--- State Freecam (Support PC & Mobile)
+-- State Freecam
 local isFreecam = false
 local freecamConn = nil
 local freecamPos = Vector3.new()
 local freecamYaw = 0
 local freecamPitch = 0
 local freecamSpeed = 35
-local verticalMove = 0 -- -1 turun, 1 naik (untuk tombol HP)
+local verticalMove = 0   -- -1 turun, 1 naik
+local dpadForward = 0    -- -1 maju (-Z), 1 mundur (+Z)
+local dpadRight = 0      -- -1 kiri (-X), 1 kanan (+X)
 local isTouchingLook = false
 local lastTouchPos = nil
 
@@ -101,49 +103,76 @@ openStroke.Color = Color3.fromRGB(0, 170, 255)
 openStroke.Thickness = 2
 openStroke.Parent = openBtn
 
--- Kontrol Naik/Turun Freecam Khusus Layar HP (Muncul hanya saat Freecam ON)
-local mobileFCFrame = Instance.new("Frame")
-mobileFCFrame.Size = UDim2.new(0, 46, 0, 104)
-mobileFCFrame.Position = UDim2.new(1, -60, 0.5, -52)
-mobileFCFrame.BackgroundTransparency = 1
-mobileFCFrame.Visible = false
-mobileFCFrame.Parent = screenGui
+--// KONTROL FREECAM DI LAYAR (D-PAD KIRI + NAIK/TURUN KANAN)
+local fcControlsContainer = Instance.new("Frame")
+fcControlsContainer.Name = "FreecamControls"
+fcControlsContainer.Size = UDim2.new(1, 0, 1, 0)
+fcControlsContainer.BackgroundTransparency = 1
+fcControlsContainer.Visible = false
+fcControlsContainer.Parent = screenGui
 
-local fcUpBtn = Instance.new("TextButton")
-fcUpBtn.Size = UDim2.new(1, 0, 0, 46)
-fcUpBtn.BackgroundColor3 = Color3.fromRGB(30, 35, 45)
-fcUpBtn.BackgroundTransparency = 0.25
-fcUpBtn.Text = "▲"
-fcUpBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-fcUpBtn.Font = Enum.Font.GothamBold
-fcUpBtn.TextSize = 18
-fcUpBtn.Parent = mobileFCFrame
-Instance.new("UICorner", fcUpBtn).CornerRadius = UDim.new(1, 0)
+local function makeHoldButton(parent, pos, size, text, onPress, onRelease)
+	local btn = Instance.new("TextButton")
+	btn.Size = size
+	btn.Position = pos
+	btn.BackgroundColor3 = Color3.fromRGB(25, 30, 40)
+	btn.BackgroundTransparency = 0.25
+	btn.Text = text
+	btn.TextColor3 = Color3.fromRGB(255, 255, 255)
+	btn.Font = Enum.Font.GothamBold
+	btn.TextSize = 18
+	btn.AutoButtonColor = true
+	btn.Parent = parent
+	Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 10)
+	local st = Instance.new("UIStroke")
+	st.Color = Color3.fromRGB(0, 160, 240)
+	st.Thickness = 1.2
+	st.Transparency = 0.4
+	st.Parent = btn
 
-local fcDownBtn = Instance.new("TextButton")
-fcDownBtn.Size = UDim2.new(1, 0, 0, 46)
-fcDownBtn.Position = UDim2.new(0, 0, 0, 56)
-fcDownBtn.BackgroundColor3 = Color3.fromRGB(30, 35, 45)
-fcDownBtn.BackgroundTransparency = 0.25
-fcDownBtn.Text = "▼"
-fcDownBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-fcDownBtn.Font = Enum.Font.GothamBold
-fcDownBtn.TextSize = 18
-fcDownBtn.Parent = mobileFCFrame
-Instance.new("UICorner", fcDownBtn).CornerRadius = UDim.new(1, 0)
+	btn.MouseButton1Down:Connect(onPress)
+	btn.MouseButton1Up:Connect(onRelease)
+	btn.MouseLeave:Connect(onRelease)
+	return btn
+end
 
-fcUpBtn.MouseButton1Down:Connect(function() verticalMove = 1 end)
-fcUpBtn.MouseButton1Up:Connect(function() verticalMove = 0 end)
-fcUpBtn.MouseLeave:Connect(function() verticalMove = 0 end)
-fcDownBtn.MouseButton1Down:Connect(function() verticalMove = -1 end)
-fcDownBtn.MouseButton1Up:Connect(function() verticalMove = 0 end)
-fcDownBtn.MouseLeave:Connect(function() verticalMove = 0 end)
+-- D-Pad Maju/Mundur/Kiri/Kanan (Kiri Bawah Layar)
+local dpadFrame = Instance.new("Frame")
+dpadFrame.Size = UDim2.new(0, 144, 0, 144)
+dpadFrame.Position = UDim2.new(0, 20, 1, -164)
+dpadFrame.BackgroundTransparency = 1
+dpadFrame.Parent = fcControlsContainer
 
--- Main Frame (Ukuran pas untuk layar HP horizontal)
+-- ↑ Maju
+makeHoldButton(dpadFrame, UDim2.new(0, 48, 0, 0), UDim2.new(0, 48, 0, 48), "↑",
+	function() dpadForward = -1 end, function() if dpadForward == -1 then dpadForward = 0 end end)
+-- ↓ Mundur
+makeHoldButton(dpadFrame, UDim2.new(0, 48, 0, 96), UDim2.new(0, 48, 0, 48), "↓",
+	function() dpadForward = 1 end, function() if dpadForward == 1 then dpadForward = 0 end end)
+-- ← Kiri
+makeHoldButton(dpadFrame, UDim2.new(0, 0, 0, 48), UDim2.new(0, 48, 0, 48), "←",
+	function() dpadRight = -1 end, function() if dpadRight == -1 then dpadRight = 0 end end)
+-- → Kanan
+makeHoldButton(dpadFrame, UDim2.new(0, 96, 0, 48), UDim2.new(0, 48, 0, 48), "→",
+	function() dpadRight = 1 end, function() if dpadRight == 1 then dpadRight = 0 end end)
+
+-- Tombol Naik / Turun (Kanan Layar)
+local vertFrame = Instance.new("Frame")
+vertFrame.Size = UDim2.new(0, 48, 0, 108)
+vertFrame.Position = UDim2.new(1, -66, 1, -148)
+vertFrame.BackgroundTransparency = 1
+vertFrame.Parent = fcControlsContainer
+
+makeHoldButton(vertFrame, UDim2.new(0, 0, 0, 0), UDim2.new(0, 48, 0, 48), "▲",
+	function() verticalMove = 1 end, function() if verticalMove == 1 then verticalMove = 0 end end)
+makeHoldButton(vertFrame, UDim2.new(0, 0, 0, 60), UDim2.new(0, 48, 0, 48), "▼",
+	function() verticalMove = -1 end, function() if verticalMove == -1 then verticalMove = 0 end end)
+
+--// MAIN FRAME
 local mainFrame = Instance.new("Frame")
 mainFrame.Name = "MainFrame"
-mainFrame.Size = UDim2.new(0, 330, 0, 315)
-mainFrame.Position = UDim2.new(0.5, -165, 0.5, -157)
+mainFrame.Size = UDim2.new(0, 345, 0, 320)
+mainFrame.Position = UDim2.new(0.5, -172, 0.5, -160)
 mainFrame.BackgroundColor3 = Color3.fromRGB(20, 22, 28)
 mainFrame.BorderSizePixel = 0
 mainFrame.Parent = screenGui
@@ -153,7 +182,7 @@ mainStroke.Color = Color3.fromRGB(50, 55, 70)
 mainStroke.Thickness = 1.5
 mainStroke.Parent = mainFrame
 
---// HEADER ATAS (BERISI JUDUL + PLAY + HIDE GUI + MINIMIZE)
+--// HEADER ATAS
 local header = Instance.new("Frame")
 header.Size = UDim2.new(1, 0, 0, 36)
 header.BackgroundColor3 = Color3.fromRGB(30, 33, 42)
@@ -162,17 +191,16 @@ header.Parent = mainFrame
 Instance.new("UICorner", header).CornerRadius = UDim.new(0, 10)
 
 local title = Instance.new("TextLabel")
-title.Size = UDim2.new(0, 130, 1, 0)
+title.Size = UDim2.new(0, 135, 1, 0)
 title.Position = UDim2.new(0, 10, 0, 0)
 title.BackgroundTransparency = 1
-title.Text = "🎬 CAM STUDIO"
+title.Text = "🎬 CAM STUDIO V4"
 title.TextColor3 = Color3.fromRGB(255, 255, 255)
 title.Font = Enum.Font.GothamBold
 title.TextSize = 13
 title.TextXAlignment = Enum.TextXAlignment.Left
 title.Parent = header
 
--- Tombol PLAY / STOP Kecil di Atas
 local topPlayBtn = Instance.new("TextButton")
 topPlayBtn.Size = UDim2.new(0, 74, 0, 26)
 topPlayBtn.Position = UDim2.new(1, -148, 0, 5)
@@ -184,7 +212,6 @@ topPlayBtn.TextSize = 11.5
 topPlayBtn.Parent = header
 Instance.new("UICorner", topPlayBtn).CornerRadius = UDim.new(0, 6)
 
--- Tombol HIDE ALL GUI Kecil di Atas
 local topHideBtn = Instance.new("TextButton")
 topHideBtn.Size = UDim2.new(0, 32, 0, 26)
 topHideBtn.Position = UDim2.new(1, -70, 0, 5)
@@ -196,7 +223,6 @@ topHideBtn.TextSize = 13
 topHideBtn.Parent = header
 Instance.new("UICorner", topHideBtn).CornerRadius = UDim.new(0, 6)
 
--- Tombol Minimize (X)
 local closeBtn = Instance.new("TextButton")
 closeBtn.Size = UDim2.new(0, 28, 0, 26)
 closeBtn.Position = UDim2.new(1, -34, 0, 5)
@@ -368,12 +394,16 @@ manualPage.BackgroundTransparency = 1
 manualPage.Visible = false
 manualPage.Parent = mainFrame
 
---// LOGIKA FREECAM (PC & MOBILE)
-local fcToggleBtn -- dideklarasikan di bawah
+--// LOGIKA FREECAM (D-PAD + ANALOG + KEYBOARD)
+local fcToggleBtn
 
 local function setFreecam(state)
 	isFreecam = state
-	mobileFCFrame.Visible = state and UserInputService.TouchEnabled
+	fcControlsContainer.Visible = state
+	dpadForward = 0
+	dpadRight = 0
+	verticalMove = 0
+
 	if fcToggleBtn then
 		fcToggleBtn.BackgroundColor3 = state and Color3.fromRGB(0, 150, 230) or Color3.fromRGB(45, 50, 65)
 		fcToggleBtn.Text = state and "🎥 Freecam: ON" or "🎥 Freecam: OFF"
@@ -392,27 +422,28 @@ local function setFreecam(state)
 
 		freecamConn = RunService.RenderStepped:Connect(function(dt)
 			if not isFreecam then return end
-			local moveVec = Vector3.new()
+			local moveVec = Vector3.new(dpadRight, verticalMove, dpadForward)
 
 			-- Input Keyboard PC
-			if UserInputService:IsKeyDown(Enum.KeyCode.W) then moveVec += Vector3.new(0, 0, -1) end
-			if UserInputService:IsKeyDown(Enum.KeyCode.S) then moveVec += Vector3.new(0, 0, 1) end
-			if UserInputService:IsKeyDown(Enum.KeyCode.A) then moveVec += Vector3.new(-1, 0, 0) end
-			if UserInputService:IsKeyDown(Enum.KeyCode.D) then moveVec += Vector3.new(1, 0, 0) end
+			if UserInputService:IsKeyDown(Enum.KeyCode.W) or UserInputService:IsKeyDown(Enum.KeyCode.Up) then moveVec += Vector3.new(0, 0, -1) end
+			if UserInputService:IsKeyDown(Enum.KeyCode.S) or UserInputService:IsKeyDown(Enum.KeyCode.Down) then moveVec += Vector3.new(0, 0, 1) end
+			if UserInputService:IsKeyDown(Enum.KeyCode.A) or UserInputService:IsKeyDown(Enum.KeyCode.Left) then moveVec += Vector3.new(-1, 0, 0) end
+			if UserInputService:IsKeyDown(Enum.KeyCode.D) or UserInputService:IsKeyDown(Enum.KeyCode.Right) then moveVec += Vector3.new(1, 0, 0) end
 			if UserInputService:IsKeyDown(Enum.KeyCode.E) then moveVec += Vector3.new(0, 1, 0) end
 			if UserInputService:IsKeyDown(Enum.KeyCode.Q) then moveVec += Vector3.new(0, -1, 0) end
 
-			-- Input Analog HP (MoveDirection) + Tombol Naik/Turun
+			-- Input Analog HP (MoveDirection)
 			if hum and hum.MoveDirection.Magnitude > 0 then
 				local camLook = camera.CFrame.LookVector
 				local camRight = camera.CFrame.RightVector
-				local flatLook = Vector3.new(camLook.X, 0, camLook.Z).Unit
-				local flatRight = Vector3.new(camRight.X, 0, camRight.Z).Unit
-				local forwardAmt = hum.MoveDirection:Dot(flatLook)
-				local rightAmt = hum.MoveDirection:Dot(flatRight)
-				moveVec += Vector3.new(rightAmt, 0, -forwardAmt)
+				local flatLook = Vector3.new(camLook.X, 0, camLook.Z)
+				local flatRight = Vector3.new(camRight.X, 0, camRight.Z)
+				if flatLook.Magnitude > 0.01 and flatRight.Magnitude > 0.01 then
+					local forwardAmt = hum.MoveDirection:Dot(flatLook.Unit)
+					local rightAmt = hum.MoveDirection:Dot(flatRight.Unit)
+					moveVec += Vector3.new(rightAmt, 0, -forwardAmt)
+				end
 			end
-			moveVec += Vector3.new(0, verticalMove, 0)
 
 			-- Rotasi Mouse PC (Klik kanan)
 			if UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton2) then
@@ -447,7 +478,7 @@ UserInputService.TouchStarted:Connect(function(touch, processed)
 	end
 end)
 
-UserInputService.TouchMoved:Connect(function(touch, processed)
+UserInputService.TouchMoved:Connect(function(touch)
 	if isFreecam and isTouchingLook and lastTouchPos then
 		local delta = touch.Position - lastTouchPos
 		lastTouchPos = touch.Position
@@ -586,7 +617,6 @@ end
 -- ==========================================
 --// ISI HALAMAN MANUAL & FREECAM
 -- ==========================================
--- Baris 1: Tombol Freecam + Durasi
 fcToggleBtn = Instance.new("TextButton")
 fcToggleBtn.Size = UDim2.new(0.49, 0, 0, 28)
 fcToggleBtn.Position = UDim2.new(0, 0, 0, 0)
@@ -602,9 +632,11 @@ fcToggleBtn.MouseButton1Click:Connect(function()
 	setFreecam(not isFreecam)
 end)
 
-createCompactControl(manualPage, UDim2.new(0.51, 0, 0, 0), UDim2.new(0.49, 0, 0, 28), "Durasi", manualDuration, 0.5, 0.5, 15, function(v) manualDuration = v end)
+createCompactControl(manualPage, UDim2.new(0.51, 0, 0, 0), UDim2.new(0.49, 0, 0, 28), "Def. Dtk", defaultDuration, 0.5, 0.5, 20, function(v)
+	defaultDuration = v
+end)
 
--- Baris 2: Mode Loop/Bolak-balik + Pilihan Koneksi (Smooth vs Lompat/Cut)
+-- Baris 2: Mode Loop/Bolak-balik + Pilihan Koneksi
 local modeBtn = Instance.new("TextButton")
 modeBtn.Size = UDim2.new(0.49, 0, 0, 26)
 modeBtn.Position = UDim2.new(0, 0, 0, 32)
@@ -666,7 +698,7 @@ clearKeyBtn.TextSize = 11
 clearKeyBtn.Parent = manualPage
 Instance.new("UICorner", clearKeyBtn).CornerRadius = UDim.new(0, 6)
 
--- List Keyframe
+-- List Keyframe (Dengan Kontrol Durasi Detik Masing-Masing)
 local keyListFrame = Instance.new("ScrollingFrame")
 keyListFrame.Size = UDim2.new(1, 0, 1, -96)
 keyListFrame.Position = UDim2.new(0, 0, 0, 94)
@@ -687,28 +719,71 @@ local function refreshKeyframeList()
 
 	for idx, kf in ipairs(keyframes) do
 		local item = Instance.new("Frame")
-		item.Size = UDim2.new(1, -6, 0, 24)
+		item.Size = UDim2.new(1, -6, 0, 26)
 		item.BackgroundColor3 = Color3.fromRGB(32, 36, 46)
 		item.Parent = keyListFrame
 		Instance.new("UICorner", item).CornerRadius = UDim.new(0, 4)
 
 		local connTag = (idx == 1) and "START" or (kf.Connect and "🔗" or "⚡")
 		local txt = Instance.new("TextLabel")
-		txt.Size = UDim2.new(1, -96, 1, 0)
+		txt.Size = UDim2.new(1, -158, 1, 0)
 		txt.Position = UDim2.new(0, 6, 0, 0)
 		txt.BackgroundTransparency = 1
-		txt.Text = string.format("#%d [%s] FOV:%d Blur:%d", idx, connTag, kf.FOV, kf.Blur)
+		txt.Text = string.format("#%d %s | FOV:%d Blr:%d", idx, connTag, kf.FOV, kf.Blur)
 		txt.TextColor3 = Color3.fromRGB(230, 230, 230)
 		txt.Font = Enum.Font.GothamSemibold
-		txt.TextSize = 10
+		txt.TextSize = 9.5
 		txt.TextXAlignment = Enum.TextXAlignment.Left
 		txt.Parent = item
 
-		-- Toggle Konek / Potong langsung di item
+		-- Kontrol Durasi Detik Masing-Masing (- [dtk] +)
+		local durMinus = Instance.new("TextButton")
+		durMinus.Size = UDim2.new(0, 16, 0, 18)
+		durMinus.Position = UDim2.new(1, -152, 0, 4)
+		durMinus.BackgroundColor3 = Color3.fromRGB(50, 55, 70)
+		durMinus.Text = "-"
+		durMinus.TextColor3 = Color3.fromRGB(255, 255, 255)
+		durMinus.Font = Enum.Font.GothamBold
+		durMinus.TextSize = 11
+		durMinus.Parent = item
+		Instance.new("UICorner", durMinus).CornerRadius = UDim.new(0, 3)
+
+		local durLbl = Instance.new("TextLabel")
+		durLbl.Size = UDim2.new(0, 30, 0, 18)
+		durLbl.Position = UDim2.new(1, -135, 0, 4)
+		durLbl.BackgroundTransparency = 1
+		durLbl.Text = string.format("%.1fs", kf.Duration)
+		durLbl.TextColor3 = Color3.fromRGB(100, 220, 255)
+		durLbl.Font = Enum.Font.GothamBold
+		durLbl.TextSize = 9.5
+		durLbl.Parent = item
+
+		local durPlus = Instance.new("TextButton")
+		durPlus.Size = UDim2.new(0, 16, 0, 18)
+		durPlus.Position = UDim2.new(1, -104, 0, 4)
+		durPlus.BackgroundColor3 = Color3.fromRGB(50, 55, 70)
+		durPlus.Text = "+"
+		durPlus.TextColor3 = Color3.fromRGB(255, 255, 255)
+		durPlus.Font = Enum.Font.GothamBold
+		durPlus.TextSize = 11
+		durPlus.Parent = item
+		Instance.new("UICorner", durPlus).CornerRadius = UDim.new(0, 3)
+
+		durMinus.MouseButton1Click:Connect(function()
+			kf.Duration = math.max(0.5, math.floor((kf.Duration - 0.5) * 10 + 0.5) / 10)
+			durLbl.Text = string.format("%.1fs", kf.Duration)
+		end)
+
+		durPlus.MouseButton1Click:Connect(function()
+			kf.Duration = math.min(30, math.floor((kf.Duration + 0.5) * 10 + 0.5) / 10)
+			durLbl.Text = string.format("%.1fs", kf.Duration)
+		end)
+
+		-- Toggle Konek / Potong
 		if idx > 1 then
 			local itemConnBtn = Instance.new("TextButton")
-			itemConnBtn.Size = UDim2.new(0, 24, 0, 18)
-			itemConnBtn.Position = UDim2.new(1, -88, 0, 3)
+			itemConnBtn.Size = UDim2.new(0, 22, 0, 18)
+			itemConnBtn.Position = UDim2.new(1, -84, 0, 4)
 			itemConnBtn.BackgroundColor3 = kf.Connect and Color3.fromRGB(0, 130, 110) or Color3.fromRGB(190, 110, 30)
 			itemConnBtn.Text = kf.Connect and "🔗" or "⚡"
 			itemConnBtn.TextSize = 10
@@ -722,8 +797,8 @@ local function refreshKeyframeList()
 		end
 
 		local viewBtn = Instance.new("TextButton")
-		viewBtn.Size = UDim2.new(0, 34, 0, 18)
-		viewBtn.Position = UDim2.new(1, -60, 0, 3)
+		viewBtn.Size = UDim2.new(0, 32, 0, 18)
+		viewBtn.Position = UDim2.new(1, -58, 0, 4)
 		viewBtn.BackgroundColor3 = Color3.fromRGB(60, 120, 190)
 		viewBtn.Text = "Cek"
 		viewBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
@@ -737,6 +812,9 @@ local function refreshKeyframeList()
 				camera.CameraType = Enum.CameraType.Scriptable
 				camera.CFrame = kf.CFrame
 				freecamPos = kf.CFrame.Position
+				local rx, ry, _ = kf.CFrame:ToEulerAnglesYXZ()
+				freecamPitch = rx
+				freecamYaw = ry
 				setFOVUI(kf.FOV)
 				setBlurUI(kf.Blur)
 			end
@@ -744,7 +822,7 @@ local function refreshKeyframeList()
 
 		local delBtn = Instance.new("TextButton")
 		delBtn.Size = UDim2.new(0, 20, 0, 18)
-		delBtn.Position = UDim2.new(1, -23, 0, 3)
+		delBtn.Position = UDim2.new(1, -23, 0, 4)
 		delBtn.BackgroundColor3 = Color3.fromRGB(200, 60, 60)
 		delBtn.Text = "X"
 		delBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
@@ -758,7 +836,7 @@ local function refreshKeyframeList()
 			refreshKeyframeList()
 		end)
 	end
-	keyListFrame.CanvasSize = UDim2.new(0, 0, 0, #keyframes * 27)
+	keyListFrame.CanvasSize = UDim2.new(0, 0, 0, #keyframes * 29)
 end
 
 addKeyBtn.MouseButton1Click:Connect(function()
@@ -766,7 +844,8 @@ addKeyBtn.MouseButton1Click:Connect(function()
 		CFrame = camera.CFrame,
 		FOV = currentFOV,
 		Blur = currentBlur,
-		Connect = nextKeyConnected
+		Connect = nextKeyConnected,
+		Duration = defaultDuration
 	})
 	refreshKeyframeList()
 end)
@@ -777,9 +856,10 @@ clearKeyBtn.MouseButton1Click:Connect(function()
 end)
 
 --// LOGIKA PLAY UTAMA DI HEADER ATAS
-local function transitionToKeyframe(targetKF, useSmooth)
+local function transitionToKeyframe(targetKF, useSmooth, durationSec)
+	local dur = durationSec or targetKF.Duration or defaultDuration
 	if useSmooth then
-		local tweenInfo = TweenInfo.new(manualDuration, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut)
+		local tweenInfo = TweenInfo.new(dur, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut)
 		currentTween = TweenService:Create(camera, tweenInfo, {
 			CFrame = targetKF.CFrame,
 			FieldOfView = targetKF.FOV
@@ -791,12 +871,11 @@ local function transitionToKeyframe(targetKF, useSmooth)
 		blurTween:Play()
 		currentTween.Completed:Wait()
 	else
-		-- Potong Koneksi / Jump Cut (Langsung lompat + tahan sejenak sesuai durasi)
 		camera.CFrame = targetKF.CFrame
 		camera.FieldOfView = targetKF.FOV
 		blurEffect.Size = targetKF.Blur
 		local waited = 0
-		while waited < manualDuration and isManualPlaying do
+		while waited < dur and isManualPlaying do
 			waited += task.wait(0.05)
 		end
 	end
@@ -808,7 +887,6 @@ topPlayBtn.MouseButton1Click:Connect(function()
 		return
 	end
 
-	-- Matikan Freecam otomatis saat mulai playback
 	if isFreecam then setFreecam(false) end
 
 	if currentTab == "Auto" then
@@ -824,7 +902,6 @@ topPlayBtn.MouseButton1Click:Connect(function()
 			autoProgress = 0
 			camera.CameraType = Enum.CameraType.Scriptable
 
-			-- Efek blur awal perlahan hilang ke 0 jika blur > 0
 			if currentBlur > 0 then
 				blurEffect.Size = currentBlur
 				TweenService:Create(blurEffect, TweenInfo.new(2.0, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {Size = 0}):Play()
@@ -882,10 +959,10 @@ topPlayBtn.MouseButton1Click:Connect(function()
 			local mode = playbackModes[currentModeIdx]
 
 			while isManualPlaying do
-				-- Maju Key 1 -> Akhir
+				-- Maju Key 1 -> Akhir (Pakai durasi milik keyframe tujuan)
 				for i = 2, #keyframes do
 					if not isManualPlaying then break end
-					transitionToKeyframe(keyframes[i], keyframes[i].Connect)
+					transitionToKeyframe(keyframes[i], keyframes[i].Connect, keyframes[i].Duration)
 				end
 
 				if not isManualPlaying then break end
@@ -893,13 +970,12 @@ topPlayBtn.MouseButton1Click:Connect(function()
 				if mode == "Sekali Jalan" then
 					break
 				elseif mode == "Loop (Ulang)" then
-					transitionToKeyframe(keyframes[1], keyframes[1].Connect)
+					transitionToKeyframe(keyframes[1], keyframes[1].Connect, keyframes[1].Duration)
 				elseif mode == "Bolak-balik" then
 					for i = #keyframes - 1, 1, -1 do
 						if not isManualPlaying then break end
-						-- Gunakan status koneksi dari keyframe yang ditinggalkan
-						local useConn = keyframes[i + 1].Connect
-						transitionToKeyframe(keyframes[i], useConn)
+						local segInfo = keyframes[i + 1]
+						transitionToKeyframe(keyframes[i], segInfo.Connect, segInfo.Duration)
 					end
 				end
 			end
