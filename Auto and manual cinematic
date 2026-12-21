@@ -1,4 +1,4 @@
---// AUTO & MANUAL CINEMATIC CAMERA V4 (D-PAD FREECAM + PER-KEYFRAME DURATION)
+--// AUTO & MANUAL CINEMATIC CAMERA V5 (+ PRESET PARASITES 3D LYRICS)
 --// Taruh di StarterPlayerScripts (LocalScript) atau Executor
 
 local Players = game:GetService("Players")
@@ -19,6 +19,9 @@ end
 if Lighting:FindFirstChild("CinematicCamBlur") then
 	Lighting.CinematicCamBlur:Destroy()
 end
+if workspace:FindFirstChild("Cinematic3DLyricBoard") then
+	workspace.Cinematic3DLyricBoard:Destroy()
+end
 
 --// EFEK BLUR INSTANCE
 local blurEffect = Instance.new("BlurEffect")
@@ -27,12 +30,37 @@ blurEffect.Size = 0
 blurEffect.Enabled = true
 blurEffect.Parent = Lighting
 
+--// DATA LIRIK & TIMING PRESET "PARASITES 3D"
+local PARASITES_LYRICS = {
+	{ time = 0.00,  duration = 1.58, text = "My" },
+	{ time = 1.63,  duration = 1.49, text = "Head" },
+	{ time = 3.17,  duration = 1.55, text = "Is" },
+	{ time = 4.77,  duration = 2.95, text = "Filled\nwith\nparasites" },
+	{ time = 7.77,  duration = 1.41, text = "Black" },
+	{ time = 9.23,  duration = 1.39, text = "Holes" },
+	{ time = 10.67, duration = 3.05, text = "Cover up\nmy eyes" },
+	{ time = 13.77, duration = 1.28, text = "I\ndream" },
+	{ time = 15.10, duration = 1.62, text = "Of\nyou" },
+	{ time = 16.77, duration = 3.15, text = "Almost\nevery night" },
+	{ time = 19.97, duration = 2.78, text = "Hopefully" },
+	{ time = 22.80, duration = 5.60, text = "I won't\nwake up\nthis time" },
+	{ time = 28.83, duration = 5.05, text = "I won't\nwake up\nthis time" },
+}
+local PARASITES_DURATION = 34.0
+
 --// VARIABLES & STATE
 local currentTab = "Auto" -- "Auto" atau "Manual"
 local isAutoPlaying = false
 local isManualPlaying = false
 local autoConnection = nil
 local currentTween = nil
+
+-- State Khusus Preset Parasites 3D
+local lyricTextPart = nil
+local lyricSoundObj = nil
+local lyricTasks = {}
+local lyricFadeOutTween = nil
+local parasitesAudioId = ""
 
 -- Setting Global
 local startDelay = 3
@@ -49,7 +77,7 @@ local autoAngle = 0
 local autoProgress = 0
 
 -- Setting Manual & Freecam
-local keyframes = {} -- {CFrame = cf, FOV = fov, Blur = blur, Connect = bool, Duration = num}
+local keyframes = {}
 local defaultDuration = 3.0
 local playbackModes = {"Sekali Jalan", "Loop (Ulang)", "Bolak-balik"}
 local currentModeIdx = 1
@@ -62,9 +90,9 @@ local freecamPos = Vector3.new()
 local freecamYaw = 0
 local freecamPitch = 0
 local freecamSpeed = 35
-local verticalMove = 0   -- -1 turun, 1 naik
-local dpadForward = 0    -- -1 maju (-Z), 1 mundur (+Z)
-local dpadRight = 0      -- -1 kiri (-X), 1 kanan (+X)
+local verticalMove = 0
+local dpadForward = 0
+local dpadRight = 0
 local isTouchingLook = false
 local lastTouchPos = nil
 
@@ -103,7 +131,7 @@ openStroke.Color = Color3.fromRGB(0, 170, 255)
 openStroke.Thickness = 2
 openStroke.Parent = openBtn
 
---// KONTROL FREECAM DI LAYAR (D-PAD KIRI + NAIK/TURUN KANAN)
+--// KONTROL FREECAM DI LAYAR
 local fcControlsContainer = Instance.new("Frame")
 fcControlsContainer.Name = "FreecamControls"
 fcControlsContainer.Size = UDim2.new(1, 0, 1, 0)
@@ -136,27 +164,21 @@ local function makeHoldButton(parent, pos, size, text, onPress, onRelease)
 	return btn
 end
 
--- D-Pad Maju/Mundur/Kiri/Kanan (Kiri Bawah Layar)
 local dpadFrame = Instance.new("Frame")
 dpadFrame.Size = UDim2.new(0, 144, 0, 144)
 dpadFrame.Position = UDim2.new(0, 20, 1, -164)
 dpadFrame.BackgroundTransparency = 1
 dpadFrame.Parent = fcControlsContainer
 
--- ↑ Maju
 makeHoldButton(dpadFrame, UDim2.new(0, 48, 0, 0), UDim2.new(0, 48, 0, 48), "↑",
 	function() dpadForward = -1 end, function() if dpadForward == -1 then dpadForward = 0 end end)
--- ↓ Mundur
 makeHoldButton(dpadFrame, UDim2.new(0, 48, 0, 96), UDim2.new(0, 48, 0, 48), "↓",
 	function() dpadForward = 1 end, function() if dpadForward == 1 then dpadForward = 0 end end)
--- ← Kiri
 makeHoldButton(dpadFrame, UDim2.new(0, 0, 0, 48), UDim2.new(0, 48, 0, 48), "←",
 	function() dpadRight = -1 end, function() if dpadRight == -1 then dpadRight = 0 end end)
--- → Kanan
 makeHoldButton(dpadFrame, UDim2.new(0, 96, 0, 48), UDim2.new(0, 48, 0, 48), "→",
 	function() dpadRight = 1 end, function() if dpadRight == 1 then dpadRight = 0 end end)
 
--- Tombol Naik / Turun (Kanan Layar)
 local vertFrame = Instance.new("Frame")
 vertFrame.Size = UDim2.new(0, 48, 0, 108)
 vertFrame.Position = UDim2.new(1, -66, 1, -148)
@@ -171,8 +193,8 @@ makeHoldButton(vertFrame, UDim2.new(0, 0, 0, 60), UDim2.new(0, 48, 0, 48), "▼"
 --// MAIN FRAME
 local mainFrame = Instance.new("Frame")
 mainFrame.Name = "MainFrame"
-mainFrame.Size = UDim2.new(0, 345, 0, 320)
-mainFrame.Position = UDim2.new(0.5, -172, 0.5, -160)
+mainFrame.Size = UDim2.new(0, 345, 0, 355)
+mainFrame.Position = UDim2.new(0.5, -172, 0.5, -177)
 mainFrame.BackgroundColor3 = Color3.fromRGB(20, 22, 28)
 mainFrame.BorderSizePixel = 0
 mainFrame.Parent = screenGui
@@ -194,7 +216,7 @@ local title = Instance.new("TextLabel")
 title.Size = UDim2.new(0, 135, 1, 0)
 title.Position = UDim2.new(0, 10, 0, 0)
 title.BackgroundTransparency = 1
-title.Text = "🎬 CAM STUDIO V4"
+title.Text = "🎬 CAM STUDIO V5"
 title.TextColor3 = Color3.fromRGB(255, 255, 255)
 title.Font = Enum.Font.GothamBold
 title.TextSize = 13
@@ -394,6 +416,126 @@ manualPage.BackgroundTransparency = 1
 manualPage.Visible = false
 manualPage.Parent = mainFrame
 
+--// HELPER PAPAN TEKS 3D UNTUK PRESET PARASITES
+local function create3DLyricBoard()
+	local part = Instance.new("Part")
+	part.Name = "Cinematic3DLyricBoard"
+	part.Size = Vector3.new(15, 11.5, 0.05)
+	part.Anchored = true
+	part.CanCollide = false
+	part.CanQuery = false
+	part.CastShadow = false
+	part.Transparency = 1
+	part.Parent = workspace
+
+	local gui = Instance.new("SurfaceGui")
+	gui.Name = "LyricSurface_Front"
+	gui.Face = Enum.NormalId.Front
+	gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+	gui.PixelsPerStud = 40
+	gui.LightInfluence = 0
+	gui.AlwaysOnTop = false
+	gui.Parent = part
+
+	local shadowLabel = Instance.new("TextLabel")
+	shadowLabel.Name = "ShadowText"
+	shadowLabel.Size = UDim2.new(1, 0, 1, 0)
+	shadowLabel.Position = UDim2.new(0, 5, 0, 6)
+	shadowLabel.BackgroundTransparency = 1
+	shadowLabel.Text = ""
+	shadowLabel.TextColor3 = Color3.fromRGB(5, 8, 15)
+	shadowLabel.TextTransparency = 1
+	shadowLabel.Font = Enum.Font.Antique
+	shadowLabel.TextScaled = true
+	shadowLabel.TextYAlignment = Enum.TextYAlignment.Center
+	shadowLabel.LineHeight = 0.88
+	shadowLabel.Parent = gui
+
+	local mainLabel = Instance.new("TextLabel")
+	mainLabel.Name = "MainText"
+	mainLabel.Size = UDim2.new(1, 0, 1, 0)
+	mainLabel.BackgroundTransparency = 1
+	mainLabel.Text = ""
+	mainLabel.TextColor3 = Color3.fromRGB(245, 248, 255)
+	mainLabel.TextTransparency = 1
+	mainLabel.Font = Enum.Font.Antique
+	mainLabel.TextScaled = true
+	mainLabel.TextYAlignment = Enum.TextYAlignment.Center
+	mainLabel.LineHeight = 0.88
+	mainLabel.Parent = gui
+
+	local strokeUI = Instance.new("UIStroke")
+	strokeUI.Color = Color3.fromRGB(10, 15, 25)
+	strokeUI.Thickness = 3
+	strokeUI.Transparency = 1
+	strokeUI.Parent = mainLabel
+
+	return part, { main = mainLabel, shadow = shadowLabel, stroke = strokeUI }
+end
+
+local function showLyricLine(faceUI, text, duration)
+	if lyricFadeOutTween then
+		lyricFadeOutTween:Cancel()
+		lyricFadeOutTween = nil
+	end
+
+	faceUI.main.Text = text
+	faceUI.shadow.Text = text
+
+	local fadeInInfo = TweenInfo.new(0.05, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+	TweenService:Create(faceUI.main, fadeInInfo, { TextTransparency = 0 }):Play()
+	TweenService:Create(faceUI.shadow, fadeInInfo, { TextTransparency = 0.45 }):Play()
+	TweenService:Create(faceUI.stroke, fadeInInfo, { Transparency = 0.2 }):Play()
+
+	local fadeOutTime = 0.10
+	local holdTime = math.max(0.05, duration - fadeOutTime)
+
+	local t = task.delay(holdTime, function()
+		if not isAutoPlaying then return end
+		local fadeOutInfo = TweenInfo.new(fadeOutTime, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+		lyricFadeOutTween = TweenService:Create(faceUI.main, fadeOutInfo, { TextTransparency = 1 })
+		lyricFadeOutTween:Play()
+		TweenService:Create(faceUI.shadow, fadeOutInfo, { TextTransparency = 1 }):Play()
+		TweenService:Create(faceUI.stroke, fadeOutInfo, { Transparency = 1 }):Play()
+	end)
+	table.insert(lyricTasks, t)
+end
+
+local function setCleanRecordingHUD(hide)
+	local touchGui = playerGui:FindFirstChild("TouchGui")
+	if touchGui then
+		touchGui.Enabled = not hide
+	end
+	pcall(function()
+		StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Backpack, not hide)
+		StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.PlayerList, not hide)
+		StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Chat, not hide)
+	end)
+end
+
+local function cleanupParasitesPreset()
+	for _, t in ipairs(lyricTasks) do
+		task.cancel(t)
+	end
+	lyricTasks = {}
+
+	if lyricFadeOutTween then
+		lyricFadeOutTween:Cancel()
+		lyricFadeOutTween = nil
+	end
+
+	if lyricTextPart then
+		lyricTextPart:Destroy()
+		lyricTextPart = nil
+	end
+
+	if lyricSoundObj then
+		lyricSoundObj:Stop()
+		lyricSoundObj:Destroy()
+		lyricSoundObj = nil
+	end
+end
+
 --// LOGIKA FREECAM (D-PAD + ANALOG + KEYBOARD)
 local fcToggleBtn
 
@@ -424,7 +566,6 @@ local function setFreecam(state)
 			if not isFreecam then return end
 			local moveVec = Vector3.new(dpadRight, verticalMove, dpadForward)
 
-			-- Input Keyboard PC
 			if UserInputService:IsKeyDown(Enum.KeyCode.W) or UserInputService:IsKeyDown(Enum.KeyCode.Up) then moveVec += Vector3.new(0, 0, -1) end
 			if UserInputService:IsKeyDown(Enum.KeyCode.S) or UserInputService:IsKeyDown(Enum.KeyCode.Down) then moveVec += Vector3.new(0, 0, 1) end
 			if UserInputService:IsKeyDown(Enum.KeyCode.A) or UserInputService:IsKeyDown(Enum.KeyCode.Left) then moveVec += Vector3.new(-1, 0, 0) end
@@ -432,7 +573,6 @@ local function setFreecam(state)
 			if UserInputService:IsKeyDown(Enum.KeyCode.E) then moveVec += Vector3.new(0, 1, 0) end
 			if UserInputService:IsKeyDown(Enum.KeyCode.Q) then moveVec += Vector3.new(0, -1, 0) end
 
-			-- Input Analog HP (MoveDirection)
 			if hum and hum.MoveDirection.Magnitude > 0 then
 				local camLook = camera.CFrame.LookVector
 				local camRight = camera.CFrame.RightVector
@@ -445,7 +585,6 @@ local function setFreecam(state)
 				end
 			end
 
-			-- Rotasi Mouse PC (Klik kanan)
 			if UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton2) then
 				local delta = UserInputService:GetMouseDelta()
 				freecamYaw -= delta.X * 0.004
@@ -470,7 +609,6 @@ local function setFreecam(state)
 	end
 end
 
--- Geser Layar HP untuk putar arah Freecam
 UserInputService.TouchStarted:Connect(function(touch, processed)
 	if isFreecam and not processed then
 		isTouchingLook = true
@@ -558,6 +696,12 @@ local function stopAllCamera()
 		currentTween:Cancel()
 		currentTween = nil
 	end
+
+	cleanupParasitesPreset()
+	if not isGuiHidden then
+		setCleanRecordingHUD(false)
+	end
+
 	if not isFreecam then
 		camera.CameraType = Enum.CameraType.Custom
 	end
@@ -583,22 +727,49 @@ local function runCountdown(seconds, checkActiveFn)
 end
 
 -- ==========================================
---// ISI HALAMAN AUTO MODE
+--// ISI HALAMAN AUTO MODE (+ PRESET PARASITES 3D)
 -- ==========================================
 createCompactControl(autoPage, UDim2.new(0, 0, 0, 0), UDim2.new(0.49, 0, 0, 28), "Jarak", camDistance, 2, 4, 60, function(v) camDistance = v end)
 createCompactControl(autoPage, UDim2.new(0.51, 0, 0, 0), UDim2.new(0.49, 0, 0, 28), "Speed", camSpeed, 0.5, 0.5, 10, function(v) camSpeed = v end)
 
-local templates = {"Orbit 360", "Slow Dolly Zoom", "Low Angle Hero", "Side Pan"}
+local templates = {"Orbit 360", "Slow Dolly Zoom", "Low Angle Hero", "Side Pan", "Parasites 3D"}
 local templateButtons = {}
+
+-- Input ID Audio (Khusus muncul saat pilih Parasites 3D)
+local audioInputBox = Instance.new("TextBox")
+audioInputBox.Size = UDim2.new(1, 0, 0, 26)
+audioInputBox.Position = UDim2.new(0, 0, 0, 148)
+audioInputBox.BackgroundColor3 = Color3.fromRGB(28, 31, 40)
+audioInputBox.PlaceholderText = "ID Audio Roblox untuk Parasites 3D (Opsional)"
+audioInputBox.Text = ""
+audioInputBox.TextColor3 = Color3.fromRGB(240, 245, 255)
+audioInputBox.PlaceholderColor3 = Color3.fromRGB(130, 140, 160)
+audioInputBox.Font = Enum.Font.Gotham
+audioInputBox.TextSize = 10.5
+audioInputBox.ClearTextOnFocus = false
+audioInputBox.Visible = false
+audioInputBox.Parent = autoPage
+Instance.new("UICorner", audioInputBox).CornerRadius = UDim.new(0, 6)
+
+audioInputBox:GetPropertyChangedSignal("Text"):Connect(function()
+	parasitesAudioId = audioInputBox.Text:gsub("%D", "")
+end)
 
 for i, name in ipairs(templates) do
 	local btn = Instance.new("TextButton")
-	btn.Size = UDim2.new(0.49, 0, 0, 34)
 	local col = (i - 1) % 2
 	local row = math.floor((i - 1) / 2)
-	btn.Position = UDim2.new(col * 0.51, 0, 0, 36 + (row * 40))
+
+	if i == 5 then
+		btn.Size = UDim2.new(1, 0, 0, 32)
+		btn.Position = UDim2.new(0, 0, 0, 34 + (row * 36))
+	else
+		btn.Size = UDim2.new(0.49, 0, 0, 32)
+		btn.Position = UDim2.new(col * 0.51, 0, 0, 34 + (row * 36))
+	end
+
 	btn.BackgroundColor3 = (name == selectedTemplate) and Color3.fromRGB(0, 140, 220) or Color3.fromRGB(35, 38, 48)
-	btn.Text = name
+	btn.Text = (name == "Parasites 3D") and "🎵 Parasites 3D (Lirik)" or name
 	btn.TextColor3 = Color3.fromRGB(255, 255, 255)
 	btn.Font = Enum.Font.GothamSemibold
 	btn.TextSize = 11
@@ -608,8 +779,13 @@ for i, name in ipairs(templates) do
 
 	btn.MouseButton1Click:Connect(function()
 		selectedTemplate = name
+		audioInputBox.Visible = (selectedTemplate == "Parasites 3D")
 		for tName, tBtn in pairs(templateButtons) do
-			tBtn.BackgroundColor3 = (tName == selectedTemplate) and Color3.fromRGB(0, 140, 220) or Color3.fromRGB(35, 38, 48)
+			if tName == selectedTemplate then
+				tBtn.BackgroundColor3 = (tName == "Parasites 3D") and Color3.fromRGB(95, 75, 195) or Color3.fromRGB(0, 140, 220)
+			else
+				tBtn.BackgroundColor3 = Color3.fromRGB(35, 38, 48)
+			end
 		end
 	end)
 end
@@ -636,7 +812,6 @@ createCompactControl(manualPage, UDim2.new(0.51, 0, 0, 0), UDim2.new(0.49, 0, 0,
 	defaultDuration = v
 end)
 
--- Baris 2: Mode Loop/Bolak-balik + Pilihan Koneksi
 local modeBtn = Instance.new("TextButton")
 modeBtn.Size = UDim2.new(0.49, 0, 0, 26)
 modeBtn.Position = UDim2.new(0, 0, 0, 32)
@@ -675,7 +850,6 @@ connToggleBtn.MouseButton1Click:Connect(function()
 	end
 end)
 
--- Baris 3: Tombol Tambah Keyframe & Reset
 local addKeyBtn = Instance.new("TextButton")
 addKeyBtn.Size = UDim2.new(0.68, -4, 0, 28)
 addKeyBtn.Position = UDim2.new(0, 0, 0, 62)
@@ -698,7 +872,6 @@ clearKeyBtn.TextSize = 11
 clearKeyBtn.Parent = manualPage
 Instance.new("UICorner", clearKeyBtn).CornerRadius = UDim.new(0, 6)
 
--- List Keyframe (Dengan Kontrol Durasi Detik Masing-Masing)
 local keyListFrame = Instance.new("ScrollingFrame")
 keyListFrame.Size = UDim2.new(1, 0, 1, -96)
 keyListFrame.Position = UDim2.new(0, 0, 0, 94)
@@ -736,7 +909,6 @@ local function refreshKeyframeList()
 		txt.TextXAlignment = Enum.TextXAlignment.Left
 		txt.Parent = item
 
-		-- Kontrol Durasi Detik Masing-Masing (- [dtk] +)
 		local durMinus = Instance.new("TextButton")
 		durMinus.Size = UDim2.new(0, 16, 0, 18)
 		durMinus.Position = UDim2.new(1, -152, 0, 4)
@@ -779,7 +951,6 @@ local function refreshKeyframeList()
 			durLbl.Text = string.format("%.1fs", kf.Duration)
 		end)
 
-		-- Toggle Konek / Potong
 		if idx > 1 then
 			local itemConnBtn = Instance.new("TextButton")
 			itemConnBtn.Size = UDim2.new(0, 22, 0, 18)
@@ -894,6 +1065,12 @@ topPlayBtn.MouseButton1Click:Connect(function()
 		topPlayBtn.Text = "⏹ STOP"
 		topPlayBtn.BackgroundColor3 = Color3.fromRGB(220, 60, 60)
 
+		-- Khusus Parasites 3D: otomatis minimize GUI agar siap rekam
+		if selectedTemplate == "Parasites 3D" then
+			mainFrame.Visible = false
+			openBtn.Visible = true
+		end
+
 		task.spawn(function()
 			local ready = runCountdown(startDelay, function() return isAutoPlaying end)
 			if not ready then return end
@@ -907,17 +1084,75 @@ topPlayBtn.MouseButton1Click:Connect(function()
 				TweenService:Create(blurEffect, TweenInfo.new(2.0, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {Size = 0}):Play()
 			end
 
+			-- Setup khusus Preset Parasites 3D
+			local baseCFrame = nil
+			local startTime = tick()
+
+			if selectedTemplate == "Parasites 3D" then
+				local char = player.Character
+				local hrp = char and char:FindFirstChild("HumanoidRootPart")
+				if not hrp then
+					stopAllCamera()
+					return
+				end
+
+				setCleanRecordingHUD(true)
+				baseCFrame = hrp.CFrame
+
+				if parasitesAudioId ~= "" then
+					lyricSoundObj = Instance.new("Sound")
+					lyricSoundObj.SoundId = "rbxassetid://" .. parasitesAudioId
+					lyricSoundObj.Volume = 1
+					lyricSoundObj.Parent = workspace
+					lyricSoundObj:Play()
+				end
+
+				local frontFace
+				lyricTextPart, frontFace = create3DLyricBoard()
+
+				for _, item in ipairs(PARASITES_LYRICS) do
+					local t = task.delay(item.time, function()
+						if isAutoPlaying and frontFace then
+							showLyricLine(frontFace, item.text, item.duration)
+						end
+					end)
+					table.insert(lyricTasks, t)
+				end
+			end
+
 			autoConnection = RunService.RenderStepped:Connect(function(dt)
 				local char = player.Character
 				local hrp = char and char:FindFirstChild("HumanoidRootPart")
-				if not hrp then return end
+				if not hrp then
+					if selectedTemplate == "Parasites 3D" then
+						stopAllCamera()
+					end
+					return
+				end
 
 				local rootPos = hrp.Position
 				autoAngle += dt * camSpeed * 0.6
 				autoProgress += dt * camSpeed * 0.4
 				camera.FieldOfView = currentFOV
 
-				if selectedTemplate == "Orbit 360" then
+				if selectedTemplate == "Parasites 3D" then
+					local elapsed = tick() - startTime
+					if elapsed >= PARASITES_DURATION then
+						stopAllCamera()
+						return
+					end
+
+					local anchorCF = CFrame.new(hrp.Position) * (baseCFrame - baseCFrame.Position)
+					local swayX = math.sin(elapsed * 0.42) * 2.0
+					local camPos = (anchorCF * CFrame.new(swayX, 2.0, -11.5)).Position
+					local lookTarget = (anchorCF * CFrame.new(0, 2.2, 0)).Position
+					camera.CFrame = CFrame.lookAt(camPos, lookTarget)
+
+					if lyricTextPart then
+						local boardPos = (anchorCF * CFrame.new(0, 3.8, 4.5)).Position
+						lyricTextPart.CFrame = CFrame.lookAt(boardPos, boardPos + anchorCF.LookVector)
+					end
+				elseif selectedTemplate == "Orbit 360" then
 					local offset = Vector3.new(math.cos(autoAngle) * camDistance, 3, math.sin(autoAngle) * camDistance)
 					camera.CFrame = CFrame.lookAt(rootPos + offset, rootPos + Vector3.new(0, 1.5, 0))
 				elseif selectedTemplate == "Slow Dolly Zoom" then
@@ -959,7 +1194,6 @@ topPlayBtn.MouseButton1Click:Connect(function()
 			local mode = playbackModes[currentModeIdx]
 
 			while isManualPlaying do
-				-- Maju Key 1 -> Akhir (Pakai durasi milik keyframe tujuan)
 				for i = 2, #keyframes do
 					if not isManualPlaying then break end
 					transitionToKeyframe(keyframes[i], keyframes[i].Connect, keyframes[i].Duration)
