@@ -1,4 +1,4 @@
--- Cinematic Lirik 3D "Parasites" V2 (Fixed Camera & Font)
+-- Cinematic Lirik 3D "Parasites" V3 (Kamera Depan + Teks Vertikal Raksasa di Belakang Karakter)
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
@@ -8,27 +8,27 @@ local player = Players.LocalPlayer
 local camera = workspace.CurrentCamera
 
 -- ==========================================
--- DATA LIRIK & TIMING (Lagu: Parasites)
+-- DATA LIRIK & TIMING (Susunan ke Bawah / Vertical)
 -- ==========================================
 local LYRICS = {
 	{ time = 0.2,  duration = 0.8, text = "My" },
 	{ time = 1.1,  duration = 0.8, text = "Head" },
 	{ time = 2.0,  duration = 0.8, text = "Is" },
-	{ time = 2.9,  duration = 3.2, text = "Filled with parasites" },
+	{ time = 2.9,  duration = 3.2, text = "Filled\nwith\nparasites" },
 
 	{ time = 7.0,  duration = 0.8, text = "Black" },
 	{ time = 7.9,  duration = 0.8, text = "Holes" },
-	{ time = 8.8,  duration = 3.5, text = "Cover up my eyes" },
+	{ time = 8.8,  duration = 3.5, text = "Cover up\nmy eyes" },
 
-	{ time = 13.0, duration = 0.9, text = "I dream" },
-	{ time = 14.0, duration = 0.9, text = "Of you" },
-	{ time = 15.0, duration = 3.5, text = "Almost every night" },
+	{ time = 13.0, duration = 0.9, text = "I\ndream" },
+	{ time = 14.0, duration = 0.9, text = "Of\nyou" },
+	{ time = 15.0, duration = 3.5, text = "Almost\nevery night" },
 
 	{ time = 19.2, duration = 0.8, text = "Hope" },
 	{ time = 20.1, duration = 0.9, text = "fully" },
-	{ time = 21.1, duration = 4.5, text = "I won't wake up this time" },
+	{ time = 21.1, duration = 4.5, text = "I won't\nwake up\nthis time" },
 
-	{ time = 27.5, duration = 5.0, text = "I won't wake up this time" },
+	{ time = 27.5, duration = 5.0, text = "I won't\nwake up\nthis time" },
 }
 
 local TOTAL_DURATION = 33.5
@@ -44,7 +44,6 @@ local soundObj = nil
 local activeTasks = {}
 local countdownTask = nil
 
--- Hapus GUI lama jika menjalankan ulang script
 if player.PlayerGui:FindFirstChild("SadCinematicGUI") then
 	player.PlayerGui.SadCinematicGUI:Destroy()
 end
@@ -158,12 +157,12 @@ minBtn.MouseButton1Click:Connect(function()
 end)
 
 -- ==========================================
--- FUNGSI TEKS 3D (FONT ANTI-GAGAL & DI BELAKANG)
+-- FUNGSI TEKS 3D RAKSASA DI BELAKANG PUNGGUNG
 -- ==========================================
 local function create3DTextBoard()
 	local part = Instance.new("Part")
 	part.Name = "Cinematic3DLyricBoard"
-	part.Size = Vector3.new(18, 5, 0.1)
+	part.Size = Vector3.new(28, 12, 0.1) -- Ukuran besar & tinggi untuk teks vertikal
 	part.Anchored = true
 	part.CanCollide = false
 	part.CanQuery = false
@@ -173,23 +172,24 @@ local function create3DTextBoard()
 
 	local gui = Instance.new("SurfaceGui")
 	gui.Name = "LyricSurface"
-	gui.Face = Enum.NormalId.Front -- Menghadap langsung ke arah kamera
+	gui.Face = Enum.NormalId.Front -- Menghadap ke arah kamera di depan karakter
 	gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
-	gui.PixelsPerStud = 45
+	gui.PixelsPerStud = 40
 	gui.LightInfluence = 0
-	gui.AlwaysOnTop = true -- Pastikan teks tidak tenggelam oleh rumput/objek map
+	gui.AlwaysOnTop = false -- FALSE agar karakter berdiri DI DEPAN teks (efek 3D nyata)
 	gui.Parent = part
 
 	local shadowLabel = Instance.new("TextLabel")
 	shadowLabel.Name = "ShadowText"
 	shadowLabel.Size = UDim2.new(1, 0, 1, 0)
-	shadowLabel.Position = UDim2.new(0, 4, 0, 5)
+	shadowLabel.Position = UDim2.new(0, 6, 0, 7)
 	shadowLabel.BackgroundTransparency = 1
 	shadowLabel.Text = ""
 	shadowLabel.TextColor3 = Color3.fromRGB(5, 8, 15)
 	shadowLabel.TextTransparency = 1
-	shadowLabel.Font = Enum.Font.Antique -- Font klasik sedih bawaan Roblox (selalu muncul)
+	shadowLabel.Font = Enum.Font.Antique
 	shadowLabel.TextScaled = true
+	shadowLabel.LineHeight = 0.9
 	shadowLabel.Parent = gui
 
 	local mainLabel = Instance.new("TextLabel")
@@ -201,11 +201,12 @@ local function create3DTextBoard()
 	mainLabel.TextTransparency = 1
 	mainLabel.Font = Enum.Font.Antique
 	mainLabel.TextScaled = true
+	mainLabel.LineHeight = 0.9
 	mainLabel.Parent = gui
 
 	local strokeUI = Instance.new("UIStroke")
 	strokeUI.Color = Color3.fromRGB(15, 20, 35)
-	strokeUI.Thickness = 2.5
+	strokeUI.Thickness = 3
 	strokeUI.Transparency = 1
 	strokeUI.Parent = mainLabel
 
@@ -235,6 +236,13 @@ end
 -- ==========================================
 -- KONTROL UTAMA PLAY, DELAY & STOP
 -- ==========================================
+local function setTouchControlsVisible(visible)
+	local touchGui = player.PlayerGui:FindFirstChild("TouchGui")
+	if touchGui then
+		touchGui.Enabled = visible
+	end
+end
+
 local function stopCinematic()
 	isPlaying = false
 	isCountingDown = false
@@ -269,6 +277,7 @@ local function stopCinematic()
 	end
 
 	camera.CameraType = Enum.CameraType.Custom
+	setTouchControlsVisible(true)
 	pcall(function()
 		StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.All, true)
 	end)
@@ -288,6 +297,8 @@ local function beginSequence()
 	playBtn.BackgroundColor3 = Color3.fromRGB(145, 55, 65)
 	titleLabel.Text = "Recording..."
 
+	-- Sembunyikan UI bawaan & tombol sentuh HP saat rekaman berjalan
+	setTouchControlsVisible(false)
 	pcall(function()
 		StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Backpack, false)
 		StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.PlayerList, false)
@@ -315,11 +326,9 @@ local function beginSequence()
 		table.insert(activeTasks, t)
 	end
 
-	-- Patokan arah: menghadap ke arah punggung karakter
 	local baseCFrame = hrp.CFrame
 	local startTime = tick()
 
-	-- Gunakan BindToRenderStep prioritas tinggi agar tidak tertimpa script kamera map
 	RunService:BindToRenderStep(RENDER_STEP_NAME, Enum.RenderPriority.Camera.Value + 10, function()
 		if not isPlaying or not hrp or not hrp.Parent then
 			stopCinematic()
@@ -336,17 +345,17 @@ local function beginSequence()
 
 		local anchorCF = CFrame.new(hrp.Position) * (baseCFrame - baseCFrame.Position)
 
-		-- Kamera di belakang punggung karakter (+Z = 11 stud di belakang) menyorot punggung & pemandangan depan
-		local swayX = math.sin(elapsed * 0.45) * 3.5
-		local camPos = (anchorCF * CFrame.new(swayX, 2.2, 11)).Position
-		local lookTarget = (anchorCF * CFrame.new(0, 1.8, -6)).Position
+		-- 1. KAMERA DI DEPAN KARAKTER (-Z = 10.5 stud di depan wajah) menyorot ke arah tubuh karakter
+		local swayX = math.sin(elapsed * 0.45) * 3.2
+		local camPos = (anchorCF * CFrame.new(swayX, 1.8, -10.5)).Position
+		local lookTarget = (anchorCF * CFrame.new(0, 1.5, 0)).Position
 		camera.CFrame = CFrame.lookAt(camPos, lookTarget)
 
-		-- Papan Teks 3D melayang di depan/belakang karakter (Z = -5 stud di depan arah pandang kamera, tepat di atas/belakang bahu karakter)
+		-- 2. PAPAN TEKS RAKSASA DI BELAKANG PUNGGUNG KARAKTER (+Z = 4.5 stud di belakang tubuh)
 		if textPart then
-			local boardPos = (anchorCF * CFrame.new(0, 2.8, -5)).Position
-			-- Papan selalu menghadap sejajar ke arah kamera agar terbaca sempurna
-			textPart.CFrame = CFrame.lookAt(boardPos, camPos)
+			local boardPos = (anchorCF * CFrame.new(0, 3.2, 4.5)).Position
+			-- Menghadap sejajar ke arah depan karakter (menghadap kamera)
+			textPart.CFrame = CFrame.new(boardPos, boardPos - anchorCF.LookVector)
 		end
 	end)
 end
