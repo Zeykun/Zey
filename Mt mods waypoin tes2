@@ -1,4 +1,4 @@
--- Cinematic Lirik 3D "Parasites" + Delay Timer (Universal Client-Side)
+-- Cinematic Lirik 3D "Parasites" V2 (Fixed Camera & Font)
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
@@ -32,17 +32,22 @@ local LYRICS = {
 }
 
 local TOTAL_DURATION = 33.5
+local RENDER_STEP_NAME = "SadCinematicCameraLock"
 
 -- ==========================================
 -- VARIABEL STATE
 -- ==========================================
 local isPlaying = false
 local isCountingDown = false
-local renderConn = nil
 local textPart = nil
 local soundObj = nil
 local activeTasks = {}
 local countdownTask = nil
+
+-- Hapus GUI lama jika menjalankan ulang script
+if player.PlayerGui:FindFirstChild("SadCinematicGUI") then
+	player.PlayerGui.SadCinematicGUI:Destroy()
+end
 
 -- ==========================================
 -- PEMBUATAN GUI SIMPEL + DELAY TIMER
@@ -91,7 +96,6 @@ minBtn.TextSize = 14
 minBtn.Parent = mainFrame
 Instance.new("UICorner", minBtn).CornerRadius = UDim.new(0, 6)
 
--- Input ID Audio
 local idBox = Instance.new("TextBox")
 idBox.Size = UDim2.new(0, 145, 0, 30)
 idBox.Position = UDim2.new(0, 10, 0, 34)
@@ -106,13 +110,12 @@ idBox.ClearTextOnFocus = false
 idBox.Parent = mainFrame
 Instance.new("UICorner", idBox).CornerRadius = UDim.new(0, 6)
 
--- Input Jeda Waktu (Detik)
 local delayBox = Instance.new("TextBox")
 delayBox.Size = UDim2.new(0, 64, 0, 30)
 delayBox.Position = UDim2.new(0, 161, 0, 34)
 delayBox.BackgroundColor3 = Color3.fromRGB(28, 30, 36)
 delayBox.PlaceholderText = "Jeda (s)"
-delayBox.Text = "3" -- Default 3 detik
+delayBox.Text = "3"
 delayBox.TextColor3 = Color3.fromRGB(240, 240, 245)
 delayBox.PlaceholderColor3 = Color3.fromRGB(130, 135, 145)
 delayBox.Font = Enum.Font.GothamSemibold
@@ -132,9 +135,6 @@ playBtn.TextSize = 12
 playBtn.Parent = mainFrame
 Instance.new("UICorner", playBtn).CornerRadius = UDim.new(0, 6)
 
--- ==========================================
--- FUNGSI MINIMIZE GUI
--- ==========================================
 local isMinimized = false
 local function setMinimized(state)
 	isMinimized = state
@@ -158,12 +158,12 @@ minBtn.MouseButton1Click:Connect(function()
 end)
 
 -- ==========================================
--- FUNGSI TEKS 3D DI BELAKANG KARAKTER
+-- FUNGSI TEKS 3D (FONT ANTI-GAGAL & DI BELAKANG)
 -- ==========================================
 local function create3DTextBoard()
 	local part = Instance.new("Part")
 	part.Name = "Cinematic3DLyricBoard"
-	part.Size = Vector3.new(16, 4.5, 0.1)
+	part.Size = Vector3.new(18, 5, 0.1)
 	part.Anchored = true
 	part.CanCollide = false
 	part.CanQuery = false
@@ -173,22 +173,22 @@ local function create3DTextBoard()
 
 	local gui = Instance.new("SurfaceGui")
 	gui.Name = "LyricSurface"
-	gui.Face = Enum.NormalId.Back
+	gui.Face = Enum.NormalId.Front -- Menghadap langsung ke arah kamera
 	gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
-	gui.PixelsPerStud = 50
+	gui.PixelsPerStud = 45
 	gui.LightInfluence = 0
-	gui.AlwaysOnTop = false
+	gui.AlwaysOnTop = true -- Pastikan teks tidak tenggelam oleh rumput/objek map
 	gui.Parent = part
 
 	local shadowLabel = Instance.new("TextLabel")
 	shadowLabel.Name = "ShadowText"
 	shadowLabel.Size = UDim2.new(1, 0, 1, 0)
-	shadowLabel.Position = UDim2.new(0, 3, 0, 4)
+	shadowLabel.Position = UDim2.new(0, 4, 0, 5)
 	shadowLabel.BackgroundTransparency = 1
 	shadowLabel.Text = ""
-	shadowLabel.TextColor3 = Color3.fromRGB(10, 12, 18)
+	shadowLabel.TextColor3 = Color3.fromRGB(5, 8, 15)
 	shadowLabel.TextTransparency = 1
-	shadowLabel.Font = Enum.Font.PlayfairDisplay
+	shadowLabel.Font = Enum.Font.Antique -- Font klasik sedih bawaan Roblox (selalu muncul)
 	shadowLabel.TextScaled = true
 	shadowLabel.Parent = gui
 
@@ -197,15 +197,15 @@ local function create3DTextBoard()
 	mainLabel.Size = UDim2.new(1, 0, 1, 0)
 	mainLabel.BackgroundTransparency = 1
 	mainLabel.Text = ""
-	mainLabel.TextColor3 = Color3.fromRGB(235, 240, 250)
+	mainLabel.TextColor3 = Color3.fromRGB(240, 245, 255)
 	mainLabel.TextTransparency = 1
-	mainLabel.Font = Enum.Font.PlayfairDisplay
+	mainLabel.Font = Enum.Font.Antique
 	mainLabel.TextScaled = true
 	mainLabel.Parent = gui
 
 	local strokeUI = Instance.new("UIStroke")
-	strokeUI.Color = Color3.fromRGB(25, 30, 45)
-	strokeUI.Thickness = 2
+	strokeUI.Color = Color3.fromRGB(15, 20, 35)
+	strokeUI.Thickness = 2.5
 	strokeUI.Transparency = 1
 	strokeUI.Parent = mainLabel
 
@@ -216,15 +216,15 @@ local function showLyricLine(mainLabel, shadowLabel, strokeUI, text, duration)
 	mainLabel.Text = text
 	shadowLabel.Text = text
 
-	local fadeInInfo = TweenInfo.new(0.28, Enum.EasingStyle.Sine, Enum.EasingDirection.Out)
-	TweenService:Create(mainLabel, fadeInInfo, { TextTransparency = 0.05 }):Play()
-	TweenService:Create(shadowLabel, fadeInInfo, { TextTransparency = 0.55 }):Play()
-	TweenService:Create(strokeUI, fadeInInfo, { Transparency = 0.35 }):Play()
+	local fadeInInfo = TweenInfo.new(0.25, Enum.EasingStyle.Sine, Enum.EasingDirection.Out)
+	TweenService:Create(mainLabel, fadeInInfo, { TextTransparency = 0 }):Play()
+	TweenService:Create(shadowLabel, fadeInInfo, { TextTransparency = 0.45 }):Play()
+	TweenService:Create(strokeUI, fadeInInfo, { Transparency = 0.25 }):Play()
 
-	local holdTime = math.max(0.1, duration - 0.3)
+	local holdTime = math.max(0.1, duration - 0.28)
 	local t = task.delay(holdTime, function()
 		if not isPlaying then return end
-		local fadeOutInfo = TweenInfo.new(0.28, Enum.EasingStyle.Sine, Enum.EasingDirection.In)
+		local fadeOutInfo = TweenInfo.new(0.25, Enum.EasingStyle.Sine, Enum.EasingDirection.In)
 		TweenService:Create(mainLabel, fadeOutInfo, { TextTransparency = 1 }):Play()
 		TweenService:Create(shadowLabel, fadeOutInfo, { TextTransparency = 1 }):Play()
 		TweenService:Create(strokeUI, fadeOutInfo, { Transparency = 1 }):Play()
@@ -244,14 +244,13 @@ local function stopCinematic()
 		countdownTask = nil
 	end
 
+	pcall(function()
+		RunService:UnbindFromRenderStep(RENDER_STEP_NAME)
+	end)
+
 	playBtn.Text = "PLAY CINEMATIC"
 	playBtn.BackgroundColor3 = Color3.fromRGB(52, 85, 135)
 	titleLabel.Text = "Cinematic Mode"
-
-	if renderConn then
-		renderConn:Disconnect()
-		renderConn = nil
-	end
 
 	for _, t in ipairs(activeTasks) do
 		task.cancel(t)
@@ -289,14 +288,12 @@ local function beginSequence()
 	playBtn.BackgroundColor3 = Color3.fromRGB(145, 55, 65)
 	titleLabel.Text = "Recording..."
 
-	-- Sembunyikan UI bawaan Roblox agar bersih saat direkam
 	pcall(function()
 		StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Backpack, false)
 		StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.PlayerList, false)
 		StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Chat, false)
 	end)
 
-	-- Putar audio jika ID diisi
 	local rawId = idBox.Text:gsub("%D", "")
 	if rawId ~= "" then
 		soundObj = Instance.new("Sound")
@@ -306,11 +303,9 @@ local function beginSequence()
 		soundObj:Play()
 	end
 
-	-- Buat papan teks 3D
 	local mainLabel, shadowLabel, strokeUI
 	textPart, mainLabel, shadowLabel, strokeUI = create3DTextBoard()
 
-	-- Jadwalkan kemunculan setiap kata sesuai timing lagu
 	for _, item in ipairs(LYRICS) do
 		local t = task.delay(item.time, function()
 			if isPlaying and mainLabel then
@@ -320,12 +315,12 @@ local function beginSequence()
 		table.insert(activeTasks, t)
 	end
 
+	-- Patokan arah: menghadap ke arah punggung karakter
 	local baseCFrame = hrp.CFrame
 	local startTime = tick()
 
-	camera.CameraType = Enum.CameraType.Scriptable
-
-	renderConn = RunService.RenderStepped:Connect(function()
+	-- Gunakan BindToRenderStep prioritas tinggi agar tidak tertimpa script kamera map
+	RunService:BindToRenderStep(RENDER_STEP_NAME, Enum.RenderPriority.Camera.Value + 10, function()
 		if not isPlaying or not hrp or not hrp.Parent then
 			stopCinematic()
 			return
@@ -337,19 +332,22 @@ local function beginSequence()
 			return
 		end
 
+		camera.CameraType = Enum.CameraType.Scriptable
+
 		local anchorCF = CFrame.new(hrp.Position) * (baseCFrame - baseCFrame.Position)
 
-		-- Posisi Papan Teks 3D di belakang karakter
-		if textPart then
-			textPart.CFrame = anchorCF * CFrame.new(0, 1.8, 6.5)
-		end
-
-		-- Gerakan Kamera Pan Kiri-Kanan Pelan
-		local swayX = math.sin(elapsed * 0.45) * 3.2
-		local camPos = (anchorCF * CFrame.new(swayX, 1.6, 11.5)).Position
-		local lookTarget = (anchorCF * CFrame.new(0, 1.2, 0)).Position
-
+		-- Kamera di belakang punggung karakter (+Z = 11 stud di belakang) menyorot punggung & pemandangan depan
+		local swayX = math.sin(elapsed * 0.45) * 3.5
+		local camPos = (anchorCF * CFrame.new(swayX, 2.2, 11)).Position
+		local lookTarget = (anchorCF * CFrame.new(0, 1.8, -6)).Position
 		camera.CFrame = CFrame.lookAt(camPos, lookTarget)
+
+		-- Papan Teks 3D melayang di depan/belakang karakter (Z = -5 stud di depan arah pandang kamera, tepat di atas/belakang bahu karakter)
+		if textPart then
+			local boardPos = (anchorCF * CFrame.new(0, 2.8, -5)).Position
+			-- Papan selalu menghadap sejajar ke arah kamera agar terbaca sempurna
+			textPart.CFrame = CFrame.lookAt(boardPos, camPos)
+		end
 	end)
 end
 
@@ -367,7 +365,7 @@ local function startWithDelay()
 
 	isCountingDown = true
 	playBtn.BackgroundColor3 = Color3.fromRGB(165, 115, 45)
-	setMinimized(true) -- Otomatis mengecilkan GUI saat jeda dimulai
+	setMinimized(true)
 
 	countdownTask = task.spawn(function()
 		for i = math.ceil(waitSec), 1, -1 do
@@ -382,9 +380,6 @@ local function startWithDelay()
 	end)
 end
 
--- ==========================================
--- INTERAKSI TOMBOL PLAY/STOP
--- ==========================================
 playBtn.MouseButton1Click:Connect(function()
 	if isPlaying or isCountingDown then
 		stopCinematic()
