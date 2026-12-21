@@ -1,4 +1,4 @@
--- Cinematic Lirik 3D "Parasites" V6 (100% Reference Video Timing + Above Head Framing)
+-- Cinematic Lirik 3D "Parasites" V7 (Exact Timestamps + Behind Character Depth)
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
@@ -8,36 +8,43 @@ local player = Players.LocalPlayer
 local camera = workspace.CurrentCamera
 
 -- ==========================================
--- DATA LIRIK & TIMING (Presisi Video Referensi)
+-- DATA LIRIK & TIMING (Konversi Presisi Timestamp CapCut)
 -- ==========================================
 local LYRICS = {
-	-- Bait 1 (00:00 - 00:07)
-	{ time = 0.00,  duration = 1.05, text = "My" },
-	{ time = 1.10,  duration = 1.05, text = "Head" },
-	{ time = 2.20,  duration = 1.15, text = "Is" },
-	{ time = 3.40,  duration = 3.60, text = "Filled\nwith\nparasites" },
+	-- My (00:00) -> Head (01:19 = 1.63s)
+	{ time = 0.00,  duration = 1.58, text = "My" },
+	-- Head (01:19 = 1.63s) -> Is (03:05 = 3.17s)
+	{ time = 1.63,  duration = 1.49, text = "Head" },
+	-- Is (03:05 = 3.17s) -> Filled with parasites (04:23 = 4.77s)
+	{ time = 3.17,  duration = 1.55, text = "Is" },
+	-- Filled with parasites (04:23 = 4.77s) -> Black (07:23 = 7.77s)
+	{ time = 4.77,  duration = 2.95, text = "Filled\nwith\nparasites" },
 
-	-- Bait 2 (00:07 - 00:13)
-	{ time = 7.40,  duration = 1.05, text = "Black" },
-	{ time = 8.50,  duration = 1.15, text = "Holes" },
-	{ time = 9.70,  duration = 3.50, text = "Cover up\nmy eyes" },
+	-- Black (07:23 = 7.77s) -> Holes (09:07 = 9.23s)
+	{ time = 7.77,  duration = 1.41, text = "Black" },
+	-- Holes (09:07 = 9.23s) -> Cover up my eyes (10:20 = 10.67s)
+	{ time = 9.23,  duration = 1.39, text = "Holes" },
+	-- Cover up my eyes (10:20 = 10.67s) -> I dream (13:23 = 13.77s)
+	{ time = 10.67, duration = 3.05, text = "Cover up\nmy eyes" },
 
-	-- Bait 3 (00:13 - 00:19)
-	{ time = 13.60, duration = 1.15, text = "I\ndream" },
-	{ time = 14.80, duration = 1.15, text = "Of\nyou" },
-	{ time = 16.00, duration = 3.30, text = "Almost\nevery night" },
+	-- I dream (13:23 = 13.77s) -> Of you (15:03 = 15.10s)
+	{ time = 13.77, duration = 1.28, text = "I\ndream" },
+	-- Of you (15:03 = 15.10s) -> Almost every night (16:23 = 16.77s)
+	{ time = 15.10, duration = 1.62, text = "Of\nyou" },
+	-- Almost every night (16:23 = 16.77s) -> Hopefully (19:29 = 19.97s)
+	{ time = 16.77, duration = 3.15, text = "Almost\nevery night" },
 
-	-- Bait 4 (00:19 - 00:26)
-	{ time = 19.60, duration = 1.15, text = "Hope" },
-	{ time = 20.80, duration = 1.15, text = "fully" },
-	{ time = 22.00, duration = 4.80, text = "I won't\nwake up\nthis time" },
+	-- Hopefully (19:29 = 19.97s) -> I won't wake up this time (22:24 = 22.80s)
+	{ time = 19.97, duration = 2.78, text = "Hopefully" },
+	-- I won't wake up this time (22:24 = 22.80s) -> (28:25 = 28.83s)
+	{ time = 22.80, duration = 5.60, text = "I won't\nwake up\nthis time" },
 
-	-- Outro (00:27 - 00:33)
-	{ time = 27.30, duration = 5.70, text = "I won't\nwake up\nthis time" },
+	-- Outro: I won't wake up this time (28:25 = 28.83s) -> Vid habis (33:28 = 33.93s)
+	{ time = 28.83, duration = 5.05, text = "I won't\nwake up\nthis time" },
 }
 
-local TOTAL_DURATION = 33.5
-local RENDER_STEP_NAME = "SadCinematicCameraLockV6"
+local TOTAL_DURATION = 34.0
+local RENDER_STEP_NAME = "SadCinematicCameraLockV7"
 
 -- ==========================================
 -- VARIABEL STATE
@@ -83,7 +90,7 @@ local titleLabel = Instance.new("TextLabel")
 titleLabel.Size = UDim2.new(1, -35, 0, 28)
 titleLabel.Position = UDim2.new(0, 10, 0, 2)
 titleLabel.BackgroundTransparency = 1
-titleLabel.Text = "Cinematic Mode V6"
+titleLabel.Text = "Cinematic Mode V7"
 titleLabel.TextColor3 = Color3.fromRGB(220, 225, 235)
 titleLabel.Font = Enum.Font.GothamSemibold
 titleLabel.TextSize = 13
@@ -163,7 +170,7 @@ minBtn.MouseButton1Click:Connect(function()
 end)
 
 -- ==========================================
--- FUNGSI TEKS 3D DI ATAS RAMBUT (ANTI-KETUTUPAN)
+-- FUNGSI TEKS 3D DI BELAKANG KARAKTER (SEBAGIAN KETUTUP BADAN)
 -- ==========================================
 local function attachLyricFace(part, faceEnum)
 	local gui = Instance.new("SurfaceGui")
@@ -185,8 +192,8 @@ local function attachLyricFace(part, faceEnum)
 	shadowLabel.TextTransparency = 1
 	shadowLabel.Font = Enum.Font.Antique
 	shadowLabel.TextScaled = true
-	shadowLabel.TextYAlignment = Enum.TextYAlignment.Bottom
-	shadowLabel.LineHeight = 0.85
+	shadowLabel.TextYAlignment = Enum.TextYAlignment.Center
+	shadowLabel.LineHeight = 0.88
 	shadowLabel.Parent = gui
 
 	local mainLabel = Instance.new("TextLabel")
@@ -198,8 +205,8 @@ local function attachLyricFace(part, faceEnum)
 	mainLabel.TextTransparency = 1
 	mainLabel.Font = Enum.Font.Antique
 	mainLabel.TextScaled = true
-	mainLabel.TextYAlignment = Enum.TextYAlignment.Bottom
-	mainLabel.LineHeight = 0.85
+	mainLabel.TextYAlignment = Enum.TextYAlignment.Center
+	mainLabel.LineHeight = 0.88
 	mainLabel.Parent = gui
 
 	local strokeUI = Instance.new("UIStroke")
@@ -214,7 +221,7 @@ end
 local function create3DTextBoard()
 	local part = Instance.new("Part")
 	part.Name = "Cinematic3DLyricBoard"
-	part.Size = Vector3.new(15, 11, 0.05)
+	part.Size = Vector3.new(15, 11.5, 0.05)
 	part.Anchored = true
 	part.CanCollide = false
 	part.CanQuery = false
@@ -235,13 +242,12 @@ local function showLyricLine(faceUI, text, duration)
 	faceUI.main.Text = text
 	faceUI.shadow.Text = text
 
-	-- Muncul cepat (0.06s) supaya tidak terasa telat seperti di video referensi
-	local fadeInInfo = TweenInfo.new(0.06, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+	local fadeInInfo = TweenInfo.new(0.05, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 	TweenService:Create(faceUI.main, fadeInInfo, { TextTransparency = 0 }):Play()
 	TweenService:Create(faceUI.shadow, fadeInInfo, { TextTransparency = 0.45 }):Play()
 	TweenService:Create(faceUI.stroke, fadeInInfo, { Transparency = 0.2 }):Play()
 
-	local fadeOutTime = 0.12
+	local fadeOutTime = 0.10
 	local holdTime = math.max(0.05, duration - fadeOutTime)
 
 	local t = task.delay(holdTime, function()
@@ -280,7 +286,7 @@ local function stopCinematic()
 
 	playBtn.Text = "PLAY CINEMATIC"
 	playBtn.BackgroundColor3 = Color3.fromRGB(52, 85, 135)
-	titleLabel.Text = "Cinematic Mode V6"
+	titleLabel.Text = "Cinematic Mode V7"
 
 	for _, t in ipairs(activeTasks) do
 		task.cancel(t)
@@ -367,12 +373,13 @@ local function beginSequence()
 		local anchorCF = CFrame.new(hrp.Position) * (baseCFrame - baseCFrame.Position)
 
 		local swayX = math.sin(elapsed * 0.42) * 2.0
-		local camPos = (anchorCF * CFrame.new(swayX, 2.2, -11.5)).Position
-		local lookTarget = (anchorCF * CFrame.new(0, 2.6, 0)).Position
+		local camPos = (anchorCF * CFrame.new(swayX, 2.0, -11.5)).Position
+		local lookTarget = (anchorCF * CFrame.new(0, 2.2, 0)).Position
 		camera.CFrame = CFrame.lookAt(camPos, lookTarget)
 
+		-- Posisi Y = 3.8 + Center supaya sebagian teks ketutup badan & kepala karakter (efek 3D di belakang)
 		if textPart then
-			local boardPos = (anchorCF * CFrame.new(0, 7.4, 4.5)).Position
+			local boardPos = (anchorCF * CFrame.new(0, 3.8, 4.5)).Position
 			textPart.CFrame = CFrame.lookAt(boardPos, boardPos + anchorCF.LookVector)
 		end
 	end)
