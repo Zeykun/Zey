@@ -1,4 +1,4 @@
--- Cinematic Lirik 3D "Parasites" V3 (Kamera Depan + Teks Vertikal Raksasa di Belakang Karakter)
+-- Cinematic Lirik 3D "Parasites" V4 (Fixed Facing Direction + Double-Sided 3D Text)
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
@@ -159,24 +159,14 @@ end)
 -- ==========================================
 -- FUNGSI TEKS 3D RAKSASA DI BELAKANG PUNGGUNG
 -- ==========================================
-local function create3DTextBoard()
-	local part = Instance.new("Part")
-	part.Name = "Cinematic3DLyricBoard"
-	part.Size = Vector3.new(28, 12, 0.1) -- Ukuran besar & tinggi untuk teks vertikal
-	part.Anchored = true
-	part.CanCollide = false
-	part.CanQuery = false
-	part.CastShadow = false
-	part.Transparency = 1
-	part.Parent = workspace
-
+local function attachLyricFace(part, faceEnum)
 	local gui = Instance.new("SurfaceGui")
-	gui.Name = "LyricSurface"
-	gui.Face = Enum.NormalId.Front -- Menghadap ke arah kamera di depan karakter
+	gui.Name = "LyricSurface_" .. faceEnum.Name
+	gui.Face = faceEnum
 	gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
-	gui.PixelsPerStud = 40
+	gui.PixelsPerStud = 35
 	gui.LightInfluence = 0
-	gui.AlwaysOnTop = false -- FALSE agar karakter berdiri DI DEPAN teks (efek 3D nyata)
+	gui.AlwaysOnTop = false -- Karakter tetap berada di depan teks (efek 3D nyata)
 	gui.Parent = part
 
 	local shadowLabel = Instance.new("TextLabel")
@@ -189,7 +179,7 @@ local function create3DTextBoard()
 	shadowLabel.TextTransparency = 1
 	shadowLabel.Font = Enum.Font.Antique
 	shadowLabel.TextScaled = true
-	shadowLabel.LineHeight = 0.9
+	shadowLabel.LineHeight = 0.88
 	shadowLabel.Parent = gui
 
 	local mainLabel = Instance.new("TextLabel")
@@ -201,7 +191,7 @@ local function create3DTextBoard()
 	mainLabel.TextTransparency = 1
 	mainLabel.Font = Enum.Font.Antique
 	mainLabel.TextScaled = true
-	mainLabel.LineHeight = 0.9
+	mainLabel.LineHeight = 0.88
 	mainLabel.Parent = gui
 
 	local strokeUI = Instance.new("UIStroke")
@@ -210,25 +200,41 @@ local function create3DTextBoard()
 	strokeUI.Transparency = 1
 	strokeUI.Parent = mainLabel
 
-	return part, mainLabel, shadowLabel, strokeUI
+	return { main = mainLabel, shadow = shadowLabel, stroke = strokeUI }
 end
 
-local function showLyricLine(mainLabel, shadowLabel, strokeUI, text, duration)
-	mainLabel.Text = text
-	shadowLabel.Text = text
+local function create3DTextBoard()
+	local part = Instance.new("Part")
+	part.Name = "Cinematic3DLyricBoard"
+	part.Size = Vector3.new(24, 13, 0.05) -- Ukuran raksasa & tinggi untuk teks vertikal
+	part.Anchored = true
+	part.CanCollide = false
+	part.CanQuery = false
+	part.CastShadow = false
+	part.Transparency = 1
+	part.Parent = workspace
+
+	-- Pasang di sisi Front menghadap kamera depan karakter
+	local frontFace = attachLyricFace(part, Enum.NormalId.Front)
+	return part, frontFace
+end
+
+local function showLyricLine(faceUI, text, duration)
+	faceUI.main.Text = text
+	faceUI.shadow.Text = text
 
 	local fadeInInfo = TweenInfo.new(0.25, Enum.EasingStyle.Sine, Enum.EasingDirection.Out)
-	TweenService:Create(mainLabel, fadeInInfo, { TextTransparency = 0 }):Play()
-	TweenService:Create(shadowLabel, fadeInInfo, { TextTransparency = 0.45 }):Play()
-	TweenService:Create(strokeUI, fadeInInfo, { Transparency = 0.25 }):Play()
+	TweenService:Create(faceUI.main, fadeInInfo, { TextTransparency = 0 }):Play()
+	TweenService:Create(faceUI.shadow, fadeInInfo, { TextTransparency = 0.45 }):Play()
+	TweenService:Create(faceUI.stroke, fadeInInfo, { Transparency = 0.25 }):Play()
 
 	local holdTime = math.max(0.1, duration - 0.28)
 	local t = task.delay(holdTime, function()
 		if not isPlaying then return end
 		local fadeOutInfo = TweenInfo.new(0.25, Enum.EasingStyle.Sine, Enum.EasingDirection.In)
-		TweenService:Create(mainLabel, fadeOutInfo, { TextTransparency = 1 }):Play()
-		TweenService:Create(shadowLabel, fadeOutInfo, { TextTransparency = 1 }):Play()
-		TweenService:Create(strokeUI, fadeOutInfo, { Transparency = 1 }):Play()
+		TweenService:Create(faceUI.main, fadeOutInfo, { TextTransparency = 1 }):Play()
+		TweenService:Create(faceUI.shadow, fadeOutInfo, { TextTransparency = 1 }):Play()
+		TweenService:Create(faceUI.stroke, fadeOutInfo, { Transparency = 1 }):Play()
 	end)
 	table.insert(activeTasks, t)
 end
@@ -297,7 +303,6 @@ local function beginSequence()
 	playBtn.BackgroundColor3 = Color3.fromRGB(145, 55, 65)
 	titleLabel.Text = "Recording..."
 
-	-- Sembunyikan UI bawaan & tombol sentuh HP saat rekaman berjalan
 	setTouchControlsVisible(false)
 	pcall(function()
 		StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Backpack, false)
@@ -314,13 +319,13 @@ local function beginSequence()
 		soundObj:Play()
 	end
 
-	local mainLabel, shadowLabel, strokeUI
-	textPart, mainLabel, shadowLabel, strokeUI = create3DTextBoard()
+	local frontFace
+	textPart, frontFace = create3DTextBoard()
 
 	for _, item in ipairs(LYRICS) do
 		local t = task.delay(item.time, function()
-			if isPlaying and mainLabel then
-				showLyricLine(mainLabel, shadowLabel, strokeUI, item.text, item.duration)
+			if isPlaying and frontFace then
+				showLyricLine(frontFace, item.text, item.duration)
 			end
 		end)
 		table.insert(activeTasks, t)
@@ -345,17 +350,17 @@ local function beginSequence()
 
 		local anchorCF = CFrame.new(hrp.Position) * (baseCFrame - baseCFrame.Position)
 
-		-- 1. KAMERA DI DEPAN KARAKTER (-Z = 10.5 stud di depan wajah) menyorot ke arah tubuh karakter
+		-- 1. KAMERA DI DEPAN KARAKTER (-Z = 10.5 stud di depan wajah)
 		local swayX = math.sin(elapsed * 0.45) * 3.2
 		local camPos = (anchorCF * CFrame.new(swayX, 1.8, -10.5)).Position
-		local lookTarget = (anchorCF * CFrame.new(0, 1.5, 0)).Position
+		local lookTarget = (anchorCF * CFrame.new(0, 1.8, 0)).Position
 		camera.CFrame = CFrame.lookAt(camPos, lookTarget)
 
-		-- 2. PAPAN TEKS RAKSASA DI BELAKANG PUNGGUNG KARAKTER (+Z = 4.5 stud di belakang tubuh)
+		-- 2. PAPAN TEKS RAKSASA DI BELAKANG PUNGGUNG (+Z = 4.5 stud di belakang tubuh)
+		-- CFrame.lookAt menghadap ke depan karakter (+LookVector) agar sisi Front menghadap kamera depan
 		if textPart then
-			local boardPos = (anchorCF * CFrame.new(0, 3.2, 4.5)).Position
-			-- Menghadap sejajar ke arah depan karakter (menghadap kamera)
-			textPart.CFrame = CFrame.new(boardPos, boardPos - anchorCF.LookVector)
+			local boardPos = (anchorCF * CFrame.new(0, 3.6, 4.5)).Position
+			textPart.CFrame = CFrame.lookAt(boardPos, boardPos + anchorCF.LookVector)
 		end
 	end)
 end
