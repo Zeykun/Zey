@@ -1,1728 +1,395 @@
--- =================================================================
--- MULTI-BOT AVATAR SPAWNER V19.5 (GABUNGAN 10 PART)
--- Tempel Part 1 sampai Part 10 secara berurutan menjadi 1 file utuh
--- =================================================================
-
--- [PART 1/10: SERVICES, PEMBERSIHAN & STATE GLOBAL]
+-- Cinematic Lirik 3D "Parasites" + Delay Timer (Universal Client-Side)
 local Players = game:GetService("Players")
-local UserService = game:GetService("UserService")
-local LocalizationService = game:GetService("LocalizationService")
-local HttpService = game:GetService("HttpService")
-local UserInputService = game:GetService("UserInputService")
 local RunService = game:GetService("RunService")
-local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local StarterPack = game:GetService("StarterPack")
-local StarterPlayer = game:GetService("StarterPlayer")
+local TweenService = game:GetService("TweenService")
+local StarterGui = game:GetService("StarterGui")
 
 local player = Players.LocalPlayer
-local playerGui = player:WaitForChild("PlayerGui")
+local camera = workspace.CurrentCamera
 
--- Bersihkan GUI dan Bot lama jika script di-execute ulang
-if playerGui:FindFirstChild("AvatarBotGUI") then
-	playerGui.AvatarBotGUI:Destroy()
-end
+-- ==========================================
+-- DATA LIRIK & TIMING (Lagu: Parasites)
+-- ==========================================
+local LYRICS = {
+	{ time = 0.2,  duration = 0.8, text = "My" },
+	{ time = 1.1,  duration = 0.8, text = "Head" },
+	{ time = 2.0,  duration = 0.8, text = "Is" },
+	{ time = 2.9,  duration = 3.2, text = "Filled with parasites" },
 
-for _, obj in ipairs(workspace:GetChildren()) do
-	if obj.Name:match("^ClientAvatarBot_" .. player.Name) then
-		obj:Destroy()
-	end
-end
+	{ time = 7.0,  duration = 0.8, text = "Black" },
+	{ time = 7.9,  duration = 0.8, text = "Holes" },
+	{ time = 8.8,  duration = 3.5, text = "Cover up my eyes" },
 
--- Tabel State Utama
-local Bots = {}
-local botCounter = 0
-local selectedBotId = nil
-local animTime = 0
-local jumpConn = nil
+	{ time = 13.0, duration = 0.9, text = "I dream" },
+	{ time = 14.0, duration = 0.9, text = "Of you" },
+	{ time = 15.0, duration = 3.5, text = "Almost every night" },
 
--- State Player Emote & Cinematic
-local currentPlayerEmoteTrack = nil
-local currentPlayerEmoteId = ""
-local cinematicModeEnabled = false
+	{ time = 19.2, duration = 0.8, text = "Hope" },
+	{ time = 20.1, duration = 0.9, text = "fully" },
+	{ time = 21.1, duration = 4.5, text = "I won't wake up this time" },
 
--- Sistem Simpan Permanen Preset Username (writefile / readfile)
-local PRESET_FILE = "MultiBot_Presets_V19.json"
-local SavedPresets = {
-	"Roblox",
-	"Builderman",
-	"Shedletsky",
-	"Stickmasterluke"
+	{ time = 27.5, duration = 5.0, text = "I won't wake up this time" },
 }
 
-local function loadSavedPresets()
-	if isfile and readfile then
-		pcall(function()
-			if isfile(PRESET_FILE) then
-				local raw = readfile(PRESET_FILE)
-				local decoded = HttpService:JSONDecode(raw)
-				if type(decoded) == "table" and #decoded > 0 then
-					SavedPresets = decoded
-				end
-			end
-		end)
-	end
-end
-
-local function savePresetsToFile()
-	if writefile then
-		pcall(function()
-			local encoded = HttpService:JSONEncode(SavedPresets)
-			writefile(PRESET_FILE, encoded)
-		end)
-	end
-end
-
-loadSavedPresets()
-
-local FlagList = {"", "🇮🇩", "🇲🇾", "🇸🇬", "🇵🇭", "🇹🇭", "🇯🇵", "🇰🇷", "🇺🇸", "🇬🇧", "🇧🇷"}
-
--- [PART 2/5: DATABASE EMOTE (40 POSE + 40 DANCE), FORMASI & CARRY]
-local EmoteDatabase = {
-	Pose = {
-		{ Name = "💑 Couple Lean Back", Id = "rbxassetid://507766388" },
-		{ Name = "💑 Couple Side Stand", Id = "rbxassetid://2506281703" },
-		{ Name = "💑 Couple Hold Hand Pose", Id = "rbxassetid://3337994105" },
-		{ Name = "💑 Couple Hug Ready", Id = "rbxassetid://3333499508" },
-		{ Name = "💑 Couple Shy Pose", Id = "rbxassetid://3338010159" },
-		{ Name = "💑 Couple Heart Gesture", Id = "rbxassetid://4841397952" },
-		{ Name = "💑 Couple Relax Sit", Id = "rbxassetid://2506281703" },
-		{ Name = "💑 Couple Cool Lean", Id = "rbxassetid://5915693819" },
-		{ Name = "💑 Couple Cute Wave", Id = "rbxassetid://507770239" },
-		{ Name = "💑 Couple Salute", Id = "rbxassetid://3360689775" },
-		{ Name = "🧘 Sit Ground", Id = "rbxassetid://2506281703" },
-		{ Name = "😎 Hero Pose", Id = "rbxassetid://3333499508" },
-		{ Name = "🫡 Salute Pose", Id = "rbxassetid://3360689775" },
-		{ Name = "👋 Friendly Wave", Id = "rbxassetid://507770239" },
-		{ Name = "👉 Point Pose", Id = "rbxassetid://507770453" },
-		{ Name = "😂 Laugh Pose", Id = "rbxassetid://507770818" },
-		{ Name = "🎉 Cheer Pose", Id = "rbxassetid://507770677" },
-		{ Name = "🤷 Shrug Pose", Id = "rbxassetid://3360692915" },
-		{ Name = "🤦 Facepalm / Tilt", Id = "rbxassetid://3360686498" },
-		{ Name = "🛌 Sleep / Lie Pose", Id = "rbxassetid://4686925579" },
-		{ Name = "💪 Flex Pose", Id = "rbxassetid://3338025566" },
-		{ Name = "🤔 Thinking Pose", Id = "rbxassetid://3716468774" },
-		{ Name = "🙏 Pray / Bow Pose", Id = "rbxassetid://3338042785" },
-		{ Name = "👑 Royal Stand", Id = "rbxassetid://5915714366" },
-		{ Name = "🥷 Ninja Crouch", Id = "rbxassetid://5915648917" },
-		{ Name = "🎸 Air Guitar Pose", Id = "rbxassetid://3695333486" },
-		{ Name = "📸 Selfie Pose", Id = "rbxassetid://3994127840" },
-		{ Name = "🕺 Stylish Idle", Id = "rbxassetid://5918726674" },
-		{ Name = "🧍 Toy Idle Pose", Id = "rbxassetid://782841498" },
-		{ Name = "🧟 Zombie Idle Pose", Id = "rbxassetid://616158929" },
-		{ Name = "🧛 Vampire Idle Pose", Id = "rbxassetid://1083445855" },
-		{ Name = "🤖 Robot Idle Pose", Id = "rbxassetid://616088211" },
-		{ Name = "🤠 Cowboy Idle Pose", Id = "rbxassetid://1014390418" },
-		{ Name = "🧜 Levitate Float", Id = "rbxassetid://616006778" },
-		{ Name = "🦍 Gorilla Stance", Id = "rbxassetid://891621366" },
-		{ Name = "🐱 Cat Stretch Pose", Id = "rbxassetid://3338066331" },
-		{ Name = "✌️ Peace Sign Pose", Id = "rbxassetid://4841405708" },
-		{ Name = "🙌 Hands Up Pose", Id = "rbxassetid://4841407203" },
-		{ Name = "🛡️ Guard Stance", Id = "rbxassetid://656117400" },
-		{ Name = "✨ Idol Pose", Id = "rbxassetid://4049037604" }
-	},
-	Dance = {
-		{ Name = "🔥 Classic Dance 1", Id = "rbxassetid://507771019" },
-		{ Name = "🔥 Classic Dance 2", Id = "rbxassetid://507776043" },
-		{ Name = "🔥 Classic Dance 3", Id = "rbxassetid://507777268" },
-		{ Name = "🔥 Floss / Swing", Id = "rbxassetid://5917459365" },
-		{ Name = "🔥 Hype / Trendy 1", Id = "rbxassetid://3333432454" },
-		{ Name = "🔥 Shuffle Dance", Id = "rbxassetid://4555782893" },
-		{ Name = "🔥 Groove Vibe", Id = "rbxassetid://4555808220" },
-		{ Name = "🔥 Party Jump", Id = "rbxassetid://3333136415" },
-		{ Name = "🔥 Pop Star Dance", Id = "rbxassetid://5918728267" },
-		{ Name = "🔥 Breakdance Spin", Id = "rbxassetid://5915690960" },
-		{ Name = "🔥 Robot Dance", Id = "rbxassetid://3338025566" },
-		{ Name = "🔥 Disco Fever", Id = "rbxassetid://4841403964" },
-		{ Name = "🔥 Hip Hop Bounce", Id = "rbxassetid://4841401869" },
-		{ Name = "🔥 Moonwalk Glide", Id = "rbxassetid://3695300085" },
-		{ Name = "🔥 Vibe Wave", Id = "rbxassetid://4049551434" },
-		{ Name = "🔥 Club Dance", Id = "rbxassetid://4212455378" },
-		{ Name = "🔥 Side Step Viral", Id = "rbxassetid://4390121805" },
-		{ Name = "🔥 Happy Hop", Id = "rbxassetid://4641985101" },
-		{ Name = "🔥 Energetic Spin", Id = "rbxassetid://4849495710" },
-		{ Name = "🔥 Smooth Slide", Id = "rbxassetid://5104344710" },
-		{ Name = "🔥 Samba Rhythm", Id = "rbxassetid://5915779043" },
-		{ Name = "🔥 Salsa Step", Id = "rbxassetid://5915781665" },
-		{ Name = "🔥 Funky Groove", Id = "rbxassetid://5917570207" },
-		{ Name = "🔥 Twist Dance", Id = "rbxassetid://6862001787" },
-		{ Name = "🔥 Clap Rhythm", Id = "rbxassetid://6865011755" },
-		{ Name = "🔥 Bounce Beat", Id = "rbxassetid://7198989668" },
-		{ Name = "🔥 Idol Choreo 1", Id = "rbxassetid://7405172686" },
-		{ Name = "🔥 Idol Choreo 2", Id = "rbxassetid://7465981288" },
-		{ Name = "🔥 TikTok Vibe 1", Id = "rbxassetid://10214311282" },
-		{ Name = "🔥 TikTok Vibe 2", Id = "rbxassetid://10714010337" },
-		{ Name = "🔥 TikTok Vibe 3", Id = "rbxassetid://10714347256" },
-		{ Name = "🔥 Viral Spin 4", Id = "rbxassetid://10714372526" },
-		{ Name = "🔥 Viral Step 5", Id = "rbxassetid://11444443576" },
-		{ Name = "🔥 Street Dance", Id = "rbxassetid://12507085924" },
-		{ Name = "🔥 Electro Shuffle", Id = "rbxassetid://13001889394" },
-		{ Name = "🔥 Victory Dance", Id = "rbxassetid://14352343065" },
-		{ Name = "🔥 Freestyle Flow", Id = "rbxassetid://14548619594" },
-		{ Name = "🔥 Beat Drop", Id = "rbxassetid://15609995579" },
-		{ Name = "🔥 Chill Sway", Id = "rbxassetid://16553163212" },
-		{ Name = "🔥 Finale Dance", Id = "rbxassetid://17360699557" }
-	},
-	Scanned = {}
-}
-
-local FormationPresets = {
-	{
-		Id = "RightSide", Name = "1. Samping Kanan",
-		GetOffset = function(d, slot) return CFrame.new(d + (slot * 2.5), 0, 0) end, YawOffset = 0
-	},
-	{
-		Id = "LeftSide", Name = "2. Samping Kiri",
-		GetOffset = function(d, slot) return CFrame.new(-(d + (slot * 2.5)), 0, 0) end, YawOffset = 0
-	},
-	{
-		Id = "BackLine", Name = "3. Baris Belakang",
-		GetOffset = function(d, slot)
-			local side = ((slot % 2 == 0) and 1 or -1) * math.ceil(slot / 2) * 2.8
-			return CFrame.new(side, 0, d)
-		end, YawOffset = 0
-	},
-	{
-		Id = "FrontLine", Name = "4. Baris Depan",
-		GetOffset = function(d, slot)
-			local side = ((slot % 2 == 0) and 1 or -1) * math.ceil(slot / 2) * 2.8
-			return CFrame.new(side, 0, -d)
-		end, YawOffset = 0
-	},
-	{
-		Id = "FaceToFace", Name = "5. Berhadapan",
-		GetOffset = function(d, slot)
-			local side = ((slot % 2 == 0) and 1 or -1) * math.ceil(slot / 2) * 2.8
-			return CFrame.new(side, 0, -d)
-		end, YawOffset = math.rad(180)
-	},
-	{
-		Id = "VShape", Name = "6. Formasi Huruf V",
-		GetOffset = function(d, slot)
-			local dir = (slot % 2 == 0) and 1 or -1
-			local tier = math.ceil(slot / 2)
-			return CFrame.new(dir * (d * 0.7 + tier * 2.2), 0, (d * 0.7) + (tier * 2.2))
-		end, YawOffset = 0
-	},
-	{
-		Id = "Circle", Name = "7. Melingkar (Orbit)",
-		GetOffset = function(d, slot)
-			local rad = math.rad((slot * 45) % 360)
-			return CFrame.new(math.sin(rad) * d, 0, math.cos(rad) * d)
-		end, YawOffset = 0
-	}
-}
-
-local CarryPresets = {
-	{
-		Id = "Piggyback", Name = "1. Gendong Punggung (Piggyback)",
-		BaseOffset = CFrame.new(0, 0.75, 1.3), BotTrack = "Sit",
-		UpdateMotion = function(t, isMoving)
-			local bobY = isMoving and math.sin(t * 11) * 0.08 or math.sin(t * 2.5) * 0.02
-			return CFrame.new(0, 0.75 + bobY, 1.3)
-		end
-	},
-	{
-		Id = "Bridal", Name = "2. Gendong Depan (Bridal Carry)",
-		BaseOffset = CFrame.new(0, 0.5, -1.55) * CFrame.Angles(0, math.rad(90), 0), BotTrack = "Sit",
-		UpdateMotion = function(t, isMoving)
-			local swayY = isMoving and math.sin(t * 10) * 0.06 or math.sin(t * 2.2) * 0.02
-			return CFrame.new(0, 0.5 + swayY, -1.55) * CFrame.Angles(0, math.rad(90), 0)
-		end
-	},
-	{
-		Id = "HandHolding", Name = "3. Gandeng Tangan (Side by Side)",
-		BaseOffset = CFrame.new(2.35, 0, 0), BotTrack = "DynamicWalk",
-		UpdateMotion = function() return CFrame.new(2.35, 0, 0) end
-	},
-	{
-		Id = "ShoulderRide", Name = "4. Duduk di Bahu (Shoulder Ride)",
-		BaseOffset = CFrame.new(0, 2.55, 0.05), BotTrack = "Sit",
-		UpdateMotion = function(t, isMoving)
-			local bounce = isMoving and math.sin(t * 11) * 0.08 or math.sin(t * 2.5) * 0.02
-			return CFrame.new(0, 2.55 + bounce, 0.05)
-		end
-	},
-	{
-		Id = "Fireman", Name = "5. Panggul di Bahu (Fireman)",
-		BaseOffset = CFrame.new(1.25, 1.85, -0.1) * CFrame.Angles(math.rad(-90), 0, 0), BotTrack = "Idle",
-		UpdateMotion = function(t, isMoving)
-			local bob = isMoving and math.sin(t * 11) * 0.07 or 0
-			return CFrame.new(1.25, 1.85 + bob, -0.1) * CFrame.Angles(math.rad(-90), 0, 0)
-		end
-	},
-	{
-		Id = "SideHug", Name = "6. Gendong Samping Pinggang",
-		BaseOffset = CFrame.new(1.6, 0.55, -0.25) * CFrame.Angles(0, math.rad(-80), 0), BotTrack = "Sit",
-		UpdateMotion = function(t, isMoving)
-			local bob = isMoving and math.sin(t * 10) * 0.06 or 0
-			return CFrame.new(1.6, 0.55 + bob, -0.25) * CFrame.Angles(0, math.rad(-80), 0)
-		end
-	},
-	{
-		Id = "BackHug", Name = "7. Peluk / Ikut dari Belakang",
-		BaseOffset = CFrame.new(0, 0, 1.25), BotTrack = "DynamicWalk",
-		UpdateMotion = function() return CFrame.new(0, 0, 1.25) end
-	},
-	{
-		Id = "HeadSit", Name = "8. Duduk Santai di Kepala",
-		BaseOffset = CFrame.new(0, 3.35, 0), BotTrack = "Sit",
-		UpdateMotion = function(t, isMoving)
-			local bob = isMoving and math.sin(t * 11) * 0.06 or 0
-			return CFrame.new(0, 3.35 + bob, 0)
-		end
-	}
-}
-
--- [PART 3/5: NAMETAG, FISIKA, ANIMASI, EMOTE PLAYER/BOT & SCAN MAP]
-local function countryCodeToFlag(code)
-	if not code or #code ~= 2 then return "" end
-	code = string.upper(code)
-	local b1 = string.byte(code, 1) - 65 + 0x1F1E6
-	local b2 = string.byte(code, 2) - 65 + 0x1F1E6
-	local ok, flag = pcall(function() return utf8.char(b1, b2) end)
-	return (ok and flag) or ""
-end
-
-local function attachBotNametag(botData)
-	local botModel = botData and botData.Model
-	if not botModel or not botModel.Parent then return end
-	local head = botModel:FindFirstChild("Head")
-	local hum = botModel:FindFirstChildOfClass("Humanoid")
-	if not head then return end
-
-	if hum then hum.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None end
-	local oldTag = head:FindFirstChild("BotRealNametag")
-	if oldTag then oldTag:Destroy() end
-	if not botData.NametagVisible then return end
-
-	local flagEmoji = FlagList[botData.FlagIndex] or ""
-	local billboard = Instance.new("BillboardGui")
-	billboard.Name = "BotRealNametag"
-	billboard.Adornee = head
-	billboard.Size = UDim2.new(0, 230, 0, 48)
-	billboard.StudsOffset = Vector3.new(0, 2.35, 0)
-	billboard.AlwaysOnTop = false
-	billboard.MaxDistance = 85
-	billboard.Parent = head
-
-	local container = Instance.new("Frame")
-	container.Size = UDim2.new(1, 0, 1, 0)
-	container.BackgroundTransparency = 1
-	container.Parent = billboard
-
-	local topLabel = Instance.new("TextLabel")
-	topLabel.Size = UDim2.new(1, 0, 0, 24)
-	topLabel.Position = UDim2.new(0, 0, 0, 2)
-	topLabel.BackgroundTransparency = 1
-	topLabel.Text = (flagEmoji ~= "") and (flagEmoji .. " " .. botData.DisplayName) or botData.DisplayName
-	topLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
-	topLabel.Font = Enum.Font.GothamBold
-	topLabel.TextSize = 15
-	topLabel.TextStrokeTransparency = 0.25
-	topLabel.TextStrokeColor3 = Color3.fromRGB(15, 18, 25)
-	topLabel.Parent = container
-
-	local subLabel = Instance.new("TextLabel")
-	subLabel.Size = UDim2.new(1, 0, 0, 16)
-	subLabel.Position = UDim2.new(0, 0, 0, 25)
-	subLabel.BackgroundTransparency = 1
-	subLabel.Text = "@" .. botData.RealUsername
-	subLabel.TextColor3 = Color3.fromRGB(215, 225, 240)
-	subLabel.Font = Enum.Font.GothamSemibold
-	subLabel.TextSize = 11
-	subLabel.TextStrokeTransparency = 0.4
-	subLabel.TextStrokeColor3 = Color3.fromRGB(15, 18, 25)
-	subLabel.Parent = container
-end
-
-local function cacheBotParts(botData)
-	table.clear(botData.Parts)
-	if not botData.Model then return end
-	for _, obj in ipairs(botData.Model:GetDescendants()) do
-		if obj:IsA("BasePart") then table.insert(botData.Parts, obj) end
-	end
-end
-
-local function setBotNoCollision(botData)
-	for _, obj in ipairs(botData.Parts) do
-		if obj and obj.Parent then
-			obj.CanCollide = false; obj.CanTouch = false; obj.CanQuery = false; obj.Massless = true
-		end
-	end
-end
-
-local function setBotGroundCollision(botData)
-	for _, obj in ipairs(botData.Parts) do
-		if obj and obj.Parent then
-			obj.CanCollide = false; obj.CanTouch = true; obj.CanQuery = true; obj.Massless = false
-		end
-	end
-	if botData.Model then
-		for _, partName in ipairs({"Torso", "Left Leg", "Right Leg", "UpperTorso", "LowerTorso", "LeftFoot", "RightFoot"}) do
-			local p = botData.Model:FindFirstChild(partName)
-			if p and p:IsA("BasePart") then p.CanCollide = true end
-		end
-	end
-end
-
-local DefaultR15Anims = {
-	Idle = "rbxassetid://507766388", Walk = "rbxassetid://507777826",
-	Run  = "rbxassetid://507767714", Jump = "rbxassetid://507765000",
-	Fall = "rbxassetid://507767968", Sit  = "rbxassetid://2506281703"
-}
-
-local DefaultR6Anims = {
-	Idle = "rbxassetid://180435571", Walk = "rbxassetid://180426354",
-	Run  = "rbxassetid://180426354", Jump = "rbxassetid://125750702",
-	Fall = "rbxassetid://180436148", Sit  = "rbxassetid://178130996"
-}
-
-local IgnoredLocomotionIds = {}
-local function registerIgnoredId(id)
-	if id and id ~= "" then
-		IgnoredLocomotionIds[id] = true
-		local num = id:match("%d+")
-		if num then
-			IgnoredLocomotionIds["rbxassetid://" .. num] = true
-			IgnoredLocomotionIds["http://roblox.com" .. num] = true
-		end
-	end
-end
-
-for _, id in pairs(DefaultR15Anims) do registerIgnoredId(id) end
-for _, id in pairs(DefaultR6Anims) do registerIgnoredId(id) end
-
-local function cachePlayerDefaultAnims(char)
-	if not char then return end
-	local animateScript = char:FindFirstChild("Animate")
-	if animateScript then
-		for _, desc in ipairs(animateScript:GetDescendants()) do
-			if desc:IsA("Animation") then registerIgnoredId(desc.AnimationId) end
-		end
-	end
-end
-
-local function stopPlayerEmote()
-	if currentPlayerEmoteTrack then
-		pcall(function() currentPlayerEmoteTrack:Stop(0.2) end)
-		currentPlayerEmoteTrack = nil
-	end
-	currentPlayerEmoteId = ""
-end
-
-local function playPlayerEmote(animId, statusCallback)
-	local char = player.Character
-	local hum = char and char:FindFirstChildOfClass("Humanoid")
-	local animator = hum and hum:FindFirstChildOfClass("Animator")
-	if not animator then return end
-
-	stopPlayerEmote()
-	local anim = Instance.new("Animation")
-	anim.AnimationId = animId
-	local ok, track = pcall(function() return animator:LoadAnimation(anim) end)
-	if ok and track then
-		track.Priority = Enum.AnimationPriority.Action4
-		track.Looped = true
-		track:Play(0.2)
-		currentPlayerEmoteTrack = track
-		currentPlayerEmoteId = animId
-		if statusCallback then
-			statusCallback("Emote aktif! (Bot Copy Emote otomatis ikut)", Color3.fromRGB(255, 200, 90))
-		end
-	else
-		if statusCallback then
-			statusCallback("Animasi dibatasi map ini, coba yang lain / Scan Map", Color3.fromRGB(255, 110, 110))
-		end
-	end
-end
-
-local function scanMapAnimations(statusCallback)
-	table.clear(EmoteDatabase.Scanned)
-	local seenIds = {}
-	local searchContainers = { workspace, ReplicatedStorage, StarterPack, StarterPlayer }
-
-	for _, container in ipairs(searchContainers) do
-		pcall(function()
-			for _, obj in ipairs(container:GetDescendants()) do
-				if obj:IsA("Animation") and obj.AnimationId ~= "" then
-					local cleanNum = obj.AnimationId:match("%d+")
-					local normId = cleanNum and ("rbxassetid://" .. cleanNum) or obj.AnimationId
-					if not IgnoredLocomotionIds[normId] and not seenIds[normId] then
-						seenIds[normId] = true
-						local label = obj.Name
-						if label == "Animation" and obj.Parent then label = obj.Parent.Name end
-						table.insert(EmoteDatabase.Scanned, { Name = "🔍 " .. label, Id = normId })
-					end
-				end
-			end
-		end)
-	end
-
-	if statusCallback then
-		statusCallback("Scan selesai: " .. #EmoteDatabase.Scanned .. " animasi ditemukan", Color3.fromRGB(110, 235, 165))
-	end
-end
-
-local function stopBotSyncedEmote(botData)
-	for _, track in pairs(botData.SyncedTracks) do
-		if track and track.IsPlaying then track:Stop(0.15) end
-	end
-	botData.CurrentSyncedId = ""
-end
-
-local function stopAllBotTracks(botData)
-	for _, track in pairs(botData.Tracks) do
-		if track and track.IsPlaying then track:Stop(0.15) end
-	end
-	stopBotSyncedEmote(botData)
-	botData.CurrentAnimState = ""
-	botData.IsRunningAnim = false
-end
-
-local function playBotTrack(botData, stateName, speedAdjust)
-	stopBotSyncedEmote(botData)
-	local targetTrack = botData.Tracks[stateName]
-	if not targetTrack then return end
-
-	if botData.CurrentAnimState ~= stateName then
-		for name, track in pairs(botData.Tracks) do
-			if name ~= stateName and track and track.IsPlaying then track:Stop(0.15) end
-		end
-		botData.CurrentAnimState = stateName
-		targetTrack:Play(0.15)
-	end
-	if speedAdjust ~= nil then targetTrack:AdjustSpeed(speedAdjust) end
-end
-
-local function playSyncedEmoteById(botData, animId, speed, timePos, isLooped)
-	local model = botData.Model
-	if not model or not model.Parent then return end
-	local hum = model:FindFirstChildOfClass("Humanoid")
-	local animator = hum and hum:FindFirstChildOfClass("Animator")
-	if not animator then return end
-
-	for _, track in pairs(botData.Tracks) do
-		if track and track.IsPlaying then track:Stop(0.15) end
-	end
-	botData.CurrentAnimState = ""
-	botData.IsRunningAnim = false
-
-	if botData.CurrentSyncedId ~= animId then
-		for id, track in pairs(botData.SyncedTracks) do
-			if id ~= animId and track and track.IsPlaying then track:Stop(0.15) end
-		end
-		local track = botData.SyncedTracks[animId]
-		if not track then
-			local anim = Instance.new("Animation")
-			anim.AnimationId = animId
-			local ok, loaded = pcall(function() return animator:LoadAnimation(anim) end)
-			if ok and loaded then
-				loaded.Priority = Enum.AnimationPriority.Action4
-				botData.SyncedTracks[animId] = loaded
-				track = loaded
-			end
-		end
-		if track then
-			botData.CurrentSyncedId = animId
-			track.Looped = (isLooped ~= nil) and isLooped or true
-			track:Play(0.15)
-			if timePos then pcall(function() track.TimePosition = timePos end) end
-		end
-	end
-
-	local activeTrack = botData.SyncedTracks[animId]
-	if activeTrack then activeTrack:AdjustSpeed(speed or 1) end
-end
-
-local function loadTracksIntoBot(botData, animator, animIds)
-	for state, idStr in pairs(animIds) do
-		local anim = Instance.new("Animation")
-		anim.AnimationId = idStr
-		local okLoad, track = pcall(function() return animator:LoadAnimation(anim) end)
-		if okLoad and track then
-			if botData.Tracks[state] and botData.Tracks[state].IsPlaying then
-				botData.Tracks[state]:Stop(0.1)
-			end
-			track.Looped = true
-			track.Priority = Enum.AnimationPriority.Action4
-			botData.Tracks[state] = track
-		end
-	end
-	botData.CurrentAnimState = ""
-	if botData.Mode == "Idle" then playBotTrack(botData, "Idle", 1) end
-end
-
-local function setupOriginalUserAnimations(botData, desc)
-	table.clear(botData.Tracks)
-	table.clear(botData.SyncedTracks)
-	botData.CurrentAnimState = ""
-	botData.CurrentSyncedId = ""
-	botData.IsRunningAnim = false
-
-	local hum = botData.Model:FindFirstChildOfClass("Humanoid")
-	if not hum then return end
-	local animator = hum:FindFirstChildOfClass("Animator") or Instance.new("Animator", hum)
-
-	local fallback = botData.IsR6 and DefaultR6Anims or DefaultR15Anims
-	local animIds = {}
-	for k, v in pairs(fallback) do animIds[k] = v end
-
-	if desc and not botData.IsR6 then
-		task.spawn(function()
-			local function resolveAssetAnim(assetId, defaultId)
-				if not assetId or assetId == 0 then return defaultId end
-				local okObj, objects = pcall(function() return game:GetObjects("rbxassetid://" .. tostring(assetId)) end)
-				if okObj and objects and objects[1] then
-					local animObj = objects[1]:FindFirstChildWhichIsA("Animation", true)
-					if animObj and animObj.AnimationId ~= "" then return animObj.AnimationId end
-				end
-				return defaultId
-			end
-			animIds.Idle = resolveAssetAnim(desc.IdleAnimation, fallback.Idle)
-			animIds.Walk = resolveAssetAnim(desc.WalkAnimation, fallback.Walk)
-			animIds.Run  = resolveAssetAnim(desc.RunAnimation, fallback.Run)
-			animIds.Jump = resolveAssetAnim(desc.JumpAnimation, fallback.Jump)
-			animIds.Fall = resolveAssetAnim(desc.FallAnimation, fallback.Fall)
-			if botData.Model and botData.Model.Parent and animator and animator.Parent then
-				loadTracksIntoBot(botData, animator, animIds)
-			end
-		end)
-	end
-	loadTracksIntoBot(botData, animator, animIds)
-end
-
-local function updateBotLocomotionAnim(botData, horizSpeed, vertVel, inAir)
-	if inAir then
-		botData.IsRunningAnim = false
-		playBotTrack(botData, vertVel > 1 and "Jump" or "Fall", 1)
-		return
-	end
-	if horizSpeed <= 0.6 then
-		botData.IsRunningAnim = false
-		playBotTrack(botData, "Idle", 1)
-		return
-	end
-	if botData.IsRunningAnim then
-		if horizSpeed < 10.0 then botData.IsRunningAnim = false end
-	else
-		if horizSpeed >= 12.5 then botData.IsRunningAnim = true end
-	end
-	if botData.IsRunningAnim then
-		playBotTrack(botData, "Run", math.clamp(horizSpeed / 16, 0.85, 2.5))
-	else
-		playBotTrack(botData, "Walk", math.clamp(horizSpeed / 11, 0.65, 1.35))
-	end
-end
-
--- [PART 4/5: SPAWNER, MODE CONTROLLER (SOLO EMOTE & CINEMATIC) & RUNTIME LOOP]
-local refreshAllUI
-
-local function getBotFormationSlot(targetBot)
-	local orderedIds = {}
-	for id, b in pairs(Bots) do
-		if b.Model and b.Model.Parent then table.insert(orderedIds, id) end
-	end
-	table.sort(orderedIds)
-	for index, id in ipairs(orderedIds) do
-		if id == targetBot.Id then return index - 1 end
-	end
-	return 0
-end
-
-local function stopBotModes(botData)
-	if not botData then return end
-	botData.Mode = "Idle"
-	botData.ActiveCarry = nil
-	botData.SoloEmoteId = ""
-	table.clear(botData.JumpWaypoints)
-	stopBotSyncedEmote(botData)
-
-	if botData.Model and botData.Model.Parent then
-		local botRoot = botData.Model:FindFirstChild("HumanoidRootPart")
-		local botHum = botData.Model:FindFirstChildOfClass("Humanoid")
-		setBotGroundCollision(botData)
-		if botRoot then
-			botRoot.Anchored = false
-			botRoot.AssemblyLinearVelocity = Vector3.zero
-		end
-		if botHum then
-			botHum.Sit = false
-			botHum.PlatformStand = false
-		end
-		playBotTrack(botData, "Idle", 1)
-	end
-end
-
-local function removeBotById(botId)
-	local botData = Bots[botId]
-	if not botData then return end
-	stopBotModes(botData)
-	stopAllBotTracks(botData)
-	if botData.Model then botData.Model:Destroy() end
-	Bots[botId] = nil
-	if selectedBotId == botId then selectedBotId = nil end
-	if refreshAllUI then refreshAllUI() end
-end
-
-local function activateBotCarry(botData, preset, statusCallback)
-	if not botData or not botData.Model or not botData.Model.Parent then return end
-	local myRoot = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-	local botRoot = botData.Model:FindFirstChild("HumanoidRootPart")
-	local botHum = botData.Model:FindFirstChildOfClass("Humanoid")
-	if not myRoot or not botRoot or not botHum then return end
-
-	stopBotModes(botData)
-	botData.Mode = "Carry"
-	botData.ActiveCarry = preset
-	setBotNoCollision(botData)
-	botHum.Sit = (preset.BotTrack == "Sit")
-	botHum.PlatformStand = false
-	botRoot.Anchored = true
-	botRoot.AssemblyLinearVelocity = Vector3.zero
-	botRoot.CFrame = myRoot.CFrame * preset.BaseOffset
-
-	if preset.BotTrack == "DynamicWalk" then
-		playBotTrack(botData, "Idle", 1)
-	else
-		playBotTrack(botData, preset.BotTrack, 1)
-	end
-	if statusCallback then
-		statusCallback(botData.Username .. ": Carry " .. preset.Name:gsub("^%d+%.%s*", ""), Color3.fromRGB(110, 240, 140))
-	end
-end
-
-local function setBotSoloEmote(botData, animId, emoteName, statusCallback)
-	if not botData or not botData.Model or not botData.Model.Parent then return end
-	stopBotModes(botData)
-	botData.Mode = "SoloEmote"
-	botData.SoloEmoteId = animId
-
-	local botRoot = botData.Model:FindFirstChild("HumanoidRootPart")
-	local botHum = botData.Model:FindFirstChildOfClass("Humanoid")
-	setBotGroundCollision(botData)
-	if botRoot then
-		botRoot.Anchored = false
-		botRoot.AssemblyLinearVelocity = Vector3.zero
-	end
-	if botHum then
-		botHum.Sit = false
-		botHum.PlatformStand = false
-	end
-
-	playSyncedEmoteById(botData, animId, 1, 0, true)
-	if statusCallback then
-		statusCallback(botData.Username .. ": Emote " .. (emoteName or ""), Color3.fromRGB(220, 165, 255))
-	end
-end
-
-local function setBotFollowMode(botData, enable, statusCallback)
-	if not botData or not botData.Model or not botData.Model.Parent then return end
-	if enable then
-		stopBotModes(botData)
-		botData.Mode = "Follow"
-		local myRoot = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-		local botRoot = botData.Model:FindFirstChild("HumanoidRootPart")
-		local botHum = botData.Model:FindFirstChildOfClass("Humanoid")
-		setBotGroundCollision(botData)
-		if botRoot then botRoot.Anchored = false; botRoot.AssemblyLinearVelocity = Vector3.zero end
-		if botHum then botHum.Sit = false; botHum.PlatformStand = false; if botData.IsR6 then botHum.HipHeight = 0 end end
-		local slot = getBotFormationSlot(botData)
-		local fPreset = FormationPresets[botData.FollowFormationIndex] or FormationPresets[1]
-		if myRoot and botRoot and (botRoot.Position - myRoot.Position).Magnitude > 65 then
-			botData.Model:PivotTo(myRoot.CFrame * fPreset.GetOffset(botData.FollowDist, slot) + Vector3.new(0, 1.5, 0))
-		end
-		playBotTrack(botData, "Idle", 1)
-		if statusCallback then
-			statusCallback(string.format("%s: Follow (%.1f stud)", botData.Username, botData.FollowDist), Color3.fromRGB(95, 205, 255))
-		end
-	else
-		stopBotModes(botData)
-		if statusCallback then statusCallback(botData.Username .. ": Diam", Color3.fromRGB(175, 190, 215)) end
-	end
-end
-
-local function setBotSyncEmoteMode(botData, enable, statusCallback)
-	if not botData or not botData.Model or not botData.Model.Parent then return end
-	if enable then
-		stopBotModes(botData)
-		botData.Mode = "SyncEmote"
-		local myRoot = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-		local botRoot = botData.Model:FindFirstChild("HumanoidRootPart")
-		local botHum = botData.Model:FindFirstChildOfClass("Humanoid")
-		setBotGroundCollision(botData)
-		if botRoot then botRoot.Anchored = false; botRoot.AssemblyLinearVelocity = Vector3.zero end
-		if botHum then botHum.Sit = false; botHum.PlatformStand = false; if botData.IsR6 then botHum.HipHeight = 0 end end
-		local slot = getBotFormationSlot(botData)
-		local formation = FormationPresets[botData.FormationIndex] or FormationPresets[1]
-		if myRoot and botRoot then
-			botData.Model:PivotTo(myRoot.CFrame * formation.GetOffset(botData.FormationDist, slot) * CFrame.Angles(0, formation.YawOffset, 0))
-		end
-		if statusCallback then
-			statusCallback(botData.Username .. ": Copy Emote ON", Color3.fromRGB(255, 185, 75))
-		end
-	else
-		stopBotModes(botData)
-		if statusCallback then statusCallback(botData.Username .. ": Diam", Color3.fromRGB(175, 190, 215)) end
-	end
-end
-
--- Helper Cinematic Detection (Memastikan Bot terdaftar sebagai rig aktif dengan Touch & Query aktif di Workspace)
-local function applyCinematicCompatibility(botData)
-	if not botData or not botData.Model or not botData.Model.Parent then return end
-	setBotGroundCollision(botData)
-	local botRoot = botData.Model:FindFirstChild("HumanoidRootPart")
-	local botHum = botData.Model:FindFirstChildOfClass("Humanoid")
-	if botRoot then
-		botRoot.CanTouch = true
-		botRoot.CanQuery = true
-	end
-	if botHum then
-		botHum.PlatformStand = false
-	end
-end
-
-local function setCinematicDetection(enable, statusCallback)
-	cinematicModeEnabled = enable
-	for _, botData in pairs(Bots) do
-		if botData.Model and botData.Model.Parent then
-			applyCinematicCompatibility(botData)
-		end
-	end
-	if statusCallback then
-		statusCallback(
-			enable and "Cinematic ON: Bot siap masuk zona kamera map" or "Cinematic OFF",
-			enable and Color3.fromRGB(110, 240, 175) or Color3.fromRGB(175, 190, 215)
-		)
-	end
-end
-
-local function spawnAvatarSlot(botData, statusCallback)
-	if botData.IsSpawning then return end
-	local username = botData.Username
-	if not username or username:match("^%s*$") then return end
-
-	botData.IsSpawning = true
-	if statusCallback then statusCallback("Memuat " .. username .. "...", Color3.fromRGB(255, 210, 90)) end
-
-	task.spawn(function()
-		local successId, userId = pcall(function() return Players:GetUserIdFromNameAsync(username) end)
-		if not successId or not userId then
-			botData.IsSpawning = false
-			if statusCallback then statusCallback("Username tidak ditemukan!", Color3.fromRGB(255, 100, 100)) end
-			return
-		end
-
-		local okDesc, desc = pcall(function() return Players:GetHumanoidDescriptionFromUserId(userId) end)
-		local botModel = nil
-		if okDesc and desc then
-			local okC, created = pcall(function() return Players:CreateHumanoidModelFromDescription(desc, Enum.HumanoidRigType.R15) end)
-			if okC and created then botModel = created end
-		end
-		if not botModel then
-			local okF, fallback = pcall(function() return Players:CreateHumanoidModelFromUserId(userId) end)
-			if okF and fallback then botModel = fallback end
-		end
-		if not botModel then
-			botData.IsSpawning = false
-			if statusCallback then statusCallback("Gagal memuat avatar!", Color3.fromRGB(255, 100, 100)) end
-			return
-		end
-
-		stopBotModes(botData)
-		stopAllBotTracks(botData)
-		if botData.Model then botData.Model:Destroy() end
-
-		botModel.Name = "ClientAvatarBot_" .. player.Name .. "_" .. tostring(botData.Id)
-		local botHum = botModel:FindFirstChildOfClass("Humanoid")
-		local botRoot = botModel:FindFirstChild("HumanoidRootPart")
-		botData.IsR6 = (botHum and botHum.RigType == Enum.HumanoidRigType.R6) or (botModel:FindFirstChild("Torso") ~= nil)
-
-		if botHum then
-			botHum.DisplayName = username
-			botHum.WalkSpeed = botData.CustomWalkSpeed or 16
-			botHum.JumpPower = 50
-			botHum.UseJumpPower = true
-			botHum:SetStateEnabled(Enum.HumanoidStateType.FallingDown, false)
-			botHum:SetStateEnabled(Enum.HumanoidStateType.Ragdoll, false)
-		end
-
-		local myRoot = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-		if myRoot and botRoot then
-			local spreadX = ((botData.Id % 4) - 1.5) * 3.2
-			local spawnPos = (myRoot.CFrame * CFrame.new(spreadX + 2.5, 1.5, -3)).Position
-			botModel:PivotTo(CFrame.lookAt(spawnPos, Vector3.new(myRoot.Position.X, spawnPos.Y, myRoot.Position.Z)))
-		end
-
-		botData.Model = botModel
-		cacheBotParts(botData)
-		setBotGroundCollision(botData)
-		if cinematicModeEnabled then applyCinematicCompatibility(botData) end
-
-		botModel.Parent = workspace
-		botData.DisplayName = username
-		botData.RealUsername = username
-		attachBotNametag(botData)
-		setupOriginalUserAnimations(botData, okDesc and desc or nil)
-
-		botData.IsSpawning = false
-		if not selectedBotId then selectedBotId = botData.Id end
-		if refreshAllUI then refreshAllUI() end
-		if statusCallback then statusCallback("Spawned: " .. username, Color3.fromRGB(110, 240, 140)) end
-
-		task.spawn(function()
-			local okInfo, infos = pcall(function() return UserService:GetUserInfosByUserIdsAsync({ userId }) end)
-			if okInfo and infos and infos[1] then
-				botData.DisplayName = infos[1].DisplayName or username
-				botData.RealUsername = infos[1].Username or username
-			end
-			if botData.FlagIndex ~= 1 then
-				local targetInServer = Players:GetPlayerByUserId(userId)
-				if targetInServer then
-					local okReg, reg = pcall(function() return LocalizationService:GetCountryRegionForPlayerAsync(targetInServer) end)
-					if okReg and reg and reg ~= "" then
-						local detectedFlag = countryCodeToFlag(reg)
-						for idx, f in ipairs(FlagList) do
-							if f == detectedFlag then botData.FlagIndex = idx; break end
-						end
-					end
-				end
-			end
-			if botData.Model == botModel and botModel.Parent then
-				attachBotNametag(botData)
-				if refreshAllUI then refreshAllUI() end
-			end
-		end)
-	end)
-end
-
-local function createNewBotSlot(username, autoSpawn, statusCallback)
-	username = (username or ""):match("^%s*(.-)%s*$")
-	if username == "" then
-		if statusCallback then statusCallback("Ketik username dulu!", Color3.fromRGB(255, 110, 110)) end
-		return nil
-	end
-	botCounter += 1
-	local botData = {
-		Id = botCounter, Username = username, DisplayName = username, RealUsername = username,
-		Model = nil, Parts = {}, Tracks = {}, SyncedTracks = {},
-		CurrentAnimState = "", CurrentSyncedId = "", SoloEmoteId = "", IsRunningAnim = false,
-		IsR6 = false, IsSpawning = false, Mode = "Idle", ActiveCarry = nil,
-		FollowDist = 4.5, FollowFormationIndex = 3, FormationIndex = 1, FormationDist = 3.5,
-		CustomWalkSpeed = 16, SyncPlayerSpeed = true, FlagIndex = 2, NametagVisible = true,
-		JumpWaypoints = {}, IsMovingInZone = false
-	}
-	Bots[botData.Id] = botData
-	if refreshAllUI then refreshAllUI() end
-	if autoSpawn then spawnAvatarSlot(botData, statusCallback) end
-	return botData
-end
-
-local function commandAllBots(actionType, extraArg, statusCallback)
-	local count = 0
-	for _, botData in pairs(Bots) do
-		if botData.Model and botData.Model.Parent then
-			count += 1
-			if actionType == "Follow" then setBotFollowMode(botData, true)
-			elseif actionType == "SyncEmote" then setBotSyncEmoteMode(botData, true)
-			elseif actionType == "Stop" then stopBotModes(botData)
-			elseif actionType == "TeleportHere" then
-				local myRoot = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-				if myRoot then
-					stopBotModes(botData)
-					local slot = getBotFormationSlot(botData)
-					local side = ((slot % 2 == 0) and 1 or -1) * math.ceil((slot + 1) / 2) * 2.5
-					botData.Model:PivotTo(myRoot.CFrame * CFrame.new(side, 1.5, -3.5) * CFrame.Angles(0, math.rad(180), 0))
-				end
-			elseif actionType == "SetFollowFormation" and extraArg then
-				botData.FollowFormationIndex = extraArg
-				setBotFollowMode(botData, true)
-			elseif actionType == "SetEmoteFormation" and extraArg then
-				botData.FormationIndex = extraArg
-				setBotSyncEmoteMode(botData, true)
-			end
-		end
-	end
-	if refreshAllUI then refreshAllUI() end
-	if statusCallback then
-		if count == 0 then statusCallback("Belum ada bot aktif!", Color3.fromRGB(255, 110, 110))
-		else statusCallback("Massal (" .. count .. " bot): " .. actionType, Color3.fromRGB(110, 235, 165)) end
-	end
-end
-
--- Listener Lompatan & Runtime Stepped/RenderStepped
-local function bindPlayerJumpTracker(char)
-	if jumpConn then jumpConn:Disconnect(); jumpConn = nil end
-	if not char then return end
-	cachePlayerDefaultAnims(char)
-	local hum = char:WaitForChild("Humanoid", 5)
-	local root = char:WaitForChild("HumanoidRootPart", 5)
-	if not hum or not root then return end
-
-	jumpConn = hum.StateChanged:Connect(function(_, newState)
-		if newState == Enum.HumanoidStateType.Jumping then
-			for _, botData in pairs(Bots) do
-				if botData.Mode == "Follow" and botData.Model and botData.Model.Parent then
-					local botRoot = botData.Model:FindFirstChild("HumanoidRootPart")
-					local botHum = botData.Model:FindFirstChildOfClass("Humanoid")
-					if botRoot and botHum then
-						local slot = getBotFormationSlot(botData)
-						local fPreset = FormationPresets[botData.FollowFormationIndex] or FormationPresets[1]
-						local targetPos = (root.CFrame * fPreset.GetOffset(botData.FollowDist, slot)).Position
-						local dist = (Vector3.new(targetPos.X, botRoot.Position.Y, targetPos.Z) - botRoot.Position).Magnitude
-						if dist <= 4.0 then
-							if botHum.FloorMaterial ~= Enum.Material.Air then botHum.Jump = true end
-						else
-							table.insert(botData.JumpWaypoints, { Pos = targetPos, Time = tick() })
-							if #botData.JumpWaypoints > 8 then table.remove(botData.JumpWaypoints, 1) end
-						end
-					end
-				end
-			end
-		end
-	end)
-end
-
-if player.Character then bindPlayerJumpTracker(player.Character) end
-
-RunService.Stepped:Connect(function()
-	for _, botData in pairs(Bots) do
-		if botData.Mode == "Carry" and botData.Model and botData.Model.Parent then
-			for _, obj in ipairs(botData.Parts) do
-				if obj and obj.Parent and obj.CanCollide then
-					obj.CanCollide = false; obj.CanTouch = false
-				end
-			end
-		end
-	end
-end)
-
-RunService.RenderStepped:Connect(function(dt)
-	animTime += dt
-	local myChar = player.Character
-	local myRoot = myChar and myChar:FindFirstChild("HumanoidRootPart")
-	local myHum = myChar and myChar:FindFirstChildOfClass("Humanoid")
-	if not myRoot or not myHum then return end
-
-	if currentPlayerEmoteTrack and currentPlayerEmoteTrack.IsPlaying then
-		if myHum.MoveDirection.Magnitude > 0.1 or myHum.FloorMaterial == Enum.Material.Air then
-			stopPlayerEmote()
-		end
-	end
-
-	local activePlayerEmote = nil
-	local myAnimator = myHum:FindFirstChildOfClass("Animator")
-	if myAnimator then
-		local bestScore = -1
-		for _, track in ipairs(myAnimator:GetPlayingAnimationTracks()) do
-			local animId = track.Animation and track.Animation.AnimationId or ""
-			local cleanNum = animId:match("%d+") or ""
-			local isDefault = IgnoredLocomotionIds[animId] or (cleanNum ~= "" and IgnoredLocomotionIds["rbxassetid://" .. cleanNum])
-			local tName = string.lower(track.Name or "")
-			local isAnimateBuiltIn = (tName == "animation1" or tName == "animation2" or tName == "walkanim"
-				or tName == "runanim" or tName == "jumpanim" or tName == "fallanim"
-				or tName == "climbanim" or tName == "swim" or tName == "swimidle")
-
-			if animId ~= "" and not isDefault and not isAnimateBuiltIn and track.WeightCurrent > 0.05 then
-				local score = (track.Priority.Value * 100) + (track.WeightCurrent * 20)
-				if score > bestScore then bestScore = score; activePlayerEmote = track end
-			end
-		end
-	end
-
-	for _, botData in pairs(Bots) do
-		local model = botData.Model
-		if model and model.Parent then
-			local botRoot = model:FindFirstChild("HumanoidRootPart")
-			local botHum = model:FindFirstChildOfClass("Humanoid")
-			if botRoot and botHum then
-				local slot = getBotFormationSlot(botData)
-				local targetSpeed = botData.SyncPlayerSpeed and myHum.WalkSpeed or botData.CustomWalkSpeed
-
-				if botData.Mode == "SoloEmote" and botData.SoloEmoteId ~= "" then
-					playSyncedEmoteById(botData, botData.SoloEmoteId, 1, nil, true)
-
-				elseif botData.Mode == "Carry" and botData.ActiveCarry then
-					botRoot.Anchored = true
-					local isMoving = myHum.MoveDirection.Magnitude > 0.05
-					local offset = botData.ActiveCarry.UpdateMotion and botData.ActiveCarry.UpdateMotion(animTime, isMoving) or botData.ActiveCarry.BaseOffset
-					botRoot.CFrame = myRoot.CFrame * offset
-					if botData.ActiveCarry.BotTrack == "DynamicWalk" then
-						local myHorizSpeed = Vector3.new(myRoot.AssemblyLinearVelocity.X, 0, myRoot.AssemblyLinearVelocity.Z).Magnitude
-						updateBotLocomotionAnim(botData, myHorizSpeed, myRoot.AssemblyLinearVelocity.Y, myHum.FloorMaterial == Enum.Material.Air)
-					end
-
-				elseif botData.Mode == "Follow" then
-					botHum.WalkSpeed = targetSpeed
-					local fPreset = FormationPresets[botData.FollowFormationIndex] or FormationPresets[1]
-					local targetCFrame = myRoot.CFrame * fPreset.GetOffset(botData.FollowDist, slot) * CFrame.Angles(0, fPreset.YawOffset, 0)
-					local targetPos = targetCFrame.Position
-					local flatTargetPos = Vector3.new(targetPos.X, botRoot.Position.Y, targetPos.Z)
-					local distToTarget = (flatTargetPos - botRoot.Position).Magnitude
-
-					if distToTarget > 75 then
-						table.clear(botData.JumpWaypoints)
-						model:PivotTo(targetCFrame + Vector3.new(0, 1.5, 0))
-					else
-						while #botData.JumpWaypoints > 0 and (tick() - botData.JumpWaypoints[1].Time > 5) do
-							table.remove(botData.JumpWaypoints, 1)
-						end
-						if #botData.JumpWaypoints > 0 then
-							local wp = botData.JumpWaypoints[1]
-							local flatWp = Vector3.new(wp.Pos.X, botRoot.Position.Y, wp.Pos.Z)
-							botHum:MoveTo(wp.Pos)
-							if (flatWp - botRoot.Position).Magnitude <= 2.4 then
-								if botHum.FloorMaterial ~= Enum.Material.Air then botHum.Jump = true end
-								table.remove(botData.JumpWaypoints, 1)
-							end
-						else
-							if distToTarget > 2.2 then botData.IsMovingInZone = true
-							elseif distToTarget <= 1.2 then botData.IsMovingInZone = false end
-							if botData.IsMovingInZone then botHum:MoveTo(targetPos)
-							else
-								botHum:MoveTo(botRoot.Position)
-								local flatLook = Vector3.new(targetCFrame.LookVector.X, 0, targetCFrame.LookVector.Z)
-								if flatLook.Magnitude > 0.01 then
-									botRoot.CFrame = botRoot.CFrame:Lerp(CFrame.lookAt(botRoot.Position, botRoot.Position + flatLook), math.clamp(dt * 10, 0, 1))
-								end
-							end
-						end
-						local horizSpeed = Vector3.new(botRoot.AssemblyLinearVelocity.X, 0, botRoot.AssemblyLinearVelocity.Z).Magnitude
-						updateBotLocomotionAnim(botData, horizSpeed, botRoot.AssemblyLinearVelocity.Y, botHum.FloorMaterial == Enum.Material.Air)
-					end
-
-				elseif botData.Mode == "SyncEmote" then
-					botHum.WalkSpeed = targetSpeed
-					local formation = FormationPresets[botData.FormationIndex] or FormationPresets[1]
-					local targetCFrame = myRoot.CFrame * formation.GetOffset(botData.FormationDist, slot) * CFrame.Angles(0, formation.YawOffset, 0)
-					local targetPos = targetCFrame.Position
-					local flatTarget = Vector3.new(targetPos.X, botRoot.Position.Y, targetPos.Z)
-					local distToTarget = (flatTarget - botRoot.Position).Magnitude
-
-					if distToTarget > 70 then model:PivotTo(targetCFrame + Vector3.new(0, 1, 0))
-					elseif distToTarget > 2.2 then botHum:MoveTo(targetPos)
-					else
-						botHum:MoveTo(botRoot.Position)
-						local flatLook = Vector3.new(targetCFrame.LookVector.X, 0, targetCFrame.LookVector.Z)
-						if flatLook.Magnitude > 0.01 then
-							botRoot.CFrame = botRoot.CFrame:Lerp(CFrame.lookAt(botRoot.Position, botRoot.Position + flatLook), math.clamp(dt * 12, 0, 1))
-						end
-					end
-
-					if activePlayerEmote then
-						playSyncedEmoteById(botData, activePlayerEmote.Animation.AnimationId, activePlayerEmote.Speed, activePlayerEmote.TimePosition, activePlayerEmote.Looped)
-					else
-						local horizSpeed = Vector3.new(botRoot.AssemblyLinearVelocity.X, 0, botRoot.AssemblyLinearVelocity.Z).Magnitude
-						if myHum.FloorMaterial == Enum.Material.Air and myRoot.AssemblyLinearVelocity.Y > 5 and botHum.FloorMaterial ~= Enum.Material.Air then
-							botHum.Jump = true
-						end
-						updateBotLocomotionAnim(botData, horizSpeed, botRoot.AssemblyLinearVelocity.Y, botHum.FloorMaterial == Enum.Material.Air)
-					end
-				else
-					playBotTrack(botData, "Idle", 1)
-				end
-			end
-		end
-	end
-end)
-
-player.CharacterAdded:Connect(function(newChar)
-	local newRoot = newChar:WaitForChild("HumanoidRootPart", 5)
-	task.wait(0.25)
-	bindPlayerJumpTracker(newChar)
-	if newRoot then
-		for _, botData in pairs(Bots) do
-			if botData.Mode == "Carry" and botData.ActiveCarry and botData.Model and botData.Model.Parent then
-				activateBotCarry(botData, botData.ActiveCarry)
-			end
-		end
-	end
-end)
-
--- [PART 5/5: GUI MOBILE COMPACT (4 TAB SWAP) & EVENT KONEKSI]
+local TOTAL_DURATION = 33.5
+
+-- ==========================================
+-- VARIABEL STATE
+-- ==========================================
+local isPlaying = false
+local isCountingDown = false
+local renderConn = nil
+local textPart = nil
+local soundObj = nil
+local activeTasks = {}
+local countdownTask = nil
+
+-- ==========================================
+-- PEMBUATAN GUI SIMPEL + DELAY TIMER
+-- ==========================================
 local screenGui = Instance.new("ScreenGui")
-screenGui.Name = "AvatarBotGUI"
+screenGui.Name = "SadCinematicGUI"
 screenGui.ResetOnSpawn = false
-screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-screenGui.Parent = playerGui
+screenGui.Parent = player:WaitForChild("PlayerGui")
 
-local function makeDraggable(frame, dragHandle)
-	local dragging, dragInput, dragStart, startPos = false, nil, nil, nil
-	dragHandle.InputBegan:Connect(function(input)
-		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-			dragging = true; dragStart = input.Position; startPos = frame.Position
-			input.Changed:Connect(function()
-				if input.UserInputState == Enum.UserInputState.End then dragging = false end
-			end)
-		end
-	end)
-	dragHandle.InputChanged:Connect(function(input)
-		if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
-			dragInput = input
-		end
-	end)
-	UserInputService.InputChanged:Connect(function(input)
-		if input == dragInput and dragging then
-			local delta = input.Position - dragStart
-			frame.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
-		end
-	end)
-end
-
-local function createBtn(parent, text, color, size, pos, textSize)
-	local btn = Instance.new("TextButton")
-	btn.Size = size; btn.Position = pos; btn.BackgroundColor3 = color
-	btn.Text = text; btn.TextColor3 = Color3.fromRGB(245, 245, 245)
-	btn.Font = Enum.Font.GothamBold; btn.TextSize = textSize or 11
-	btn.AutoButtonColor = true; btn.Parent = parent
-	local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0, 6); c.Parent = btn
-	return btn
-end
-
--- Tombol Floating Mobile saat GUI ditutup
-local openIconBtn = createBtn(screenGui, "BOTS", Color3.fromRGB(45, 125, 210), UDim2.new(0, 50, 0, 32), UDim2.new(0.02, 0, 0.35, 0), 11)
-openIconBtn.Visible = false
-makeDraggable(openIconBtn, openIconBtn)
-
--- Jendela Utama Ringkas (Ukuran Optimal Layar HP)
 local mainFrame = Instance.new("Frame")
-mainFrame.Name = "MobileCompactFrame"
-mainFrame.Size = UDim2.new(0, 268, 0, 365)
-mainFrame.Position = UDim2.new(0.03, 0, 0.14, 0)
-mainFrame.BackgroundColor3 = Color3.fromRGB(20, 22, 28)
+mainFrame.Size = UDim2.new(0, 235, 0, 118)
+mainFrame.Position = UDim2.new(0.03, 0, 0.25, 0)
+mainFrame.BackgroundColor3 = Color3.fromRGB(18, 18, 22)
+mainFrame.BackgroundTransparency = 0.15
 mainFrame.BorderSizePixel = 0
+mainFrame.Active = true
+mainFrame.Draggable = true
 mainFrame.Parent = screenGui
-local mCorner = Instance.new("UICorner"); mCorner.CornerRadius = UDim.new(0, 10); mCorner.Parent = mainFrame
-local mStroke = Instance.new("UIStroke"); mStroke.Color = Color3.fromRGB(65, 78, 100); mStroke.Thickness = 1.5; mStroke.Parent = mainFrame
 
--- Top Bar
-local topBar = Instance.new("Frame")
-topBar.Size = UDim2.new(1, 0, 0, 30)
-topBar.BackgroundColor3 = Color3.fromRGB(30, 35, 45)
-topBar.BorderSizePixel = 0
-topBar.Parent = mainFrame
-local tCorner = Instance.new("UICorner"); tCorner.CornerRadius = UDim.new(0, 10); tCorner.Parent = topBar
+Instance.new("UICorner", mainFrame).CornerRadius = UDim.new(0, 10)
 
-local titleLbl = Instance.new("TextLabel")
-titleLbl.Size = UDim2.new(1, -40, 1, 0); titleLbl.Position = UDim2.new(0, 10, 0, 0)
-titleLbl.BackgroundTransparency = 1; titleLbl.Text = "Multi-Bot V19.5 (Mobile)"
-titleLbl.TextColor3 = Color3.fromRGB(255, 255, 255); titleLbl.Font = Enum.Font.GothamBold
-titleLbl.TextSize = 12; titleLbl.TextXAlignment = Enum.TextXAlignment.Left; titleLbl.Parent = topBar
+local stroke = Instance.new("UIStroke")
+stroke.Color = Color3.fromRGB(70, 75, 90)
+stroke.Thickness = 1
+stroke.Parent = mainFrame
 
-local btnClose = createBtn(topBar, "X", Color3.fromRGB(190, 55, 55), UDim2.new(0, 24, 0, 22), UDim2.new(1, -28, 0, 4), 11)
-makeDraggable(mainFrame, topBar)
+local titleLabel = Instance.new("TextLabel")
+titleLabel.Size = UDim2.new(1, -35, 0, 28)
+titleLabel.Position = UDim2.new(0, 10, 0, 2)
+titleLabel.BackgroundTransparency = 1
+titleLabel.Text = "Cinematic Mode"
+titleLabel.TextColor3 = Color3.fromRGB(220, 225, 235)
+titleLabel.Font = Enum.Font.GothamSemibold
+titleLabel.TextSize = 13
+titleLabel.TextXAlignment = Enum.TextXAlignment.Left
+titleLabel.Parent = mainFrame
 
--- Status Bar Ringkas
-local statusLbl = Instance.new("TextLabel")
-statusLbl.Size = UDim2.new(1, -16, 0, 16); statusLbl.Position = UDim2.new(0, 8, 0, 32)
-statusLbl.BackgroundTransparency = 1; statusLbl.Text = "Status: Siap"
-statusLbl.TextColor3 = Color3.fromRGB(165, 185, 210); statusLbl.Font = Enum.Font.GothamSemibold
-statusLbl.TextSize = 10; statusLbl.TextXAlignment = Enum.TextXAlignment.Left; statusLbl.Parent = mainFrame
+local minBtn = Instance.new("TextButton")
+minBtn.Size = UDim2.new(0, 24, 0, 24)
+minBtn.Position = UDim2.new(1, -28, 0, 4)
+minBtn.BackgroundColor3 = Color3.fromRGB(35, 38, 46)
+minBtn.Text = "-"
+minBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+minBtn.Font = Enum.Font.GothamBold
+minBtn.TextSize = 14
+minBtn.Parent = mainFrame
+Instance.new("UICorner", minBtn).CornerRadius = UDim.new(0, 6)
 
-local function setStatus(txt, col)
-	statusLbl.Text = txt
-	statusLbl.TextColor3 = col or Color3.fromRGB(165, 185, 210)
-end
+-- Input ID Audio
+local idBox = Instance.new("TextBox")
+idBox.Size = UDim2.new(0, 145, 0, 30)
+idBox.Position = UDim2.new(0, 10, 0, 34)
+idBox.BackgroundColor3 = Color3.fromRGB(28, 30, 36)
+idBox.PlaceholderText = "ID Audio (Opsional)"
+idBox.Text = ""
+idBox.TextColor3 = Color3.fromRGB(240, 240, 245)
+idBox.PlaceholderColor3 = Color3.fromRGB(130, 135, 145)
+idBox.Font = Enum.Font.Gotham
+idBox.TextSize = 12
+idBox.ClearTextOnFocus = false
+idBox.Parent = mainFrame
+Instance.new("UICorner", idBox).CornerRadius = UDim.new(0, 6)
 
--- Navigation Swap Bar (4 Tab Utama)
-local navBar = Instance.new("Frame")
-navBar.Size = UDim2.new(1, -14, 0, 26); navBar.Position = UDim2.new(0, 7, 0, 50)
-navBar.BackgroundTransparency = 1; navBar.Parent = mainFrame
+-- Input Jeda Waktu (Detik)
+local delayBox = Instance.new("TextBox")
+delayBox.Size = UDim2.new(0, 64, 0, 30)
+delayBox.Position = UDim2.new(0, 161, 0, 34)
+delayBox.BackgroundColor3 = Color3.fromRGB(28, 30, 36)
+delayBox.PlaceholderText = "Jeda (s)"
+delayBox.Text = "3" -- Default 3 detik
+delayBox.TextColor3 = Color3.fromRGB(240, 240, 245)
+delayBox.PlaceholderColor3 = Color3.fromRGB(130, 135, 145)
+delayBox.Font = Enum.Font.GothamSemibold
+delayBox.TextSize = 12
+delayBox.ClearTextOnFocus = false
+delayBox.Parent = mainFrame
+Instance.new("UICorner", delayBox).CornerRadius = UDim.new(0, 6)
 
-local navBotsBtn  = createBtn(navBar, "Bots", Color3.fromRGB(45, 125, 210), UDim2.new(0.24, 0, 1, 0), UDim2.new(0, 0, 0, 0), 11)
-local navCtrlBtn  = createBtn(navBar, "Kontrol", Color3.fromRGB(40, 46, 58), UDim2.new(0.24, 0, 1, 0), UDim2.new(0.253, 0, 0, 0), 11)
-local navFormBtn  = createBtn(navBar, "Formasi", Color3.fromRGB(40, 46, 58), UDim2.new(0.24, 0, 1, 0), UDim2.new(0.506, 0, 0, 0), 11)
-local navEmoteBtn = createBtn(navBar, "Emote", Color3.fromRGB(40, 46, 58), UDim2.new(0.24, 0, 1, 0), UDim2.new(0.76, 0, 0, 0), 11)
+local playBtn = Instance.new("TextButton")
+playBtn.Size = UDim2.new(1, -20, 0, 34)
+playBtn.Position = UDim2.new(0, 10, 0, 72)
+playBtn.BackgroundColor3 = Color3.fromRGB(52, 85, 135)
+playBtn.Text = "PLAY CINEMATIC"
+playBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+playBtn.Font = Enum.Font.GothamBold
+playBtn.TextSize = 12
+playBtn.Parent = mainFrame
+Instance.new("UICorner", playBtn).CornerRadius = UDim.new(0, 6)
 
--- Container Halaman Swap
-local pagesContainer = Instance.new("Frame")
-pagesContainer.Size = UDim2.new(1, -14, 1, -84); pagesContainer.Position = UDim2.new(0, 7, 0, 80)
-pagesContainer.BackgroundTransparency = 1; pagesContainer.Parent = mainFrame
-
-local pageBots  = Instance.new("Frame"); pageBots.Size = UDim2.new(1,0,1,0); pageBots.BackgroundTransparency = 1; pageBots.Parent = pagesContainer
-local pageCtrl  = Instance.new("Frame"); pageCtrl.Size = UDim2.new(1,0,1,0); pageCtrl.BackgroundTransparency = 1; pageCtrl.Visible = false; pageCtrl.Parent = pagesContainer
-local pageForm  = Instance.new("Frame"); pageForm.Size = UDim2.new(1,0,1,0); pageForm.BackgroundTransparency = 1; pageForm.Visible = false; pageForm.Parent = pagesContainer
-local pageEmote = Instance.new("Frame"); pageEmote.Size = UDim2.new(1,0,1,0); pageEmote.BackgroundTransparency = 1; pageEmote.Visible = false; pageEmote.Parent = pagesContainer
-
-local activeMainTab = "Bots"
-local function switchMainTab(tabName)
-	activeMainTab = tabName
-	pageBots.Visible  = (tabName == "Bots")
-	pageCtrl.Visible  = (tabName == "Kontrol")
-	pageForm.Visible  = (tabName == "Formasi")
-	pageEmote.Visible = (tabName == "Emote")
-
-	navBotsBtn.BackgroundColor3  = (tabName == "Bots") and Color3.fromRGB(45, 125, 210) or Color3.fromRGB(40, 46, 58)
-	navCtrlBtn.BackgroundColor3  = (tabName == "Kontrol") and Color3.fromRGB(125, 65, 195) or Color3.fromRGB(40, 46, 58)
-	navFormBtn.BackgroundColor3  = (tabName == "Formasi") and Color3.fromRGB(38, 145, 110) or Color3.fromRGB(40, 46, 58)
-	navEmoteBtn.BackgroundColor3 = (tabName == "Emote") and Color3.fromRGB(205, 120, 35) or Color3.fromRGB(40, 46, 58)
-
-	if refreshAllUI then refreshAllUI() end
-end
-
-navBotsBtn.MouseButton1Click:Connect(function() switchMainTab("Bots") end)
-navCtrlBtn.MouseButton1Click:Connect(function() switchMainTab("Kontrol") end)
-navFormBtn.MouseButton1Click:Connect(function() switchMainTab("Formasi") end)
-navEmoteBtn.MouseButton1Click:Connect(function() switchMainTab("Emote") end)
-
----------------------------------------------------------------------
--- HALAMAN 1: BOTS, PRESET PERMANEN & CINEMATIC MODE
----------------------------------------------------------------------
-local usernameBox = Instance.new("TextBox")
-usernameBox.Size = UDim2.new(0.54, 0, 0, 28); usernameBox.Position = UDim2.new(0, 0, 0, 0)
-usernameBox.BackgroundColor3 = Color3.fromRGB(14, 16, 22); usernameBox.TextColor3 = Color3.fromRGB(255, 255, 255)
-usernameBox.PlaceholderText = "Username..."; usernameBox.Text = ""
-usernameBox.Font = Enum.Font.GothamSemibold; usernameBox.TextSize = 11; usernameBox.ClearTextOnFocus = false
-usernameBox.Parent = pageBots
-local uC = Instance.new("UICorner"); uC.CornerRadius = UDim.new(0, 6); uC.Parent = usernameBox
-
-local btnAddBot     = createBtn(pageBots, "+Spawn", Color3.fromRGB(45, 135, 215), UDim2.new(0.23, 0, 0, 28), UDim2.new(0.555, 0, 0, 0), 10)
-local btnSavePreset = createBtn(pageBots, "⭐Save", Color3.fromRGB(185, 130, 35), UDim2.new(0.20, 0, 0, 28), UDim2.new(0.80, 0, 0, 0), 10)
-
-local massBar = Instance.new("Frame")
-massBar.Size = UDim2.new(1, 0, 0, 24); massBar.Position = UDim2.new(0, 0, 0, 32)
-massBar.BackgroundTransparency = 1; massBar.Parent = pageBots
-
-local btnAllFollow = createBtn(massBar, "Follow All", Color3.fromRGB(38, 145, 95), UDim2.new(0.24, 0, 1, 0), UDim2.new(0, 0, 0, 0), 10)
-local btnAllEmote  = createBtn(massBar, "Emote All", Color3.fromRGB(205, 120, 35), UDim2.new(0.24, 0, 1, 0), UDim2.new(0.253, 0, 0, 0), 10)
-local btnAllTP     = createBtn(massBar, "TP Sini", Color3.fromRGB(55, 115, 195), UDim2.new(0.24, 0, 1, 0), UDim2.new(0.506, 0, 0, 0), 10)
-local btnAllStop   = createBtn(massBar, "Diam All", Color3.fromRGB(145, 60, 60), UDim2.new(0.24, 0, 1, 0), UDim2.new(0.76, 0, 0, 0), 10)
-
-local cineBar = Instance.new("Frame")
-cineBar.Size = UDim2.new(1, 0, 0, 24); cineBar.Position = UDim2.new(0, 0, 0, 60)
-cineBar.BackgroundTransparency = 1; cineBar.Parent = pageBots
-
-local btnCineToggle = createBtn(cineBar, "🎬 Deteksi Cinematic Map: OFF", Color3.fromRGB(55, 62, 78), UDim2.new(1, 0, 1, 0), UDim2.new(0, 0, 0, 0), 10)
-
-local subBotBar = Instance.new("Frame")
-subBotBar.Size = UDim2.new(1, 0, 0, 24); subBotBar.Position = UDim2.new(0, 0, 0, 88)
-subBotBar.BackgroundTransparency = 1; subBotBar.Parent = pageBots
-
-local tabActiveBotsBtn = createBtn(subBotBar, "Bot Aktif", Color3.fromRGB(45, 125, 210), UDim2.new(0.49, 0, 1, 0), UDim2.new(0, 0, 0, 0), 10)
-local tabPresetsBtn    = createBtn(subBotBar, "⭐ Preset Tersimpan", Color3.fromRGB(40, 46, 58), UDim2.new(0.49, 0, 1, 0), UDim2.new(0.51, 0, 0, 0), 10)
-
-local botListScroll = Instance.new("ScrollingFrame")
-botListScroll.Size = UDim2.new(1, 0, 1, -116); botListScroll.Position = UDim2.new(0, 0, 0, 116)
-botListScroll.BackgroundColor3 = Color3.fromRGB(15, 17, 22); botListScroll.BorderSizePixel = 0
-botListScroll.ScrollBarThickness = 4; botListScroll.Parent = pageBots
-local blC = Instance.new("UICorner"); blC.CornerRadius = UDim.new(0, 6); blC.Parent = botListScroll
-local blL = Instance.new("UIListLayout"); blL.Padding = UDim.new(0, 5); blL.Parent = botListScroll
-
-local presetListScroll = Instance.new("ScrollingFrame")
-presetListScroll.Size = UDim2.new(1, 0, 1, -116); presetListScroll.Position = UDim2.new(0, 0, 0, 116)
-presetListScroll.BackgroundColor3 = Color3.fromRGB(15, 17, 22); presetListScroll.BorderSizePixel = 0
-presetListScroll.ScrollBarThickness = 4; presetListScroll.Visible = false; presetListScroll.Parent = pageBots
-local plC = Instance.new("UICorner"); plC.CornerRadius = UDim.new(0, 6); plC.Parent = presetListScroll
-local plL = Instance.new("UIListLayout"); plL.Padding = UDim.new(0, 5); plL.Parent = presetListScroll
-
----------------------------------------------------------------------
--- HALAMAN 2: KONTROL BOT TERPILIH
----------------------------------------------------------------------
-local ctrlLayout = Instance.new("UIListLayout"); ctrlLayout.Padding = UDim.new(0, 6); ctrlLayout.Parent = pageCtrl
-
-local ctrlTargetLbl = Instance.new("TextLabel")
-ctrlTargetLbl.Size = UDim2.new(1, 0, 0, 20); ctrlTargetLbl.BackgroundTransparency = 1
-ctrlTargetLbl.Text = "Target Bot: Belum dipilih"; ctrlTargetLbl.TextColor3 = Color3.fromRGB(220, 190, 255)
-ctrlTargetLbl.Font = Enum.Font.GothamBold; ctrlTargetLbl.TextSize = 11; ctrlTargetLbl.TextXAlignment = Enum.TextXAlignment.Left
-ctrlTargetLbl.Parent = pageCtrl
-
-local tagRow = Instance.new("Frame"); tagRow.Size = UDim2.new(1, 0, 0, 28); tagRow.BackgroundTransparency = 1; tagRow.Parent = pageCtrl
-local btnToggleName = createBtn(tagRow, "Nama Kepala: ON", Color3.fromRGB(45, 130, 95), UDim2.new(0.68, 0, 1, 0), UDim2.new(0, 0, 0, 0), 10)
-local btnCtrlFlag   = createBtn(tagRow, "🇮🇩", Color3.fromRGB(45, 52, 68), UDim2.new(0.29, 0, 1, 0), UDim2.new(0.71, 0, 0, 0), 14)
-
-local speedBar = Instance.new("Frame"); speedBar.Size = UDim2.new(1, 0, 0, 28); speedBar.BackgroundColor3 = Color3.fromRGB(28, 36, 46); speedBar.Parent = pageCtrl
-local spC = Instance.new("UICorner"); spC.CornerRadius = UDim.new(0, 6); spC.Parent = speedBar
-local speedLbl = Instance.new("TextLabel"); speedLbl.Size = UDim2.new(0.48, 0, 1, 0); speedLbl.Position = UDim2.new(0, 6, 0, 0); speedLbl.BackgroundTransparency = 1; speedLbl.Text = "Speed: Sync"; speedLbl.TextColor3 = Color3.fromRGB(165, 225, 255); speedLbl.Font = Enum.Font.GothamSemibold; speedLbl.TextSize = 10; speedLbl.TextXAlignment = Enum.TextXAlignment.Left; speedLbl.Parent = speedBar
-local btnSpSync  = createBtn(speedBar, "Sync", Color3.fromRGB(45, 135, 195), UDim2.new(0, 38, 0, 20), UDim2.new(1, -114, 0, 4), 10)
-local btnSpMinus = createBtn(speedBar, "-4", Color3.fromRGB(58, 66, 84), UDim2.new(0, 34, 0, 20), UDim2.new(1, -73, 0, 4), 10)
-local btnSpPlus  = createBtn(speedBar, "+4", Color3.fromRGB(58, 66, 84), UDim2.new(0, 34, 0, 20), UDim2.new(1, -36, 0, 4), 10)
-
-local btnCtrlFollow = createBtn(pageCtrl, "Follow: OFF", Color3.fromRGB(52, 58, 72), UDim2.new(1, 0, 0, 28), UDim2.new(0, 0, 0, 0), 11)
-
-local followDistBar = Instance.new("Frame"); followDistBar.Size = UDim2.new(1, 0, 0, 28); followDistBar.BackgroundColor3 = Color3.fromRGB(30, 34, 44); followDistBar.Parent = pageCtrl
-local fdC = Instance.new("UICorner"); fdC.CornerRadius = UDim.new(0, 6); fdC.Parent = followDistBar
-local followDistLbl = Instance.new("TextLabel"); followDistLbl.Size = UDim2.new(0.44, 0, 1, 0); followDistLbl.Position = UDim2.new(0, 6, 0, 0); followDistLbl.BackgroundTransparency = 1; followDistLbl.Text = "Jarak: 4.5"; followDistLbl.TextColor3 = Color3.fromRGB(205, 220, 240); followDistLbl.Font = Enum.Font.GothamSemibold; followDistLbl.TextSize = 10; followDistLbl.TextXAlignment = Enum.TextXAlignment.Left; followDistLbl.Parent = followDistBar
-local btnFMinus5 = createBtn(followDistBar, "-5", Color3.fromRGB(58, 66, 84), UDim2.new(0, 28, 0, 20), UDim2.new(1, -124, 0, 4), 10)
-local btnFMinus1 = createBtn(followDistBar, "-1", Color3.fromRGB(58, 66, 84), UDim2.new(0, 28, 0, 20), UDim2.new(1, -93, 0, 4), 10)
-local btnFPlus1  = createBtn(followDistBar, "+1", Color3.fromRGB(58, 66, 84), UDim2.new(0, 28, 0, 20), UDim2.new(1, -62, 0, 4), 10)
-local btnFPlus5  = createBtn(followDistBar, "+5", Color3.fromRGB(58, 66, 84), UDim2.new(0, 28, 0, 20), UDim2.new(1, -31, 0, 4), 10)
-
-local btnCtrlSync = createBtn(pageCtrl, "Copy Emote: OFF", Color3.fromRGB(52, 58, 72), UDim2.new(1, 0, 0, 28), UDim2.new(0, 0, 0, 0), 11)
-
-local syncDistBar = Instance.new("Frame"); syncDistBar.Size = UDim2.new(1, 0, 0, 28); syncDistBar.BackgroundColor3 = Color3.fromRGB(36, 32, 28); syncDistBar.Parent = pageCtrl
-local sdC = Instance.new("UICorner"); sdC.CornerRadius = UDim.new(0, 6); sdC.Parent = syncDistBar
-local formDistLbl = Instance.new("TextLabel"); formDistLbl.Size = UDim2.new(0.44, 0, 1, 0); formDistLbl.Position = UDim2.new(0, 6, 0, 0); formDistLbl.BackgroundTransparency = 1; formDistLbl.Text = "Jarak: 3.5"; formDistLbl.TextColor3 = Color3.fromRGB(255, 215, 150); formDistLbl.Font = Enum.Font.GothamSemibold; formDistLbl.TextSize = 10; formDistLbl.TextXAlignment = Enum.TextXAlignment.Left; formDistLbl.Parent = syncDistBar
-local btnSMinus5 = createBtn(syncDistBar, "-5", Color3.fromRGB(85, 62, 36), UDim2.new(0, 28, 0, 20), UDim2.new(1, -124, 0, 4), 10)
-local btnSMinus1 = createBtn(syncDistBar, "-1", Color3.fromRGB(85, 62, 36), UDim2.new(0, 28, 0, 20), UDim2.new(1, -93, 0, 4), 10)
-local btnSPlus1  = createBtn(syncDistBar, "+1", Color3.fromRGB(85, 62, 36), UDim2.new(0, 28, 0, 20), UDim2.new(1, -62, 0, 4), 10)
-local btnSPlus5  = createBtn(syncDistBar, "+5", Color3.fromRGB(85, 62, 36), UDim2.new(0, 28, 0, 20), UDim2.new(1, -31, 0, 4), 10)
-
-local btnDropCarry = createBtn(pageCtrl, "Lepas Carry / Emote / Mode Diam", Color3.fromRGB(75, 80, 98), UDim2.new(1, 0, 0, 28), UDim2.new(0, 0, 0, 0), 10)
-
----------------------------------------------------------------------
--- HALAMAN 3: FORMASI FOLLOW, EMOTE & POSE CARRY
----------------------------------------------------------------------
-local fTabBar = Instance.new("Frame"); fTabBar.Size = UDim2.new(1, 0, 0, 26); fTabBar.BackgroundTransparency = 1; fTabBar.Parent = pageForm
-local tabFollowBtn = createBtn(fTabBar, "Follow", Color3.fromRGB(40, 145, 110), UDim2.new(0.32, 0, 1, 0), UDim2.new(0, 0, 0, 0), 10)
-local tabEmoteBtn  = createBtn(fTabBar, "Emote", Color3.fromRGB(48, 54, 68), UDim2.new(0.32, 0, 1, 0), UDim2.new(0.34, 0, 0, 0), 10)
-local tabCarryBtn  = createBtn(fTabBar, "Carry (8)", Color3.fromRGB(48, 54, 68), UDim2.new(0.32, 0, 1, 0), UDim2.new(0.68, 0, 0, 0), 10)
-
-local activeFormasiTab = "Follow"
-local fScroll = Instance.new("ScrollingFrame")
-fScroll.Size = UDim2.new(1, 0, 1, -62); fScroll.Position = UDim2.new(0, 0, 0, 30)
-fScroll.BackgroundColor3 = Color3.fromRGB(15, 17, 22); fScroll.BorderSizePixel = 0; fScroll.ScrollBarThickness = 4; fScroll.Parent = pageForm
-local fsC = Instance.new("UICorner"); fsC.CornerRadius = UDim.new(0, 6); fsC.Parent = fScroll
-local fsL = Instance.new("UIListLayout"); fsL.Padding = UDim.new(0, 5); fsL.Parent = fScroll
-
-local btnApplyFormasiAll = createBtn(pageForm, "Terapkan Formasi Ini ke Semua Bot", Color3.fromRGB(45, 135, 195), UDim2.new(1, 0, 0, 26), UDim2.new(0, 0, 1, -26), 10)
-
----------------------------------------------------------------------
--- HALAMAN 4: EMOTE KARAKTER & EMOTE KHUSUS PER BOT (COUPLE MODE)
----------------------------------------------------------------------
-local targetEmoteBar = Instance.new("Frame")
-targetEmoteBar.Size = UDim2.new(1, 0, 0, 26); targetEmoteBar.Position = UDim2.new(0, 0, 0, 0)
-targetEmoteBar.BackgroundTransparency = 1; targetEmoteBar.Parent = pageEmote
-
-local btnTargetSelf = createBtn(targetEmoteBar, "👤 Saya", Color3.fromRGB(45, 135, 215), UDim2.new(0.49, 0, 1, 0), UDim2.new(0, 0, 0, 0), 10)
-local btnTargetBot  = createBtn(targetEmoteBar, "🤖 Bot: -", Color3.fromRGB(48, 54, 68), UDim2.new(0.49, 0, 1, 0), UDim2.new(0.51, 0, 0, 0), 10)
-
-local emoteTargetMode = "Self"
-
-local eTabBar = Instance.new("Frame")
-eTabBar.Size = UDim2.new(1, 0, 0, 24); eTabBar.Position = UDim2.new(0, 0, 0, 30)
-eTabBar.BackgroundTransparency = 1; eTabBar.Parent = pageEmote
-
-local tabPoseBtn  = createBtn(eTabBar, "Pose (40)", Color3.fromRGB(205, 120, 35), UDim2.new(0.32, 0, 1, 0), UDim2.new(0, 0, 0, 0), 10)
-local tabDanceBtn = createBtn(eTabBar, "Dance (40)", Color3.fromRGB(48, 54, 68), UDim2.new(0.32, 0, 1, 0), UDim2.new(0.34, 0, 0, 0), 10)
-local tabScanBtn  = createBtn(eTabBar, "🔍 Scan Map", Color3.fromRGB(48, 54, 68), UDim2.new(0.32, 0, 1, 0), UDim2.new(0.68, 0, 0, 0), 10)
-
-local activeEmoteTab = "Pose"
-local eScroll = Instance.new("ScrollingFrame")
-eScroll.Size = UDim2.new(1, 0, 1, -88); eScroll.Position = UDim2.new(0, 0, 0, 58)
-eScroll.BackgroundColor3 = Color3.fromRGB(15, 17, 22); eScroll.BorderSizePixel = 0; eScroll.ScrollBarThickness = 4; eScroll.Parent = pageEmote
-local esC = Instance.new("UICorner"); esC.CornerRadius = UDim.new(0, 6); esC.Parent = eScroll
-local esL = Instance.new("UIListLayout"); esL.Padding = UDim.new(0, 4); esL.Parent = eScroll
-
-local btnStopEmote = createBtn(pageEmote, "⏹ Stop Emote Target", Color3.fromRGB(165, 55, 55), UDim2.new(1, 0, 0, 24), UDim2.new(0, 0, 1, -24), 10)
-
----------------------------------------------------------------------
--- REFRESH & SINKRONISASI SELURUH TAB
----------------------------------------------------------------------
-local function refreshEmoteList()
-	local selBot = selectedBotId and Bots[selectedBotId]
-	btnTargetSelf.BackgroundColor3 = (emoteTargetMode == "Self") and Color3.fromRGB(45, 135, 215) or Color3.fromRGB(48, 54, 68)
-	btnTargetBot.BackgroundColor3  = (emoteTargetMode == "Bot") and Color3.fromRGB(135, 70, 205) or Color3.fromRGB(48, 54, 68)
-	btnTargetBot.Text = selBot and ("🤖 Bot: " .. selBot.Username) or "🤖 Bot: (Pilih dulu)"
-
-	btnStopEmote.Text = (emoteTargetMode == "Self") and "⏹ Stop Emote Saya" or ("⏹ Stop Emote " .. (selBot and selBot.Username or "Bot"))
-
-	tabPoseBtn.BackgroundColor3  = (activeEmoteTab == "Pose") and Color3.fromRGB(205, 120, 35) or Color3.fromRGB(48, 54, 68)
-	tabDanceBtn.BackgroundColor3 = (activeEmoteTab == "Dance") and Color3.fromRGB(205, 120, 35) or Color3.fromRGB(48, 54, 68)
-	tabScanBtn.BackgroundColor3  = (activeEmoteTab == "Scanned") and Color3.fromRGB(40, 145, 110) or Color3.fromRGB(48, 54, 68)
-
-	for _, c in ipairs(eScroll:GetChildren()) do if c:IsA("TextButton") then c:Destroy() end end
-	local list = EmoteDatabase[activeEmoteTab] or {}
-
-	for idx, item in ipairs(list) do
-		local isPlaying = false
-		if emoteTargetMode == "Self" then
-			isPlaying = (currentPlayerEmoteId == item.Id)
-		elseif selBot then
-			isPlaying = (selBot.Mode == "SoloEmote" and selBot.SoloEmoteId == item.Id)
-		end
-
-		local btn = createBtn(
-			eScroll,
-			(isPlaying and "▶ " or "") .. idx .. ". " .. item.Name,
-			isPlaying and Color3.fromRGB(45, 145, 95) or Color3.fromRGB(32, 37, 48),
-			UDim2.new(1, -6, 0, 28),
-			UDim2.new(0, 0, 0, 0),
-			10
-		)
-		btn.TextXAlignment = Enum.TextXAlignment.Left
-		btn.MouseButton1Click:Connect(function()
-			if emoteTargetMode == "Self" then
-				playPlayerEmote(item.Id, setStatus)
-			else
-				if not selBot or not selBot.Model or not selBot.Model.Parent then
-					setStatus("Pilih & Spawn bot dulu di tab Bots!", Color3.fromRGB(255, 110, 110))
-					return
-				end
-				setBotSoloEmote(selBot, item.Id, item.Name, setStatus)
-			end
-			refreshEmoteList()
-		end)
-	end
-	eScroll.CanvasSize = UDim2.new(0, 0, 0, #list * 32 + 6)
-end
-
-local function refreshFormasiList()
-	local botData = selectedBotId and Bots[selectedBotId]
-	tabFollowBtn.BackgroundColor3 = (activeFormasiTab == "Follow") and Color3.fromRGB(40, 145, 110) or Color3.fromRGB(48, 54, 68)
-	tabEmoteBtn.BackgroundColor3  = (activeFormasiTab == "Emote") and Color3.fromRGB(205, 120, 35) or Color3.fromRGB(48, 54, 68)
-	tabCarryBtn.BackgroundColor3  = (activeFormasiTab == "Carry") and Color3.fromRGB(125, 65, 195) or Color3.fromRGB(48, 54, 68)
-	btnApplyFormasiAll.Visible = (activeFormasiTab == "Follow" or activeFormasiTab == "Emote")
-
-	for _, c in ipairs(fScroll:GetChildren()) do if c:IsA("TextButton") then c:Destroy() end end
-	if not botData then return end
-
-	local count = 0
-	if activeFormasiTab == "Follow" or activeFormasiTab == "Emote" then
-		for idx, preset in ipairs(FormationPresets) do
-			count += 1
-			local isSel = (activeFormasiTab == "Follow" and botData.FollowFormationIndex == idx) or (activeFormasiTab == "Emote" and botData.FormationIndex == idx)
-			local btn = createBtn(fScroll, (isSel and "✅ " or "   ") .. preset.Name, isSel and Color3.fromRGB(38, 135, 95) or Color3.fromRGB(32, 37, 48), UDim2.new(1, -6, 0, 28), UDim2.new(0, 0, 0, 0), 10)
-			btn.TextXAlignment = Enum.TextXAlignment.Left
-			btn.MouseButton1Click:Connect(function()
-				if activeFormasiTab == "Follow" then
-					botData.FollowFormationIndex = idx
-					if botData.Mode ~= "Follow" then setBotFollowMode(botData, true, setStatus) end
-				else
-					botData.FormationIndex = idx
-					if botData.Mode ~= "SyncEmote" then setBotSyncEmoteMode(botData, true, setStatus) end
-				end
-				refreshAllUI()
-			end)
-		end
-	elseif activeFormasiTab == "Carry" then
-		for _, preset in ipairs(CarryPresets) do
-			count += 1
-			local isSel = (botData.Mode == "Carry" and botData.ActiveCarry and botData.ActiveCarry.Id == preset.Id)
-			local btn = createBtn(fScroll, (isSel and "✅ " or "   ") .. preset.Name, isSel and Color3.fromRGB(125, 65, 195) or Color3.fromRGB(32, 37, 48), UDim2.new(1, -6, 0, 28), UDim2.new(0, 0, 0, 0), 10)
-			btn.TextXAlignment = Enum.TextXAlignment.Left
-			btn.MouseButton1Click:Connect(function()
-				activateBotCarry(botData, preset, setStatus)
-				refreshAllUI()
-			end)
-		end
-	end
-	fScroll.CanvasSize = UDim2.new(0, 0, 0, count * 33 + 6)
-end
-
-refreshAllUI = function()
-	btnCineToggle.Text = cinematicModeEnabled and "🎬 Deteksi Cinematic Map: ON (Aktif)" or "🎬 Deteksi Cinematic Map: OFF"
-	btnCineToggle.BackgroundColor3 = cinematicModeEnabled and Color3.fromRGB(40, 155, 115) or Color3.fromRGB(55, 62, 78)
-
-	-- 1. Refresh Daftar Bot Aktif
-	for _, c in ipairs(botListScroll:GetChildren()) do if c:IsA("Frame") then c:Destroy() end end
-	local orderedIds = {}
-	for id in pairs(Bots) do table.insert(orderedIds, id) end
-	table.sort(orderedIds)
-
-	for _, id in ipairs(orderedIds) do
-		local b = Bots[id]
-		local card = Instance.new("Frame"); card.Size = UDim2.new(1, -6, 0, 52); card.BackgroundColor3 = (selectedBotId == id) and Color3.fromRGB(38, 45, 62) or Color3.fromRGB(26, 30, 40); card.Parent = botListScroll
-		local cC = Instance.new("UICorner"); cC.CornerRadius = UDim.new(0, 6); cC.Parent = card
-		local isSpawned = (b.Model and b.Model.Parent ~= nil)
-
-		local modeTag = ""
-		if b.Mode == "SoloEmote" then modeTag = " [Emote]"
-		elseif b.Mode == "Follow" then modeTag = " [Follow]"
-		elseif b.Mode == "Carry" then modeTag = " [Carry]" end
-
-		local lbl = Instance.new("TextLabel"); lbl.Size = UDim2.new(1, -10, 0, 20); lbl.Position = UDim2.new(0, 6, 0, 2); lbl.BackgroundTransparency = 1
-		lbl.Text = (isSpawned and "🟢 " or "⚪ ") .. b.Username .. modeTag; lbl.TextColor3 = Color3.fromRGB(245, 248, 255); lbl.Font = Enum.Font.GothamBold; lbl.TextSize = 11; lbl.TextXAlignment = Enum.TextXAlignment.Left; lbl.Parent = card
-
-		local bSpawn = createBtn(card, isSpawned and "Respawn" or "Spawn", Color3.fromRGB(45, 135, 95), UDim2.new(0.24, 0, 0, 22), UDim2.new(0, 4, 0, 25), 9)
-		local bEmote = createBtn(card, "Emote", Color3.fromRGB(205, 120, 35), UDim2.new(0.24, 0, 0, 22), UDim2.new(0.26, 0, 0, 25), 9)
-		local bCtrl  = createBtn(card, "Atur", Color3.fromRGB(125, 65, 195), UDim2.new(0.23, 0, 0, 22), UDim2.new(0.52, 0, 0, 25), 9)
-		local bDel   = createBtn(card, "Hapus", Color3.fromRGB(165, 55, 55), UDim2.new(0.22, 0, 0, 22), UDim2.new(0.77, 0, 0, 25), 9)
-
-		bSpawn.MouseButton1Click:Connect(function() spawnAvatarSlot(b, setStatus) end)
-		bEmote.MouseButton1Click:Connect(function()
-			if not b.Model or not b.Model.Parent then setStatus("Spawn dulu " .. b.Username, Color3.fromRGB(255, 190, 80)); return end
-			selectedBotId = id
-			emoteTargetMode = "Bot"
-			switchMainTab("Emote")
-		end)
-		bCtrl.MouseButton1Click:Connect(function()
-			if not b.Model or not b.Model.Parent then setStatus("Spawn dulu " .. b.Username, Color3.fromRGB(255, 190, 80)); return end
-			selectedBotId = id
-			switchMainTab("Kontrol")
-		end)
-		bDel.MouseButton1Click:Connect(function() removeBotById(id); setStatus("Bot dihapus") end)
-	end
-	botListScroll.CanvasSize = UDim2.new(0, 0, 0, #orderedIds * 57 + 6)
-
-	-- 2. Refresh Preset Permanen
-	for _, c in ipairs(presetListScroll:GetChildren()) do if c:IsA("Frame") then c:Destroy() end end
-	for idx, pName in ipairs(SavedPresets) do
-		local card = Instance.new("Frame"); card.Size = UDim2.new(1, -6, 0, 32); card.BackgroundColor3 = Color3.fromRGB(26, 30, 40); card.Parent = presetListScroll
-		local cC = Instance.new("UICorner"); cC.CornerRadius = UDim.new(0, 6); cC.Parent = card
-		local lbl = Instance.new("TextLabel"); lbl.Size = UDim2.new(0.54, 0, 1, 0); lbl.Position = UDim2.new(0, 6, 0, 0); lbl.BackgroundTransparency = 1; lbl.Text = "⭐ " .. pName; lbl.TextColor3 = Color3.fromRGB(245, 235, 200); lbl.Font = Enum.Font.GothamBold; lbl.TextSize = 11; lbl.TextXAlignment = Enum.TextXAlignment.Left; lbl.Parent = card
-		local bSp = createBtn(card, "Spawn", Color3.fromRGB(45, 135, 95), UDim2.new(0.24, 0, 0, 22), UDim2.new(0.55, 0, 0, 5), 10)
-		local bDl = createBtn(card, "Hapus", Color3.fromRGB(165, 55, 55), UDim2.new(0.18, 0, 0, 22), UDim2.new(0.80, 0, 0, 5), 10)
-
-		bSp.MouseButton1Click:Connect(function()
-			createNewBotSlot(pName, true, setStatus)
-			botListScroll.Visible = true; presetListScroll.Visible = false
-			tabActiveBotsBtn.BackgroundColor3 = Color3.fromRGB(45, 125, 210); tabPresetsBtn.BackgroundColor3 = Color3.fromRGB(40, 46, 58)
-		end)
-		bDl.MouseButton1Click:Connect(function()
-			table.remove(SavedPresets, idx)
-			savePresetsToFile()
-			refreshAllUI()
-			setStatus("Preset dihapus permanen")
-		end)
-	end
-	presetListScroll.CanvasSize = UDim2.new(0, 0, 0, #SavedPresets * 37 + 6)
-
-	-- 3. Refresh Kontrol Tab
-	local botData = selectedBotId and Bots[selectedBotId]
-	if botData then
-		ctrlTargetLbl.Text = "Target Bot: " .. botData.Username
-		btnToggleName.Text = botData.NametagVisible and "Nama Kepala: ON" or "Nama Kepala: OFF"
-		btnToggleName.BackgroundColor3 = botData.NametagVisible and Color3.fromRGB(45, 130, 95) or Color3.fromRGB(115, 55, 55)
-		local fv = FlagList[botData.FlagIndex]; btnCtrlFlag.Text = (fv == "") and "🚫" or fv
-		speedLbl.Text = botData.SyncPlayerSpeed and "Speed: Sync" or ("Speed: " .. botData.CustomWalkSpeed)
-		btnSpSync.BackgroundColor3 = botData.SyncPlayerSpeed and Color3.fromRGB(45, 135, 195) or Color3.fromRGB(58, 66, 84)
-
-		btnCtrlFollow.Text = (botData.Mode == "Follow") and "Follow: ON" or "Follow: OFF"
-		btnCtrlFollow.BackgroundColor3 = (botData.Mode == "Follow") and Color3.fromRGB(40, 155, 95) or Color3.fromRGB(52, 58, 72)
-		followDistLbl.Text = string.format("Jarak: %.1f", botData.FollowDist)
-
-		btnCtrlSync.Text = (botData.Mode == "SyncEmote") and "Copy Emote: ON" or "Copy Emote: OFF"
-		btnCtrlSync.BackgroundColor3 = (botData.Mode == "SyncEmote") and Color3.fromRGB(215, 130, 35) or Color3.fromRGB(52, 58, 72)
-		formDistLbl.Text = string.format("Jarak: %.1f", botData.FormationDist)
+-- ==========================================
+-- FUNGSI MINIMIZE GUI
+-- ==========================================
+local isMinimized = false
+local function setMinimized(state)
+	isMinimized = state
+	if isMinimized then
+		idBox.Visible = false
+		delayBox.Visible = false
+		playBtn.Visible = false
+		mainFrame.Size = UDim2.new(0, 145, 0, 32)
+		minBtn.Text = "+"
 	else
-		ctrlTargetLbl.Text = "Target Bot: Spawn & pilih 'Atur' dulu"
+		idBox.Visible = true
+		delayBox.Visible = true
+		playBtn.Visible = true
+		mainFrame.Size = UDim2.new(0, 235, 0, 118)
+		minBtn.Text = "-"
 	end
-
-	refreshFormasiList()
-	refreshEmoteList()
 end
 
--- Event Koneksi UI
-btnAddBot.MouseButton1Click:Connect(function()
-	if createNewBotSlot(usernameBox.Text, true, setStatus) then usernameBox.Text = "" end
+minBtn.MouseButton1Click:Connect(function()
+	setMinimized(not isMinimized)
 end)
 
-btnSavePreset.MouseButton1Click:Connect(function()
-	local clean = (usernameBox.Text or ""):match("^%s*(.-)%s*$")
-	if clean == "" then setStatus("Ketik username dulu!", Color3.fromRGB(255, 110, 110)); return end
-	for _, ex in ipairs(SavedPresets) do
-		if string.lower(ex) == string.lower(clean) then setStatus("Sudah ada di Preset!", Color3.fromRGB(255, 200, 90)); return end
+-- ==========================================
+-- FUNGSI TEKS 3D DI BELAKANG KARAKTER
+-- ==========================================
+local function create3DTextBoard()
+	local part = Instance.new("Part")
+	part.Name = "Cinematic3DLyricBoard"
+	part.Size = Vector3.new(16, 4.5, 0.1)
+	part.Anchored = true
+	part.CanCollide = false
+	part.CanQuery = false
+	part.CastShadow = false
+	part.Transparency = 1
+	part.Parent = workspace
+
+	local gui = Instance.new("SurfaceGui")
+	gui.Name = "LyricSurface"
+	gui.Face = Enum.NormalId.Back
+	gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+	gui.PixelsPerStud = 50
+	gui.LightInfluence = 0
+	gui.AlwaysOnTop = false
+	gui.Parent = part
+
+	local shadowLabel = Instance.new("TextLabel")
+	shadowLabel.Name = "ShadowText"
+	shadowLabel.Size = UDim2.new(1, 0, 1, 0)
+	shadowLabel.Position = UDim2.new(0, 3, 0, 4)
+	shadowLabel.BackgroundTransparency = 1
+	shadowLabel.Text = ""
+	shadowLabel.TextColor3 = Color3.fromRGB(10, 12, 18)
+	shadowLabel.TextTransparency = 1
+	shadowLabel.Font = Enum.Font.PlayfairDisplay
+	shadowLabel.TextScaled = true
+	shadowLabel.Parent = gui
+
+	local mainLabel = Instance.new("TextLabel")
+	mainLabel.Name = "MainText"
+	mainLabel.Size = UDim2.new(1, 0, 1, 0)
+	mainLabel.BackgroundTransparency = 1
+	mainLabel.Text = ""
+	mainLabel.TextColor3 = Color3.fromRGB(235, 240, 250)
+	mainLabel.TextTransparency = 1
+	mainLabel.Font = Enum.Font.PlayfairDisplay
+	mainLabel.TextScaled = true
+	mainLabel.Parent = gui
+
+	local strokeUI = Instance.new("UIStroke")
+	strokeUI.Color = Color3.fromRGB(25, 30, 45)
+	strokeUI.Thickness = 2
+	strokeUI.Transparency = 1
+	strokeUI.Parent = mainLabel
+
+	return part, mainLabel, shadowLabel, strokeUI
+end
+
+local function showLyricLine(mainLabel, shadowLabel, strokeUI, text, duration)
+	mainLabel.Text = text
+	shadowLabel.Text = text
+
+	local fadeInInfo = TweenInfo.new(0.28, Enum.EasingStyle.Sine, Enum.EasingDirection.Out)
+	TweenService:Create(mainLabel, fadeInInfo, { TextTransparency = 0.05 }):Play()
+	TweenService:Create(shadowLabel, fadeInInfo, { TextTransparency = 0.55 }):Play()
+	TweenService:Create(strokeUI, fadeInInfo, { Transparency = 0.35 }):Play()
+
+	local holdTime = math.max(0.1, duration - 0.3)
+	local t = task.delay(holdTime, function()
+		if not isPlaying then return end
+		local fadeOutInfo = TweenInfo.new(0.28, Enum.EasingStyle.Sine, Enum.EasingDirection.In)
+		TweenService:Create(mainLabel, fadeOutInfo, { TextTransparency = 1 }):Play()
+		TweenService:Create(shadowLabel, fadeOutInfo, { TextTransparency = 1 }):Play()
+		TweenService:Create(strokeUI, fadeOutInfo, { Transparency = 1 }):Play()
+	end)
+	table.insert(activeTasks, t)
+end
+
+-- ==========================================
+-- KONTROL UTAMA PLAY, DELAY & STOP
+-- ==========================================
+local function stopCinematic()
+	isPlaying = false
+	isCountingDown = false
+
+	if countdownTask then
+		task.cancel(countdownTask)
+		countdownTask = nil
 	end
-	table.insert(SavedPresets, clean)
-	savePresetsToFile()
-	refreshAllUI()
-	setStatus("Tersimpan permanen: " .. clean, Color3.fromRGB(110, 240, 140))
-end)
 
-btnCineToggle.MouseButton1Click:Connect(function()
-	setCinematicDetection(not cinematicModeEnabled, setStatus)
-	refreshAllUI()
-end)
+	playBtn.Text = "PLAY CINEMATIC"
+	playBtn.BackgroundColor3 = Color3.fromRGB(52, 85, 135)
+	titleLabel.Text = "Cinematic Mode"
 
-tabActiveBotsBtn.MouseButton1Click:Connect(function()
-	botListScroll.Visible = true; presetListScroll.Visible = false
-	tabActiveBotsBtn.BackgroundColor3 = Color3.fromRGB(45, 125, 210); tabPresetsBtn.BackgroundColor3 = Color3.fromRGB(40, 46, 58)
-end)
-tabPresetsBtn.MouseButton1Click:Connect(function()
-	botListScroll.Visible = false; presetListScroll.Visible = true
-	tabActiveBotsBtn.BackgroundColor3 = Color3.fromRGB(40, 46, 58); tabPresetsBtn.BackgroundColor3 = Color3.fromRGB(185, 130, 35)
-	refreshAllUI()
-end)
+	if renderConn then
+		renderConn:Disconnect()
+		renderConn = nil
+	end
 
-btnAllFollow.MouseButton1Click:Connect(function() commandAllBots("Follow", nil, setStatus) end)
-btnAllEmote.MouseButton1Click:Connect(function() commandAllBots("SyncEmote", nil, setStatus) end)
-btnAllTP.MouseButton1Click:Connect(function() commandAllBots("TeleportHere", nil, setStatus) end)
-btnAllStop.MouseButton1Click:Connect(function() commandAllBots("Stop", nil, setStatus) end)
+	for _, t in ipairs(activeTasks) do
+		task.cancel(t)
+	end
+	activeTasks = {}
 
-btnToggleName.MouseButton1Click:Connect(function()
-	local b = selectedBotId and Bots[selectedBotId]; if not b then return end
-	b.NametagVisible = not b.NametagVisible; attachBotNametag(b); refreshAllUI()
-end)
-btnCtrlFlag.MouseButton1Click:Connect(function()
-	local b = selectedBotId and Bots[selectedBotId]; if not b then return end
-	b.FlagIndex = (b.FlagIndex % #FlagList) + 1; attachBotNametag(b); refreshAllUI()
-end)
-btnSpSync.MouseButton1Click:Connect(function()
-	local b = selectedBotId and Bots[selectedBotId]; if not b then return end
-	b.SyncPlayerSpeed = true; refreshAllUI()
-end)
-btnSpMinus.MouseButton1Click:Connect(function()
-	local b = selectedBotId and Bots[selectedBotId]; if not b then return end
-	b.SyncPlayerSpeed = false; b.CustomWalkSpeed = math.clamp(b.CustomWalkSpeed - 4, 4, 120); refreshAllUI()
-end)
-btnSpPlus.MouseButton1Click:Connect(function()
-	local b = selectedBotId and Bots[selectedBotId]; if not b then return end
-	b.SyncPlayerSpeed = false; b.CustomWalkSpeed = math.clamp(b.CustomWalkSpeed + 4, 4, 120); refreshAllUI()
-end)
+	if textPart then
+		textPart:Destroy()
+		textPart = nil
+	end
 
-btnCtrlFollow.MouseButton1Click:Connect(function()
-	local b = selectedBotId and Bots[selectedBotId]; if not b then return end
-	setBotFollowMode(b, b.Mode ~= "Follow", setStatus); refreshAllUI()
-end)
-btnFMinus5.MouseButton1Click:Connect(function() local b = selectedBotId and Bots[selectedBotId]; if b then b.FollowDist = math.clamp(b.FollowDist - 5, 3, 50); refreshAllUI() end end)
-btnFMinus1.MouseButton1Click:Connect(function() local b = selectedBotId and Bots[selectedBotId]; if b then b.FollowDist = math.clamp(b.FollowDist - 1, 3, 50); refreshAllUI() end end)
-btnFPlus1.MouseButton1Click:Connect(function()  local b = selectedBotId and Bots[selectedBotId]; if b then b.FollowDist = math.clamp(b.FollowDist + 1, 3, 50); refreshAllUI() end end)
-btnFPlus5.MouseButton1Click:Connect(function()  local b = selectedBotId and Bots[selectedBotId]; if b then b.FollowDist = math.clamp(b.FollowDist + 5, 3, 50); refreshAllUI() end end)
+	if soundObj then
+		soundObj:Stop()
+		soundObj:Destroy()
+		soundObj = nil
+	end
 
-btnCtrlSync.MouseButton1Click:Connect(function()
-	local b = selectedBotId and Bots[selectedBotId]; if not b then return end
-	setBotSyncEmoteMode(b, b.Mode ~= "SyncEmote", setStatus); refreshAllUI()
-end)
-btnSMinus5.MouseButton1Click:Connect(function() local b = selectedBotId and Bots[selectedBotId]; if b then b.FormationDist = math.clamp(b.FormationDist - 5, 3, 50); refreshAllUI() end end)
-btnSMinus1.MouseButton1Click:Connect(function() local b = selectedBotId and Bots[selectedBotId]; if b then b.FormationDist = math.clamp(b.FormationDist - 1, 3, 50); refreshAllUI() end end)
-btnSPlus1.MouseButton1Click:Connect(function()  local b = selectedBotId and Bots[selectedBotId]; if b then b.FormationDist = math.clamp(b.FormationDist + 1, 3, 50); refreshAllUI() end end)
-btnSPlus5.MouseButton1Click:Connect(function()  local b = selectedBotId and Bots[selectedBotId]; if b then b.FormationDist = math.clamp(b.FormationDist + 5, 3, 50); refreshAllUI() end end)
+	camera.CameraType = Enum.CameraType.Custom
+	pcall(function()
+		StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.All, true)
+	end)
+end
 
-btnDropCarry.MouseButton1Click:Connect(function()
-	local b = selectedBotId and Bots[selectedBotId]; if not b then return end
-	stopBotModes(b); refreshAllUI()
-	local myRoot = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-	if myRoot and b.Model then b.Model:PivotTo(myRoot.CFrame * CFrame.new(2.5, 1.5, -1)) end
-end)
-
-tabFollowBtn.MouseButton1Click:Connect(function() activeFormasiTab = "Follow"; refreshFormasiList() end)
-tabEmoteBtn.MouseButton1Click:Connect(function()  activeFormasiTab = "Emote"; refreshFormasiList() end)
-tabCarryBtn.MouseButton1Click:Connect(function()  activeFormasiTab = "Carry"; refreshFormasiList() end)
-
-btnApplyFormasiAll.MouseButton1Click:Connect(function()
-	local b = selectedBotId and Bots[selectedBotId]; if not b then return end
-	if activeFormasiTab == "Follow" then commandAllBots("SetFollowFormation", b.FollowFormationIndex, setStatus)
-	elseif activeFormasiTab == "Emote" then commandAllBots("SetEmoteFormation", b.FormationIndex, setStatus) end
-end)
-
-btnTargetSelf.MouseButton1Click:Connect(function()
-	emoteTargetMode = "Self"
-	refreshEmoteList()
-end)
-
-btnTargetBot.MouseButton1Click:Connect(function()
-	local selBot = selectedBotId and Bots[selectedBotId]
-	if not selBot or not selBot.Model or not selBot.Model.Parent then
-		setStatus("Pilih & Spawn bot dulu di tab Bots!", Color3.fromRGB(255, 110, 110))
+local function beginSequence()
+	local char = player.Character
+	local hrp = char and char:FindFirstChild("HumanoidRootPart")
+	if not hrp then
+		stopCinematic()
 		return
 	end
-	emoteTargetMode = "Bot"
-	refreshEmoteList()
-end)
 
-tabPoseBtn.MouseButton1Click:Connect(function()  activeEmoteTab = "Pose"; refreshEmoteList() end)
-tabDanceBtn.MouseButton1Click:Connect(function() activeEmoteTab = "Dance"; refreshEmoteList() end)
-tabScanBtn.MouseButton1Click:Connect(function()
-	activeEmoteTab = "Scanned"
-	scanMapAnimations(setStatus)
-	refreshEmoteList()
-end)
+	isCountingDown = false
+	isPlaying = true
+	playBtn.Text = "STOP CINEMATIC"
+	playBtn.BackgroundColor3 = Color3.fromRGB(145, 55, 65)
+	titleLabel.Text = "Recording..."
 
-btnStopEmote.MouseButton1Click:Connect(function()
-	if emoteTargetMode == "Self" then
-		stopPlayerEmote()
-		setStatus("Emote Anda dihentikan")
-	else
-		local selBot = selectedBotId and Bots[selectedBotId]
-		if selBot then
-			stopBotModes(selBot)
-			setStatus("Emote " .. selBot.Username .. " dihentikan")
-		end
+	-- Sembunyikan UI bawaan Roblox agar bersih saat direkam
+	pcall(function()
+		StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Backpack, false)
+		StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.PlayerList, false)
+		StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Chat, false)
+	end)
+
+	-- Putar audio jika ID diisi
+	local rawId = idBox.Text:gsub("%D", "")
+	if rawId ~= "" then
+		soundObj = Instance.new("Sound")
+		soundObj.SoundId = "rbxassetid://" .. rawId
+		soundObj.Volume = 1
+		soundObj.Parent = workspace
+		soundObj:Play()
 	end
-	refreshAllUI()
+
+	-- Buat papan teks 3D
+	local mainLabel, shadowLabel, strokeUI
+	textPart, mainLabel, shadowLabel, strokeUI = create3DTextBoard()
+
+	-- Jadwalkan kemunculan setiap kata sesuai timing lagu
+	for _, item in ipairs(LYRICS) do
+		local t = task.delay(item.time, function()
+			if isPlaying and mainLabel then
+				showLyricLine(mainLabel, shadowLabel, strokeUI, item.text, item.duration)
+			end
+		end)
+		table.insert(activeTasks, t)
+	end
+
+	local baseCFrame = hrp.CFrame
+	local startTime = tick()
+
+	camera.CameraType = Enum.CameraType.Scriptable
+
+	renderConn = RunService.RenderStepped:Connect(function()
+		if not isPlaying or not hrp or not hrp.Parent then
+			stopCinematic()
+			return
+		end
+
+		local elapsed = tick() - startTime
+		if elapsed >= TOTAL_DURATION then
+			stopCinematic()
+			return
+		end
+
+		local anchorCF = CFrame.new(hrp.Position) * (baseCFrame - baseCFrame.Position)
+
+		-- Posisi Papan Teks 3D di belakang karakter
+		if textPart then
+			textPart.CFrame = anchorCF * CFrame.new(0, 1.8, 6.5)
+		end
+
+		-- Gerakan Kamera Pan Kiri-Kanan Pelan
+		local swayX = math.sin(elapsed * 0.45) * 3.2
+		local camPos = (anchorCF * CFrame.new(swayX, 1.6, 11.5)).Position
+		local lookTarget = (anchorCF * CFrame.new(0, 1.2, 0)).Position
+
+		camera.CFrame = CFrame.lookAt(camPos, lookTarget)
+	end)
+end
+
+local function startWithDelay()
+	stopCinematic()
+
+	local waitSec = tonumber(delayBox.Text) or 0
+	waitSec = math.clamp(waitSec, 0, 30)
+
+	if waitSec <= 0 then
+		setMinimized(true)
+		beginSequence()
+		return
+	end
+
+	isCountingDown = true
+	playBtn.BackgroundColor3 = Color3.fromRGB(165, 115, 45)
+	setMinimized(true) -- Otomatis mengecilkan GUI saat jeda dimulai
+
+	countdownTask = task.spawn(function()
+		for i = math.ceil(waitSec), 1, -1 do
+			if not isCountingDown then return end
+			titleLabel.Text = "Mulai: " .. i .. "s"
+			playBtn.Text = "BATAL (" .. i .. "s)"
+			task.wait(1)
+		end
+		if isCountingDown then
+			beginSequence()
+		end
+	end)
+end
+
+-- ==========================================
+-- INTERAKSI TOMBOL PLAY/STOP
+-- ==========================================
+playBtn.MouseButton1Click:Connect(function()
+	if isPlaying or isCountingDown then
+		stopCinematic()
+		setMinimized(false)
+	else
+		startWithDelay()
+	end
 end)
-
-btnClose.MouseButton1Click:Connect(function() mainFrame.Visible = false; openIconBtn.Visible = true end)
-openIconBtn.MouseButton1Click:Connect(function() openIconBtn.Visible = false; mainFrame.Visible = true end)
-
-refreshAllUI()
-print("[MultiBot V19.5] Seluruh 5 Part berhasil digabungkan dan siap digunakan!")
