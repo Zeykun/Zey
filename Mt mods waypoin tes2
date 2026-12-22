@@ -1,6 +1,6 @@
 -- =================================================================
--- MULTI-BOT AVATAR SPAWNER V20 (PART 1/3)
--- Tempel Part 1, Part 2, dan Part 3 secara berurutan menjadi 1 file
+-- MULTI-BOT AVATAR SPAWNER V21 (PART 1/4)
+-- Tempel Part 1, Part 2, Part 3, dan Part 4 secara berurutan menjadi 1 file
 -- =================================================================
 
 -- [SERVICES & PEMBERSIHAN]
@@ -38,12 +38,18 @@ local currentPlayerEmoteTrack = nil
 local currentPlayerEmoteId = ""
 local resolvedAnimCache = {}
 
+-- State Posisi & Jarak Couple Emote (Real-time Adjustable)
+local activeCouplePreset = nil
+local activeCoupleBotId = nil
+local couplePosMode = "Default" -- "Default", "Kiri", "Kanan", "Depan", "Belakang"
+local coupleDistStud = 2.5      -- 1.0 - 10.0 stud
+
 -- State Carry Berjamaah (Gandeng Kiri & Kanan, Player di Tengah)
 local groupCarryActive = false
 local groupCarrySpacing = 2.5 -- Pengaturan 1 - 10 stud
 
 -- Sistem Simpan Permanen Preset Username
-local PRESET_FILE = "MultiBot_Presets_V20.json"
+local PRESET_FILE = "MultiBot_Presets_V21.json"
 local SavedPresets = {
 	"Roblox",
 	"Builderman",
@@ -83,63 +89,98 @@ local CoupleEmoteDatabase = {
 		Name = "1. Some Dance (Left & Right)",
 		PlayerCatalogId = "98740156446866",
 		BotCatalogId = "133857299245728",
-		BotOffset = CFrame.new(2.6, 0, 0)
+		DefaultPos = "Kanan",
+		DefaultDist = 2.6,
+		DefaultY = 0,
+		DefaultYaw = 0
 	},
 	{
 		Name = "2. Romantic Dance (Part 1 & 2)",
 		PlayerCatalogId = "118113771317403",
 		BotCatalogId = "85147848886675",
-		BotOffset = CFrame.new(0, 0, -2.6) * CFrame.Angles(0, math.rad(180), 0)
+		DefaultPos = "Depan",
+		DefaultDist = 2.6,
+		DefaultY = 0,
+		DefaultYaw = 180
 	},
 	{
 		Name = "3. Holding / Carried Matching",
 		PlayerCatalogId = "80836642499948",
 		BotCatalogId = "104980349869650",
-		BotOffset = CFrame.new(0, 0.45, -1.65)
+		DefaultPos = "Depan",
+		DefaultDist = 1.65,
+		DefaultY = 0.45,
+		DefaultYaw = 0
 	},
 	{
 		Name = "4. Lifting / Held By Them",
 		PlayerCatalogId = "124619289645222",
 		BotCatalogId = "89779776441258",
-		BotOffset = CFrame.new(0, 0.35, -1.75)
+		DefaultPos = "Depan",
+		DefaultDist = 1.75,
+		DefaultY = 0.35,
+		DefaultYaw = 0
 	},
 	{
 		Name = "5. You(=I) Matching Dance",
 		PlayerCatalogId = "87252746689290",
 		BotCatalogId = "74759815976746",
-		BotOffset = CFrame.new(0, 0, -2.8) * CFrame.Angles(0, math.rad(180), 0)
+		DefaultPos = "Depan",
+		DefaultDist = 2.8,
+		DefaultY = 0,
+		DefaultYaw = 180
 	},
 	{
 		Name = "6. Cozy Hug (Sweet & Hug)",
 		PlayerCatalogId = "76154513675303",
 		BotCatalogId = "99203385324796",
-		BotOffset = CFrame.new(-1.85, 0, -0.25)
+		DefaultPos = "Kiri",
+		DefaultDist = 1.85,
+		DefaultY = 0,
+		DefaultYaw = 0
 	},
 	{
 		Name = "7. TERRANOVA Dance [DUO 1 & 2]",
 		PlayerCatalogId = "89985416293598",
 		BotCatalogId = "135423442071511",
-		BotOffset = CFrame.new(2.8, 0, 0)
+		DefaultPos = "Kanan",
+		DefaultDist = 2.8,
+		DefaultY = 0,
+		DefaultYaw = 0
 	},
 	{
 		Name = "8. Snowman Couple Dance",
 		PlayerCatalogId = "86269079686423",
 		BotCatalogId = "130507643728564",
-		BotOffset = CFrame.new(2.5, 0, 0)
+		DefaultPos = "Kanan",
+		DefaultDist = 2.5,
+		DefaultY = 0,
+		DefaultYaw = 0
 	},
 	{
 		Name = "9. Secret Handshake Dance",
 		PlayerCatalogId = "120642514156293",
 		BotCatalogId = "120642514156293",
-		BotOffset = CFrame.new(0, 0, -2.65) * CFrame.Angles(0, math.rad(180), 0)
+		DefaultPos = "Depan",
+		DefaultDist = 2.65,
+		DefaultY = 0,
+		DefaultYaw = 180
 	},
 	{
 		Name = "10. Ma Cherie Dance (Left & Right)",
 		PlayerCatalogId = "110402008940431",
 		BotCatalogId = "94325356347277",
-		BotOffset = CFrame.new(0, 0, -2.75) * CFrame.Angles(0, math.rad(180), 0)
+		DefaultPos = "Depan",
+		DefaultDist = 2.75,
+		DefaultY = 0,
+		DefaultYaw = 180
 	}
 }
+
+-- =================================================================
+-- MULTI-BOT AVATAR SPAWNER V21 (PART 2/4)
+-- Tempel langsung di bawah baris terakhir Part 1/4
+-- =================================================================
 
 -- [DATABASE EMOTE POSE, DANCE & SCAN MAP]
 local EmoteDatabase = {
@@ -338,12 +379,7 @@ local CarryPresets = {
 	}
 }
 
--- =================================================================
--- MULTI-BOT AVATAR SPAWNER V20 (PART 2/3)
--- Tempel langsung di bawah baris terakhir Part 1/3
--- =================================================================
-
--- [RESOLVER ANIMASI KATALOG UGC & NAMETAG]
+-- [RESOLVER ANIMASI, NAMETAG, FISIKA & ANIMASI BOT]
 local function resolveEmoteAnimationId(catalogOrAssetId)
 	local cleanNum = tostring(catalogOrAssetId):match("%d+")
 	if not cleanNum then return tostring(catalogOrAssetId) end
@@ -709,7 +745,11 @@ local function updateBotLocomotionAnim(botData, horizSpeed, vertVel, inAir)
 	end
 end
 
--- [SPAWNER, CONTROLLER COUPLE EMOTE & CARRY BERJAMAAH]
+-- =================================================================
+-- MULTI-BOT AVATAR SPAWNER V21 (PART 3/4)
+-- Tempel langsung di bawah baris terakhir Part 2/4
+-- =================================================================
+
 local refreshAllUI
 
 local function getBotFormationSlot(targetBot)
@@ -729,9 +769,12 @@ local function stopBotModes(botData)
 	botData.Mode = "Idle"
 	botData.ActiveCarry = nil
 	botData.SoloEmoteId = ""
-	botData.CoupleOffset = nil
 	table.clear(botData.JumpWaypoints)
 	stopBotSyncedEmote(botData)
+
+	if activeCoupleBotId == botData.Id then
+		activeCoupleBotId = nil
+	end
 
 	if botData.Model and botData.Model.Parent then
 		local botRoot = botData.Model:FindFirstChild("HumanoidRootPart")
@@ -845,6 +888,48 @@ local function setGroupCarryMode(enable, statusCallback)
 	end
 end
 
+local function computeCoupleOffsetCFrame(preset, mode, dist)
+	local d = math.clamp(dist or 2.5, 1.0, 10.0)
+	local posType = mode
+	local yOff = 0
+	local yawDeg = 0
+
+	if posType == "Default" then
+		posType = (preset and preset.DefaultPos) or "Depan"
+		yOff = (preset and preset.DefaultY) or 0
+		yawDeg = (preset and preset.DefaultYaw) or 0
+	else
+		yawDeg = (posType == "Depan") and 180 or 0
+	end
+
+	if posType == "Kiri" then
+		return CFrame.new(-d, yOff, 0) * CFrame.Angles(0, math.rad(yawDeg), 0)
+	elseif posType == "Kanan" then
+		return CFrame.new(d, yOff, 0) * CFrame.Angles(0, math.rad(yawDeg), 0)
+	elseif posType == "Belakang" then
+		return CFrame.new(0, yOff, d) * CFrame.Angles(0, math.rad(yawDeg), 0)
+	else
+		return CFrame.new(0, yOff, -d) * CFrame.Angles(0, math.rad(yawDeg), 0)
+	end
+end
+
+local function repositionActiveCoupleBot(statusCallback)
+	if not activeCoupleBotId then return end
+	local targetBot = Bots[activeCoupleBotId]
+	if not targetBot or not targetBot.Model or not targetBot.Model.Parent then return end
+	local myRoot = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+	local botRoot = targetBot.Model:FindFirstChild("HumanoidRootPart")
+	if not myRoot or not botRoot then return end
+
+	local cfOffset = computeCoupleOffsetCFrame(activeCouplePreset, couplePosMode, coupleDistStud)
+	botRoot.AssemblyLinearVelocity = Vector3.zero
+	targetBot.Model:PivotTo(myRoot.CFrame * cfOffset)
+
+	if statusCallback then
+		statusCallback(string.format("Posisi Couple: %s (%.1f stud)", couplePosMode, coupleDistStud), Color3.fromRGB(255, 175, 215))
+	end
+end
+
 local function playCoupleEmoteWithBot(couplePreset, targetBot, statusCallback)
 	if not targetBot or not targetBot.Model or not targetBot.Model.Parent then
 		if statusCallback then statusCallback("Bot pasangan belum siap!", Color3.fromRGB(255, 110, 110)) end
@@ -865,7 +950,12 @@ local function playCoupleEmoteWithBot(couplePreset, targetBot, statusCallback)
 		stopBotModes(targetBot)
 		targetBot.Mode = "SoloEmote"
 		targetBot.SoloEmoteId = botAnimId
-		targetBot.CoupleOffset = couplePreset.BotOffset
+
+		activeCouplePreset = couplePreset
+		activeCoupleBotId = targetBot.Id
+		if couplePosMode == "Default" then
+			coupleDistStud = couplePreset.DefaultDist or 2.5
+		end
 
 		local botRoot = targetBot.Model:FindFirstChild("HumanoidRootPart")
 		local botHum = targetBot.Model:FindFirstChildOfClass("Humanoid")
@@ -879,9 +969,8 @@ local function playCoupleEmoteWithBot(couplePreset, targetBot, statusCallback)
 			botHum.PlatformStand = false
 		end
 
-		if couplePreset.BotOffset then
-			targetBot.Model:PivotTo(myRoot.CFrame * couplePreset.BotOffset)
-		end
+		local cfOffset = computeCoupleOffsetCFrame(couplePreset, couplePosMode, coupleDistStud)
+		targetBot.Model:PivotTo(myRoot.CFrame * cfOffset)
 
 		playPlayerEmote(playerAnimId)
 		playSyncedEmoteById(targetBot, botAnimId, 1, 0, true)
@@ -1079,7 +1168,7 @@ local function createNewBotSlot(username, autoSpawn, statusCallback)
 	local botData = {
 		Id = botCounter, Username = username, DisplayName = username, RealUsername = username,
 		Model = nil, Parts = {}, Tracks = {}, SyncedTracks = {},
-		CurrentAnimState = "", CurrentSyncedId = "", SoloEmoteId = "", CoupleOffset = nil,
+		CurrentAnimState = "", CurrentSyncedId = "", SoloEmoteId = "",
 		IsRunningAnim = false, IsR6 = false, IsSpawning = false, Mode = "Idle", ActiveCarry = nil,
 		FollowDist = 4.5, FollowFormationIndex = 3, FormationIndex = 1, FormationDist = 3.5,
 		CustomWalkSpeed = 16, SyncPlayerSpeed = true, FlagIndex = 2, NametagVisible = true,
@@ -1330,10 +1419,9 @@ player.CharacterAdded:Connect(function(newChar)
 	end
 end)
 
-
 -- =================================================================
--- MULTI-BOT AVATAR SPAWNER V20 (PART 3/3 - GUI & EVENT KONEKSI)
--- Tempel langsung di bawah baris terakhir Part 2/3
+-- MULTI-BOT AVATAR SPAWNER V21 (PART 4A - GUI UTAMA, BOTS & KONTROL)
+-- Tempel langsung di bawah baris terakhir Part 3/4
 -- =================================================================
 
 local screenGui = Instance.new("ScreenGui")
@@ -1381,8 +1469,8 @@ makeDraggable(openIconBtn, openIconBtn)
 
 local mainFrame = Instance.new("Frame")
 mainFrame.Name = "MobileCompactFrame"
-mainFrame.Size = UDim2.new(0, 272, 0, 370)
-mainFrame.Position = UDim2.new(0.03, 0, 0.14, 0)
+mainFrame.Size = UDim2.new(0, 276, 0, 385)
+mainFrame.Position = UDim2.new(0.03, 0, 0.13, 0)
 mainFrame.BackgroundColor3 = Color3.fromRGB(20, 22, 28)
 mainFrame.BorderSizePixel = 0
 mainFrame.Parent = screenGui
@@ -1398,7 +1486,7 @@ local tCorner = Instance.new("UICorner"); tCorner.CornerRadius = UDim.new(0, 10)
 
 local titleLbl = Instance.new("TextLabel")
 titleLbl.Size = UDim2.new(1, -40, 1, 0); titleLbl.Position = UDim2.new(0, 10, 0, 0)
-titleLbl.BackgroundTransparency = 1; titleLbl.Text = "Multi-Bot V20 (Couple & Carry)"
+titleLbl.BackgroundTransparency = 1; titleLbl.Text = "Multi-Bot V21 (Couple Custom)"
 titleLbl.TextColor3 = Color3.fromRGB(255, 255, 255); titleLbl.Font = Enum.Font.GothamBold
 titleLbl.TextSize = 12; titleLbl.TextXAlignment = Enum.TextXAlignment.Left; titleLbl.Parent = topBar
 
@@ -1456,9 +1544,7 @@ navCtrlBtn.MouseButton1Click:Connect(function() switchMainTab("Kontrol") end)
 navFormBtn.MouseButton1Click:Connect(function() switchMainTab("Formasi") end)
 navEmoteBtn.MouseButton1Click:Connect(function() switchMainTab("Emote") end)
 
----------------------------------------------------------------------
 -- HALAMAN 1: BOTS & PRESET PERMANEN
----------------------------------------------------------------------
 local usernameBox = Instance.new("TextBox")
 usernameBox.Size = UDim2.new(0.54, 0, 0, 28); usernameBox.Position = UDim2.new(0, 0, 0, 0)
 usernameBox.BackgroundColor3 = Color3.fromRGB(14, 16, 22); usernameBox.TextColor3 = Color3.fromRGB(255, 255, 255)
@@ -1500,9 +1586,7 @@ presetListScroll.ScrollBarThickness = 4; presetListScroll.Visible = false; prese
 local plC = Instance.new("UICorner"); plC.CornerRadius = UDim.new(0, 6); plC.Parent = presetListScroll
 local plL = Instance.new("UIListLayout"); plL.Padding = UDim.new(0, 5); plL.Parent = presetListScroll
 
----------------------------------------------------------------------
 -- HALAMAN 2: KONTROL BOT TERPILIH
----------------------------------------------------------------------
 local ctrlLayout = Instance.new("UIListLayout"); ctrlLayout.Padding = UDim.new(0, 6); ctrlLayout.Parent = pageCtrl
 
 local ctrlTargetLbl = Instance.new("TextLabel")
@@ -1544,9 +1628,12 @@ local btnSPlus5  = createBtn(syncDistBar, "+5", Color3.fromRGB(85, 62, 36), UDim
 
 local btnDropCarry = createBtn(pageCtrl, "Lepas Carry / Emote / Mode Diam", Color3.fromRGB(75, 80, 98), UDim2.new(1, 0, 0, 28), UDim2.new(0, 0, 0, 0), 10)
 
----------------------------------------------------------------------
+-- =================================================================
+-- MULTI-BOT AVATAR SPAWNER V21 (PART 4B - PENUTUP)
+-- Tempel langsung di bawah baris terakhir Part 4A
+-- =================================================================
+
 -- HALAMAN 3: FORMASI FOLLOW, EMOTE & CARRY BERJAMAAH (1-10 STUD)
----------------------------------------------------------------------
 local fTabBar = Instance.new("Frame"); fTabBar.Size = UDim2.new(1, 0, 0, 26); fTabBar.BackgroundTransparency = 1; fTabBar.Parent = pageForm
 local tabFollowBtn = createBtn(fTabBar, "Follow", Color3.fromRGB(40, 145, 110), UDim2.new(0.32, 0, 1, 0), UDim2.new(0, 0, 0, 0), 10)
 local tabEmoteBtn  = createBtn(fTabBar, "Emote", Color3.fromRGB(48, 54, 68), UDim2.new(0.32, 0, 1, 0), UDim2.new(0.34, 0, 0, 0), 10)
@@ -1580,9 +1667,7 @@ local fsL = Instance.new("UIListLayout"); fsL.Padding = UDim.new(0, 5); fsL.Pare
 
 local btnApplyFormasiAll = createBtn(pageForm, "Terapkan Formasi Ini ke Semua Bot", Color3.fromRGB(45, 135, 195), UDim2.new(1, 0, 0, 26), UDim2.new(0, 0, 1, -26), 10)
 
----------------------------------------------------------------------
--- HALAMAN 4: EMOTE KARAKTER, BOT SOLO & COUPLE EMOTE (10 SET)
----------------------------------------------------------------------
+-- HALAMAN 4: EMOTE KARAKTER, BOT SOLO & COUPLE EMOTE + POSISI/JARAK
 local targetEmoteBar = Instance.new("Frame")
 targetEmoteBar.Size = UDim2.new(1, 0, 0, 24); targetEmoteBar.Position = UDim2.new(0, 0, 0, 0)
 targetEmoteBar.BackgroundTransparency = 1; targetEmoteBar.Parent = pageEmote
@@ -1602,8 +1687,35 @@ local tabDanceBtn  = createBtn(eTabBar, "Dance", Color3.fromRGB(48, 54, 68), UDi
 local tabScanBtn   = createBtn(eTabBar, "🔍 Scan", Color3.fromRGB(48, 54, 68), UDim2.new(0.24, 0, 1, 0), UDim2.new(0.76, 0, 0, 0), 9)
 
 local activeEmoteTab = "Couple"
+
+local coupleAdjustPanel = Instance.new("Frame")
+coupleAdjustPanel.Size = UDim2.new(1, 0, 0, 54); coupleAdjustPanel.Position = UDim2.new(0, 0, 0, 56)
+coupleAdjustPanel.BackgroundColor3 = Color3.fromRGB(42, 24, 38); coupleAdjustPanel.Visible = true; coupleAdjustPanel.Parent = pageEmote
+local caCorner = Instance.new("UICorner"); caCorner.CornerRadius = UDim.new(0, 6); caCorner.Parent = coupleAdjustPanel
+
+local posBtnRow = Instance.new("Frame")
+posBtnRow.Size = UDim2.new(1, -6, 0, 22); posBtnRow.Position = UDim2.new(0, 3, 0, 3)
+posBtnRow.BackgroundTransparency = 1; posBtnRow.Parent = coupleAdjustPanel
+
+local btnPosDefault  = createBtn(posBtnRow, "Auto", Color3.fromRGB(210, 75, 135), UDim2.new(0.18, 0, 1, 0), UDim2.new(0, 0, 0, 0), 9)
+local btnPosKiri     = createBtn(posBtnRow, "Kiri", Color3.fromRGB(58, 42, 54), UDim2.new(0.19, 0, 1, 0), UDim2.new(0.195, 0, 0, 0), 9)
+local btnPosKanan    = createBtn(posBtnRow, "Kanan", Color3.fromRGB(58, 42, 54), UDim2.new(0.20, 0, 1, 0), UDim2.new(0.40, 0, 0, 0), 9)
+local btnPosDepan    = createBtn(posBtnRow, "Depan", Color3.fromRGB(58, 42, 54), UDim2.new(0.19, 0, 1, 0), UDim2.new(0.615, 0, 0, 0), 9)
+local btnPosBelakang = createBtn(posBtnRow, "Blkg", Color3.fromRGB(58, 42, 54), UDim2.new(0.18, 0, 1, 0), UDim2.new(0.82, 0, 0, 0), 9)
+
+local coupleDistLbl = Instance.new("TextLabel")
+coupleDistLbl.Size = UDim2.new(0.50, 0, 0, 22); coupleDistLbl.Position = UDim2.new(0, 6, 0, 28)
+coupleDistLbl.BackgroundTransparency = 1; coupleDistLbl.Text = "Jarak: 2.5 stud"
+coupleDistLbl.TextColor3 = Color3.fromRGB(255, 195, 225); coupleDistLbl.Font = Enum.Font.GothamSemibold
+coupleDistLbl.TextSize = 10; coupleDistLbl.TextXAlignment = Enum.TextXAlignment.Left; coupleDistLbl.Parent = coupleAdjustPanel
+
+local btnCpMinus1  = createBtn(coupleAdjustPanel, "-1", Color3.fromRGB(78, 45, 68), UDim2.new(0, 26, 0, 20), UDim2.new(1, -116, 0, 29), 9)
+local btnCpMinus05 = createBtn(coupleAdjustPanel, "-0.5", Color3.fromRGB(78, 45, 68), UDim2.new(0, 28, 0, 20), UDim2.new(1, -87, 0, 29), 9)
+local btnCpPlus05  = createBtn(coupleAdjustPanel, "+0.5", Color3.fromRGB(78, 45, 68), UDim2.new(0, 28, 0, 20), UDim2.new(1, -56, 0, 29), 9)
+local btnCpPlus1   = createBtn(coupleAdjustPanel, "+1", Color3.fromRGB(78, 45, 68), UDim2.new(0, 24, 0, 20), UDim2.new(1, -25, 0, 29), 9)
+
 local eScroll = Instance.new("ScrollingFrame")
-eScroll.Size = UDim2.new(1, 0, 1, -84); eScroll.Position = UDim2.new(0, 0, 0, 56)
+eScroll.Size = UDim2.new(1, 0, 1, -142); eScroll.Position = UDim2.new(0, 0, 0, 114)
 eScroll.BackgroundColor3 = Color3.fromRGB(15, 17, 22); eScroll.BorderSizePixel = 0; eScroll.ScrollBarThickness = 4; eScroll.Parent = pageEmote
 local esC = Instance.new("UICorner"); esC.CornerRadius = UDim.new(0, 6); esC.Parent = eScroll
 local esL = Instance.new("UIListLayout"); esL.Padding = UDim.new(0, 4); esL.Parent = eScroll
@@ -1635,16 +1747,12 @@ local cpsL = Instance.new("UIListLayout"); cpsL.Padding = UDim.new(0, 5); cpsL.P
 
 local btnCloseCouplePicker = createBtn(couplePickerOverlay, "Batal", Color3.fromRGB(165, 55, 55), UDim2.new(1, -16, 0, 28), UDim2.new(0, 8, 1, -34), 11)
 btnCloseCouplePicker.ZIndex = 11
-btnCloseCouplePicker.MouseButton1Click:Connect(function()
-	couplePickerOverlay.Visible = false
-end)
+btnCloseCouplePicker.MouseButton1Click:Connect(function() couplePickerOverlay.Visible = false end)
 
 local function openCoupleBotPicker(couplePreset)
 	local activeBotList = {}
 	for id, b in pairs(Bots) do
-		if b.Model and b.Model.Parent then
-			table.insert(activeBotList, b)
-		end
+		if b.Model and b.Model.Parent then table.insert(activeBotList, b) end
 	end
 	table.sort(activeBotList, function(a, b) return a.Id < b.Id end)
 
@@ -1654,9 +1762,7 @@ local function openCoupleBotPicker(couplePreset)
 	end
 
 	cpTitle.Text = "Pilih Pasangan untuk:\n" .. couplePreset.Name
-	for _, c in ipairs(cpScroll:GetChildren()) do
-		if c:IsA("TextButton") then c:Destroy() end
-	end
+	for _, c in ipairs(cpScroll:GetChildren()) do if c:IsA("TextButton") then c:Destroy() end end
 
 	for _, b in ipairs(activeBotList) do
 		local pickBtn = createBtn(cpScroll, "💑 " .. b.Username, Color3.fromRGB(195, 70, 125), UDim2.new(1, -6, 0, 30), UDim2.new(0, 0, 0, 0), 11)
@@ -1672,40 +1778,49 @@ local function openCoupleBotPicker(couplePreset)
 	couplePickerOverlay.Visible = true
 end
 
----------------------------------------------------------------------
--- REFRESH & SINKRONISASI SELURUH TAB
----------------------------------------------------------------------
+-- REFRESH UI
 local function refreshEmoteList()
 	local selBot = selectedBotId and Bots[selectedBotId]
 	btnTargetSelf.BackgroundColor3 = (emoteTargetMode == "Self") and Color3.fromRGB(45, 135, 215) or Color3.fromRGB(48, 54, 68)
 	btnTargetBot.BackgroundColor3  = (emoteTargetMode == "Bot") and Color3.fromRGB(135, 70, 205) or Color3.fromRGB(48, 54, 68)
 	btnTargetBot.Text = selBot and ("🤖 Bot: " .. selBot.Username) or "🤖 Bot: (Pilih dulu)"
 
-	targetEmoteBar.Visible = (activeEmoteTab ~= "Couple")
-	btnStopEmote.Text = (activeEmoteTab == "Couple") and "⏹ Stop Couple Emote"
+	local isCoupleTab = (activeEmoteTab == "Couple")
+	targetEmoteBar.Visible = not isCoupleTab
+	coupleAdjustPanel.Visible = isCoupleTab
+
+	if isCoupleTab then
+		eTabBar.Position = UDim2.new(0, 0, 0, 0)
+		eScroll.Position = UDim2.new(0, 0, 0, 86)
+		eScroll.Size = UDim2.new(1, 0, 1, -114)
+		btnPosDefault.BackgroundColor3  = (couplePosMode == "Default") and Color3.fromRGB(210, 75, 135) or Color3.fromRGB(58, 42, 54)
+		btnPosKiri.BackgroundColor3     = (couplePosMode == "Kiri") and Color3.fromRGB(210, 75, 135) or Color3.fromRGB(58, 42, 54)
+		btnPosKanan.BackgroundColor3    = (couplePosMode == "Kanan") and Color3.fromRGB(210, 75, 135) or Color3.fromRGB(58, 42, 54)
+		btnPosDepan.BackgroundColor3    = (couplePosMode == "Depan") and Color3.fromRGB(210, 75, 135) or Color3.fromRGB(58, 42, 54)
+		btnPosBelakang.BackgroundColor3 = (couplePosMode == "Belakang") and Color3.fromRGB(210, 75, 135) or Color3.fromRGB(58, 42, 54)
+		coupleDistLbl.Text = string.format("Jarak: %.1f stud", coupleDistStud)
+	else
+		eTabBar.Position = UDim2.new(0, 0, 0, 28)
+		eScroll.Position = UDim2.new(0, 0, 0, 56)
+		eScroll.Size = UDim2.new(1, 0, 1, -84)
+	end
+
+	btnStopEmote.Text = isCoupleTab and "⏹ Stop Couple Emote"
 		or ((emoteTargetMode == "Self") and "⏹ Stop Emote Saya" or ("⏹ Stop Emote " .. (selBot and selBot.Username or "Bot")))
 
-	tabCoupleBtn.BackgroundColor3 = (activeEmoteTab == "Couple") and Color3.fromRGB(210, 75, 135) or Color3.fromRGB(48, 54, 68)
+	tabCoupleBtn.BackgroundColor3 = isCoupleTab and Color3.fromRGB(210, 75, 135) or Color3.fromRGB(48, 54, 68)
 	tabPoseBtn.BackgroundColor3   = (activeEmoteTab == "Pose") and Color3.fromRGB(205, 120, 35) or Color3.fromRGB(48, 54, 68)
 	tabDanceBtn.BackgroundColor3  = (activeEmoteTab == "Dance") and Color3.fromRGB(205, 120, 35) or Color3.fromRGB(48, 54, 68)
 	tabScanBtn.BackgroundColor3   = (activeEmoteTab == "Scanned") and Color3.fromRGB(40, 145, 110) or Color3.fromRGB(48, 54, 68)
 
 	for _, c in ipairs(eScroll:GetChildren()) do if c:IsA("TextButton") then c:Destroy() end end
 
-	if activeEmoteTab == "Couple" then
+	if isCoupleTab then
 		for _, cItem in ipairs(CoupleEmoteDatabase) do
-			local btn = createBtn(
-				eScroll,
-				"💑 " .. cItem.Name,
-				Color3.fromRGB(48, 30, 44),
-				UDim2.new(1, -6, 0, 30),
-				UDim2.new(0, 0, 0, 0),
-				10
-			)
+			local isCurrent = (activeCouplePreset == cItem and activeCoupleBotId ~= nil)
+			local btn = createBtn(eScroll, (isCurrent and "▶ " or "💑 ") .. cItem.Name, isCurrent and Color3.fromRGB(165, 55, 105) or Color3.fromRGB(48, 30, 44), UDim2.new(1, -6, 0, 30), UDim2.new(0, 0, 0, 0), 10)
 			btn.TextXAlignment = Enum.TextXAlignment.Left
-			btn.MouseButton1Click:Connect(function()
-				openCoupleBotPicker(cItem)
-			end)
+			btn.MouseButton1Click:Connect(function() openCoupleBotPicker(cItem) end)
 		end
 		eScroll.CanvasSize = UDim2.new(0, 0, 0, #CoupleEmoteDatabase * 34 + 6)
 		return
@@ -1713,21 +1828,8 @@ local function refreshEmoteList()
 
 	local list = EmoteDatabase[activeEmoteTab] or {}
 	for idx, item in ipairs(list) do
-		local isPlaying = false
-		if emoteTargetMode == "Self" then
-			isPlaying = (currentPlayerEmoteId == item.Id)
-		elseif selBot then
-			isPlaying = (selBot.Mode == "SoloEmote" and selBot.SoloEmoteId == item.Id)
-		end
-
-		local btn = createBtn(
-			eScroll,
-			(isPlaying and "▶ " or "") .. idx .. ". " .. item.Name,
-			isPlaying and Color3.fromRGB(45, 145, 95) or Color3.fromRGB(32, 37, 48),
-			UDim2.new(1, -6, 0, 28),
-			UDim2.new(0, 0, 0, 0),
-			10
-		)
+		local isPlaying = (emoteTargetMode == "Self") and (currentPlayerEmoteId == item.Id) or (selBot and selBot.Mode == "SoloEmote" and selBot.SoloEmoteId == item.Id)
+		local btn = createBtn(eScroll, (isPlaying and "▶ " or "") .. idx .. ". " .. item.Name, isPlaying and Color3.fromRGB(45, 145, 95) or Color3.fromRGB(32, 37, 48), UDim2.new(1, -6, 0, 28), UDim2.new(0, 0, 0, 0), 10)
 		btn.TextXAlignment = Enum.TextXAlignment.Left
 		btn.MouseButton1Click:Connect(function()
 			if emoteTargetMode == "Self" then
@@ -1805,7 +1907,6 @@ local function refreshFormasiList()
 end
 
 refreshAllUI = function()
-	-- 1. Refresh Daftar Bot Aktif
 	for _, c in ipairs(botListScroll:GetChildren()) do if c:IsA("Frame") then c:Destroy() end end
 	local orderedIds = {}
 	for id in pairs(Bots) do table.insert(orderedIds, id) end
@@ -1818,7 +1919,7 @@ refreshAllUI = function()
 		local isSpawned = (b.Model and b.Model.Parent ~= nil)
 
 		local modeTag = ""
-		if b.Mode == "SoloEmote" then modeTag = " [Emote]"
+		if b.Mode == "SoloEmote" then modeTag = (activeCoupleBotId == id) and " [Couple]" or " [Emote]"
 		elseif b.Mode == "Follow" then modeTag = " [Follow]"
 		elseif b.Mode == "Carry" or b.Mode == "GroupCarry" then modeTag = " [Carry]" end
 
@@ -1833,20 +1934,16 @@ refreshAllUI = function()
 		bSpawn.MouseButton1Click:Connect(function() spawnAvatarSlot(b, setStatus) end)
 		bEmote.MouseButton1Click:Connect(function()
 			if not b.Model or not b.Model.Parent then setStatus("Spawn dulu " .. b.Username, Color3.fromRGB(255, 190, 80)); return end
-			selectedBotId = id
-			emoteTargetMode = "Bot"
-			switchMainTab("Emote")
+			selectedBotId = id; emoteTargetMode = "Bot"; switchMainTab("Emote")
 		end)
 		bCtrl.MouseButton1Click:Connect(function()
 			if not b.Model or not b.Model.Parent then setStatus("Spawn dulu " .. b.Username, Color3.fromRGB(255, 190, 80)); return end
-			selectedBotId = id
-			switchMainTab("Kontrol")
+			selectedBotId = id; switchMainTab("Kontrol")
 		end)
 		bDel.MouseButton1Click:Connect(function() removeBotById(id); setStatus("Bot dihapus") end)
 	end
 	botListScroll.CanvasSize = UDim2.new(0, 0, 0, #orderedIds * 57 + 6)
 
-	-- 2. Refresh Preset Permanen
 	for _, c in ipairs(presetListScroll:GetChildren()) do if c:IsA("Frame") then c:Destroy() end end
 	for idx, pName in ipairs(SavedPresets) do
 		local card = Instance.new("Frame"); card.Size = UDim2.new(1, -6, 0, 32); card.BackgroundColor3 = Color3.fromRGB(26, 30, 40); card.Parent = presetListScroll
@@ -1861,15 +1958,11 @@ refreshAllUI = function()
 			tabActiveBotsBtn.BackgroundColor3 = Color3.fromRGB(45, 125, 210); tabPresetsBtn.BackgroundColor3 = Color3.fromRGB(40, 46, 58)
 		end)
 		bDl.MouseButton1Click:Connect(function()
-			table.remove(SavedPresets, idx)
-			savePresetsToFile()
-			refreshAllUI()
-			setStatus("Preset dihapus permanen")
+			table.remove(SavedPresets, idx); savePresetsToFile(); refreshAllUI(); setStatus("Preset dihapus permanen")
 		end)
 	end
 	presetListScroll.CanvasSize = UDim2.new(0, 0, 0, #SavedPresets * 37 + 6)
 
-	-- 3. Refresh Kontrol Tab
 	local botData = selectedBotId and Bots[selectedBotId]
 	if botData then
 		ctrlTargetLbl.Text = "Target Bot: " .. botData.Username
@@ -1878,11 +1971,9 @@ refreshAllUI = function()
 		local fv = FlagList[botData.FlagIndex]; btnCtrlFlag.Text = (fv == "") and "🚫" or fv
 		speedLbl.Text = botData.SyncPlayerSpeed and "Speed: Sync" or ("Speed: " .. botData.CustomWalkSpeed)
 		btnSpSync.BackgroundColor3 = botData.SyncPlayerSpeed and Color3.fromRGB(45, 135, 195) or Color3.fromRGB(58, 66, 84)
-
 		btnCtrlFollow.Text = (botData.Mode == "Follow") and "Follow: ON" or "Follow: OFF"
 		btnCtrlFollow.BackgroundColor3 = (botData.Mode == "Follow") and Color3.fromRGB(40, 155, 95) or Color3.fromRGB(52, 58, 72)
 		followDistLbl.Text = string.format("Jarak: %.1f", botData.FollowDist)
-
 		btnCtrlSync.Text = (botData.Mode == "SyncEmote") and "Copy Emote: ON" or "Copy Emote: OFF"
 		btnCtrlSync.BackgroundColor3 = (botData.Mode == "SyncEmote") and Color3.fromRGB(215, 130, 35) or Color3.fromRGB(52, 58, 72)
 		formDistLbl.Text = string.format("Jarak: %.1f", botData.FormationDist)
@@ -1894,116 +1985,69 @@ refreshAllUI = function()
 	refreshEmoteList()
 end
 
--- =================================================================
--- [EVENT KONEKSI UI]
--- =================================================================
-btnAddBot.MouseButton1Click:Connect(function()
-	if createNewBotSlot(usernameBox.Text, true, setStatus) then usernameBox.Text = "" end
-end)
-
+-- EVENT KONEKSI UI
+btnAddBot.MouseButton1Click:Connect(function() if createNewBotSlot(usernameBox.Text, true, setStatus) then usernameBox.Text = "" end end)
 btnSavePreset.MouseButton1Click:Connect(function()
-	local clean = (usernameBox.Text or ""):match("^%s*(.-)%s*\$")
+	local clean = (usernameBox.Text or ""):match("^%s*(.-)%s*$")
 	if clean == "" then setStatus("Ketik username dulu!", Color3.fromRGB(255, 110, 110)); return end
 	for _, ex in ipairs(SavedPresets) do
 		if string.lower(ex) == string.lower(clean) then setStatus("Sudah ada di Preset!", Color3.fromRGB(255, 200, 90)); return end
 	end
-	table.insert(SavedPresets, clean)
-	savePresetsToFile()
-	refreshAllUI()
-	setStatus("Tersimpan permanen: " .. clean, Color3.fromRGB(110, 240, 140))
+	table.insert(SavedPresets, clean); savePresetsToFile(); refreshAllUI(); setStatus("Tersimpan permanen: " .. clean, Color3.fromRGB(110, 240, 140))
 end)
 
-tabActiveBotsBtn.MouseButton1Click:Connect(function()
-	botListScroll.Visible = true; presetListScroll.Visible = false
-	tabActiveBotsBtn.BackgroundColor3 = Color3.fromRGB(45, 125, 210); tabPresetsBtn.BackgroundColor3 = Color3.fromRGB(40, 46, 58)
-end)
-tabPresetsBtn.MouseButton1Click:Connect(function()
-	botListScroll.Visible = false; presetListScroll.Visible = true
-	tabActiveBotsBtn.BackgroundColor3 = Color3.fromRGB(40, 46, 58); tabPresetsBtn.BackgroundColor3 = Color3.fromRGB(185, 130, 35)
-	refreshAllUI()
-end)
+tabActiveBotsBtn.MouseButton1Click:Connect(function() botListScroll.Visible = true; presetListScroll.Visible = false; tabActiveBotsBtn.BackgroundColor3 = Color3.fromRGB(45, 125, 210); tabPresetsBtn.BackgroundColor3 = Color3.fromRGB(40, 46, 58) end)
+tabPresetsBtn.MouseButton1Click:Connect(function() botListScroll.Visible = false; presetListScroll.Visible = true; tabActiveBotsBtn.BackgroundColor3 = Color3.fromRGB(40, 46, 58); tabPresetsBtn.BackgroundColor3 = Color3.fromRGB(185, 130, 35); refreshAllUI() end)
 
 btnAllFollow.MouseButton1Click:Connect(function() commandAllBots("Follow", nil, setStatus) end)
 btnAllEmote.MouseButton1Click:Connect(function() commandAllBots("SyncEmote", nil, setStatus) end)
 btnAllTP.MouseButton1Click:Connect(function() commandAllBots("TeleportHere", nil, setStatus) end)
 btnAllStop.MouseButton1Click:Connect(function() commandAllBots("Stop", nil, setStatus) end)
 
--- Event Carry Berjamaah & Jarak 1-10 Stud
-btnGroupCarryToggle.MouseButton1Click:Connect(function()
-	setGroupCarryMode(not groupCarryActive, setStatus)
-	refreshAllUI()
-end)
+local function setCoupleDirection(newDir)
+	couplePosMode = newDir
+	if newDir == "Default" and activeCouplePreset then coupleDistStud = activeCouplePreset.DefaultDist or 2.5 end
+	repositionActiveCoupleBot(setStatus)
+	refreshEmoteList()
+end
 
-btnGcMinus1.MouseButton1Click:Connect(function()
-	groupCarrySpacing = math.clamp(groupCarrySpacing - 1.0, 1.0, 10.0)
-	if groupCarryActive then setGroupCarryMode(true, setStatus) end
-	refreshAllUI()
-end)
+btnPosDefault.MouseButton1Click:Connect(function()  setCoupleDirection("Default") end)
+btnPosKiri.MouseButton1Click:Connect(function()     setCoupleDirection("Kiri") end)
+btnPosKanan.MouseButton1Click:Connect(function()    setCoupleDirection("Kanan") end)
+btnPosDepan.MouseButton1Click:Connect(function()    setCoupleDirection("Depan") end)
+btnPosBelakang.MouseButton1Click:Connect(function() setCoupleDirection("Belakang") end)
 
-btnGcMinus05.MouseButton1Click:Connect(function()
-	groupCarrySpacing = math.clamp(groupCarrySpacing - 0.5, 1.0, 10.0)
-	if groupCarryActive then setGroupCarryMode(true, setStatus) end
-	refreshAllUI()
-end)
+btnCpMinus1.MouseButton1Click:Connect(function()  coupleDistStud = math.clamp(coupleDistStud - 1.0, 1.0, 10.0); repositionActiveCoupleBot(setStatus); refreshEmoteList() end)
+btnCpMinus05.MouseButton1Click:Connect(function() coupleDistStud = math.clamp(coupleDistStud - 0.5, 1.0, 10.0); repositionActiveCoupleBot(setStatus); refreshEmoteList() end)
+btnCpPlus05.MouseButton1Click:Connect(function()  coupleDistStud = math.clamp(coupleDistStud + 0.5, 1.0, 10.0); repositionActiveCoupleBot(setStatus); refreshEmoteList() end)
+btnCpPlus1.MouseButton1Click:Connect(function()   coupleDistStud = math.clamp(coupleDistStud + 1.0, 1.0, 10.0); repositionActiveCoupleBot(setStatus); refreshEmoteList() end)
 
-btnGcPlus05.MouseButton1Click:Connect(function()
-	groupCarrySpacing = math.clamp(groupCarrySpacing + 0.5, 1.0, 10.0)
-	if groupCarryActive then setGroupCarryMode(true, setStatus) end
-	refreshAllUI()
-end)
+btnGroupCarryToggle.MouseButton1Click:Connect(function() setGroupCarryMode(not groupCarryActive, setStatus); refreshAllUI() end)
+btnGcMinus1.MouseButton1Click:Connect(function()  groupCarrySpacing = math.clamp(groupCarrySpacing - 1.0, 1.0, 10.0); if groupCarryActive then setGroupCarryMode(true, setStatus) end; refreshAllUI() end)
+btnGcMinus05.MouseButton1Click:Connect(function() groupCarrySpacing = math.clamp(groupCarrySpacing - 0.5, 1.0, 10.0); if groupCarryActive then setGroupCarryMode(true, setStatus) end; refreshAllUI() end)
+btnGcPlus05.MouseButton1Click:Connect(function()  groupCarrySpacing = math.clamp(groupCarrySpacing + 0.5, 1.0, 10.0); if groupCarryActive then setGroupCarryMode(true, setStatus) end; refreshAllUI() end)
+btnGcPlus1.MouseButton1Click:Connect(function()   groupCarrySpacing = math.clamp(groupCarrySpacing + 1.0, 1.0, 10.0); if groupCarryActive then setGroupCarryMode(true, setStatus) end; refreshAllUI() end)
 
-btnGcPlus1.MouseButton1Click:Connect(function()
-	groupCarrySpacing = math.clamp(groupCarrySpacing + 1.0, 1.0, 10.0)
-	if groupCarryActive then setGroupCarryMode(true, setStatus) end
-	refreshAllUI()
-end)
+btnToggleName.MouseButton1Click:Connect(function() local b = selectedBotId and Bots[selectedBotId]; if b then b.NametagVisible = not b.NametagVisible; attachBotNametag(b); refreshAllUI() end end)
+btnCtrlFlag.MouseButton1Click:Connect(function() local b = selectedBotId and Bots[selectedBotId]; if b then b.FlagIndex = (b.FlagIndex % #FlagList) + 1; attachBotNametag(b); refreshAllUI() end end)
+btnSpSync.MouseButton1Click:Connect(function() local b = selectedBotId and Bots[selectedBotId]; if b then b.SyncPlayerSpeed = true; refreshAllUI() end end)
+btnSpMinus.MouseButton1Click:Connect(function() local b = selectedBotId and Bots[selectedBotId]; if b then b.SyncPlayerSpeed = false; b.CustomWalkSpeed = math.clamp(b.CustomWalkSpeed - 4, 4, 120); refreshAllUI() end end)
+btnSpPlus.MouseButton1Click:Connect(function() local b = selectedBotId and Bots[selectedBotId]; if b then b.SyncPlayerSpeed = false; b.CustomWalkSpeed = math.clamp(b.CustomWalkSpeed + 4, 4, 120); refreshAllUI() end end)
 
--- Event Kontrol Bot Individual
-btnToggleName.MouseButton1Click:Connect(function()
-	local b = selectedBotId and Bots[selectedBotId]; if not b then return end
-	b.NametagVisible = not b.NametagVisible; attachBotNametag(b); refreshAllUI()
-end)
-btnCtrlFlag.MouseButton1Click:Connect(function()
-	local b = selectedBotId and Bots[selectedBotId]; if not b then return end
-	b.FlagIndex = (b.FlagIndex % #FlagList) + 1; attachBotNametag(b); refreshAllUI()
-end)
-btnSpSync.MouseButton1Click:Connect(function()
-	local b = selectedBotId and Bots[selectedBotId]; if not b then return end
-	b.SyncPlayerSpeed = true; refreshAllUI()
-end)
-btnSpMinus.MouseButton1Click:Connect(function()
-	local b = selectedBotId and Bots[selectedBotId]; if not b then return end
-	b.SyncPlayerSpeed = false; b.CustomWalkSpeed = math.clamp(b.CustomWalkSpeed - 4, 4, 120); refreshAllUI()
-end)
-btnSpPlus.MouseButton1Click:Connect(function()
-	local b = selectedBotId and Bots[selectedBotId]; if not b then return end
-	b.SyncPlayerSpeed = false; b.CustomWalkSpeed = math.clamp(b.CustomWalkSpeed + 4, 4, 120); refreshAllUI()
-end)
-
-btnCtrlFollow.MouseButton1Click:Connect(function()
-	local b = selectedBotId and Bots[selectedBotId]; if not b then return end
-	setBotFollowMode(b, b.Mode ~= "Follow", setStatus); refreshAllUI()
-end)
+btnCtrlFollow.MouseButton1Click:Connect(function() local b = selectedBotId and Bots[selectedBotId]; if b then setBotFollowMode(b, b.Mode ~= "Follow", setStatus); refreshAllUI() end end)
 btnFMinus5.MouseButton1Click:Connect(function() local b = selectedBotId and Bots[selectedBotId]; if b then b.FollowDist = math.clamp(b.FollowDist - 5, 3, 50); refreshAllUI() end end)
 btnFMinus1.MouseButton1Click:Connect(function() local b = selectedBotId and Bots[selectedBotId]; if b then b.FollowDist = math.clamp(b.FollowDist - 1, 3, 50); refreshAllUI() end end)
 btnFPlus1.MouseButton1Click:Connect(function()  local b = selectedBotId and Bots[selectedBotId]; if b then b.FollowDist = math.clamp(b.FollowDist + 1, 3, 50); refreshAllUI() end end)
 btnFPlus5.MouseButton1Click:Connect(function()  local b = selectedBotId and Bots[selectedBotId]; if b then b.FollowDist = math.clamp(b.FollowDist + 5, 3, 50); refreshAllUI() end end)
 
-btnCtrlSync.MouseButton1Click:Connect(function()
-	local b = selectedBotId and Bots[selectedBotId]; if not b then return end
-	setBotSyncEmoteMode(b, b.Mode ~= "SyncEmote", setStatus); refreshAllUI()
-end)
+btnCtrlSync.MouseButton1Click:Connect(function() local b = selectedBotId and Bots[selectedBotId]; if b then setBotSyncEmoteMode(b, b.Mode ~= "SyncEmote", setStatus); refreshAllUI() end end)
 btnSMinus5.MouseButton1Click:Connect(function() local b = selectedBotId and Bots[selectedBotId]; if b then b.FormationDist = math.clamp(b.FormationDist - 5, 3, 50); refreshAllUI() end end)
 btnSMinus1.MouseButton1Click:Connect(function() local b = selectedBotId and Bots[selectedBotId]; if b then b.FormationDist = math.clamp(b.FormationDist - 1, 3, 50); refreshAllUI() end end)
 btnSPlus1.MouseButton1Click:Connect(function()  local b = selectedBotId and Bots[selectedBotId]; if b then b.FormationDist = math.clamp(b.FormationDist + 1, 3, 50); refreshAllUI() end end)
 btnSPlus5.MouseButton1Click:Connect(function()  local b = selectedBotId and Bots[selectedBotId]; if b then b.FormationDist = math.clamp(b.FormationDist + 5, 3, 50); refreshAllUI() end end)
 
 btnDropCarry.MouseButton1Click:Connect(function()
-	if groupCarryActive then
-		setGroupCarryMode(false, setStatus)
-		refreshAllUI()
-		return
-	end
+	if groupCarryActive then setGroupCarryMode(false, setStatus); refreshAllUI(); return end
 	local b = selectedBotId and Bots[selectedBotId]; if not b then return end
 	stopBotModes(b); refreshAllUI()
 	local myRoot = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
@@ -2020,47 +2064,36 @@ btnApplyFormasiAll.MouseButton1Click:Connect(function()
 	elseif activeFormasiTab == "Emote" then commandAllBots("SetEmoteFormation", b.FormationIndex, setStatus) end
 end)
 
-btnTargetSelf.MouseButton1Click:Connect(function()
-	emoteTargetMode = "Self"
-	refreshEmoteList()
+btnTargetSelf.MouseButton1Click:Connect(function() emoteTargetMode = "Self"; refreshEmoteList() end)
+btnTargetBot.MouseButton1Click:Connect(function()
+	local selBot = selectedBotId and Bots[selectedBotId]
+	if not selBot or not selBot.Model or not selBot.Model.Parent then
+		setStatus("Pilih & Spawn bot dulu di tab Bots!", Color3.fromRGB(255, 110, 110)); return
+	end
+	emoteTargetMode = "Bot"; refreshEmoteList()
 end)
 
-btnTargetBot.MouseButton1Click:
-Connect(function()
-local selBot = selectedBotId and Bots[selectedBotId]
-if not selBot or not selBot.Model or not selBot.Model.Parent then
-setStatus("Pilih & Spawn bot dulu di tab Bots!", Color3.fromRGB(255, 110, 110))
-return
-end
-emoteTargetMode = "Bot"
-refreshEmoteList()
-end)
 tabCoupleBtn.MouseButton1Click:Connect(function() activeEmoteTab = "Couple"; refreshEmoteList() end)
 tabPoseBtn.MouseButton1Click:Connect(function()   activeEmoteTab = "Pose"; refreshEmoteList() end)
 tabDanceBtn.MouseButton1Click:Connect(function()  activeEmoteTab = "Dance"; refreshEmoteList() end)
-tabScanBtn.MouseButton1Click:Connect(function()
-activeEmoteTab = "Scanned"
-scanMapAnimations(setStatus)
-refreshEmoteList()
-end)
+tabScanBtn.MouseButton1Click:Connect(function() activeEmoteTab = "Scanned"; scanMapAnimations(setStatus); refreshEmoteList() end)
+
 btnStopEmote.MouseButton1Click:Connect(function()
-if activeEmoteTab == "Couple" then
-stopPlayerEmote()
-for _, b in pairs(Bots) do
-if b.Mode == "SoloEmote" then stopBotModes(b) end
-end
-setStatus("Couple Emote dihentikan")
-elseif emoteTargetMode == "Self" then
-stopPlayerEmote()
-setStatus("Emote Anda dihentikan")
-else
-local selBot = selectedBotId and Bots[selectedBotId]
-if selBot then
-stopBotModes(selBot)
-setStatus("Emote " .. selBot.Username .. " dihentikan")
-end
-end
-refreshAllUI()
+	if activeEmoteTab == "Couple" then
+		stopPlayerEmote(); activeCouplePreset = nil
+		for _, b in pairs(Bots) do if b.Mode == "SoloEmote" then stopBotModes(b) end end
+		setStatus("Couple Emote dihentikan")
+	elseif emoteTargetMode == "Self" then
+		stopPlayerEmote(); setStatus("Emote Anda dihentikan")
+	else
+		local selBot = selectedBotId and Bots[selectedBotId]
+		if selBot then stopBotModes(selBot); setStatus("Emote " .. selBot.Username .. " dihentikan") end
+	end
+	refreshAllUI()
 end)
+
 btnClose.MouseButton1Click:Connect(function() mainFrame.Visible = false; openIconBtn.Visible = true end)
 openIconBtn.MouseButton1Click:Connect(function() openIconBtn.Visible = false; mainFrame.Visible = true end)
+
+refreshAllUI()
+print("[MultiBot V21] Seluruh bagian berhasil digabungkan dan siap digunakan!")
