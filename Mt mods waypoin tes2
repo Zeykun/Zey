@@ -3,7 +3,6 @@
 -- Tempel Part 1, 2, 3, 4, dan 5 secara berurutan menjadi 1 file
 -- =================================================================
 
--- [SERVICES & PEMBERSIHAN]
 local Players = game:GetService("Players")
 local UserService = game:GetService("UserService")
 local LocalizationService = game:GetService("LocalizationService")
@@ -38,7 +37,7 @@ local currentPlayerEmoteTrack = nil
 local currentPlayerEmoteId = ""
 local resolvedAnimCache = {}
 
--- State Posisi, Jarak (0-10 stud), Rotasi & Ketinggian Couple Emote
+-- State Posisi, Jarak (0.0-10.0 stud), Rotasi & Ketinggian Couple Emote
 local activeCouplePreset = nil
 local activeCoupleBotId = nil
 local couplePosMode = "Default" -- "Default", "Kiri", "Kanan", "Depan", "Belakang"
@@ -46,11 +45,11 @@ local coupleDistStud = 2.5      -- 0.0 - 10.0 stud
 local coupleYawDeg = 0          -- 0, 90, 180, 270 derajat
 local coupleHeightY = 0         -- -3.0 sampai +5.0 stud
 
--- State Carry Berjamaah (0 - 10 stud)
+-- State Carry Berjamaah (0 - 50 stud)
 local groupCarryActive = false
 local groupCarrySpacing = 2.5
 
--- [SISTEM SIMPAN PERMANEN PRESET USERNAME (DOUBLE FALLBACK)]
+-- [SISTEM SIMPAN PERMANEN PRESET USERNAME]
 local PRESET_FOLDER = "MultiBotSpawner"
 local PRESET_FILE = PRESET_FOLDER .. "/Presets_V22.json"
 local PRESET_ROOT_FILE = "MultiBot_Presets_V22.json"
@@ -215,7 +214,6 @@ local CoupleEmoteDatabase = {
 -- Tempel langsung di bawah baris terakhir Part 1/5
 -- =================================================================
 
--- [DATABASE EMOTE POSE, DANCE & SCAN MAP]
 local EmoteDatabase = {
 	Pose = {
 		{ Name = "💑 Couple Lean Back", Id = "rbxassetid://507766388" },
@@ -412,7 +410,6 @@ local CarryPresets = {
 	}
 }
 
--- [RESOLVER ANIMASI, NAMETAG, FISIKA & ANIMASI BOT]
 local function resolveEmoteAnimationId(catalogOrAssetId)
 	local cleanNum = tostring(catalogOrAssetId):match("%d+")
 	if not cleanNum then return tostring(catalogOrAssetId) end
@@ -548,7 +545,6 @@ local function registerIgnoredId(id)
 		local num = id:match("%d+")
 		if num then
 			IgnoredLocomotionIds["rbxassetid://" .. num] = true
-			IgnoredLocomotionIds["http://roblox.com" .. num] = true
 		end
 	end
 end
@@ -921,7 +917,6 @@ local function setGroupCarryMode(enable, statusCallback)
 	end
 end
 
--- Kalkulasi Offset Couple: Jarak 0.0-10.0 stud, Arah, Rotasi Yaw (0/90/180/270) & Tinggi Y
 local function computeCoupleOffsetCFrame()
 	local d = math.clamp(coupleDistStud or 2.5, 0.0, 10.0)
 	local posType = couplePosMode
@@ -1245,7 +1240,6 @@ local function commandAllBots(actionType, extraArg, statusCallback)
 	end
 end
 
--- [LISTENER LOMPATAN & RUNTIME LOOP]
 local function bindPlayerJumpTracker(char)
 	if jumpConn then jumpConn:Disconnect(); jumpConn = nil end
 	if not char then return end
@@ -1659,6 +1653,7 @@ local btnSPlus1  = createBtn(syncDistBar, "+1", Color3.fromRGB(85, 62, 36), UDim
 local btnSPlus5  = createBtn(syncDistBar, "+5", Color3.fromRGB(85, 62, 36), UDim2.new(0, 28, 0, 20), UDim2.new(1, -31, 0, 4), 10)
 
 local btnDropCarry = createBtn(pageCtrl, "Lepas Carry / Emote / Mode Diam", Color3.fromRGB(75, 80, 98), UDim2.new(1, 0, 0, 28), UDim2.new(0, 0, 0, 0), 10)
+
 -- =================================================================
 -- MULTI-BOT AVATAR SPAWNER V22 (PART 5A - FORMASI & PANEL COUPLE)
 -- Tempel langsung di bawah baris terakhir Part 4/5
