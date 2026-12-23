@@ -1,8 +1,8 @@
 -- ZEYKUN MULTI-BOT AVATAR SPAWNER V23.0 ALPHA
 -- Build uji awal berbasis V22.2: mempertahankan sistem lama, batas 30 bot,
--- input username massal, Spawn All/Despawn All, indikator bot, Couple Carry-Lock.
--- Catatan: fitur preset emote kustom, Favorites universal, pasangan bot-ke-bot,
--- backup/restore penuh, dan dashboard sidebar final belum termasuk build alpha ini.
+-- input username massal, Spawn All/Despawn All, indikator bot, Couple Carry-Lock, GUI Settings.
+-- Catatan: preset emote kustom, Favorites universal, pasangan bot-ke-bot,
+-- backup/restore penuh, dan dashboard sidebar final masih tahap berikutnya.
 
 -- =================================================================
 -- ZEYKUN MULTI-BOT AVATAR SPAWNER V23.0 (ALPHA - PART 1/6)
@@ -64,6 +64,39 @@ local State = {
 	activeEmoteTab = "Couple",
 	refreshAllUI = nil
 }
+
+-- [V23 GUI SETTINGS: tema, skala, radius; tersimpan lokal di perangkat]
+local GUI_SETTINGS_FILE = "MultiBotSpawner/ZEYKUN_GUI_SETTINGS_V23.json"
+local GUISettings = { Theme = "Emerald", Scale = 1, Radius = "Soft" }
+local GUIThemes = {
+	Midnight = { bg = Color3.fromRGB(15,18,24), panel = Color3.fromRGB(29,34,44), accent = Color3.fromRGB(85,105,135), text = Color3.fromRGB(245,247,250) },
+	Crimson  = { bg = Color3.fromRGB(22,15,18), panel = Color3.fromRGB(45,27,33), accent = Color3.fromRGB(190,65,82), text = Color3.fromRGB(255,240,242) },
+	Ocean    = { bg = Color3.fromRGB(12,20,29), panel = Color3.fromRGB(24,43,58), accent = Color3.fromRGB(40,135,190), text = Color3.fromRGB(235,247,255) },
+	Emerald  = { bg = Color3.fromRGB(13,20,18), panel = Color3.fromRGB(25,39,34), accent = Color3.fromRGB(35,145,95), text = Color3.fromRGB(238,250,243) },
+	Purple   = { bg = Color3.fromRGB(20,15,28), panel = Color3.fromRGB(39,28,54), accent = Color3.fromRGB(145,85,205), text = Color3.fromRGB(248,240,255) }
+}
+local function saveGUISettings()
+	if type(writefile) ~= "function" then return false end
+	pcall(function()
+		if type(isfolder) == "function" and type(makefolder) == "function" and not isfolder("MultiBotSpawner") then makefolder("MultiBotSpawner") end
+		writefile(GUI_SETTINGS_FILE, HttpService:JSONEncode(GUISettings))
+	end)
+	return true
+end
+local function loadGUISettings()
+	if type(isfile) ~= "function" or type(readfile) ~= "function" then return end
+	pcall(function()
+		if isfile(GUI_SETTINGS_FILE) then
+			local d = HttpService:JSONDecode(readfile(GUI_SETTINGS_FILE))
+			if type(d) == "table" then
+				if GUIThemes[d.Theme] then GUISettings.Theme = d.Theme end
+				if type(d.Scale) == "number" then GUISettings.Scale = math.clamp(d.Scale, 0.8, 1.2) end
+				if d.Radius == "Square" or d.Radius == "Soft" or d.Radius == "Rounded" or d.Radius == "Fully Rounded" then GUISettings.Radius = d.Radius end
+			end
+		end
+	end)
+end
+loadGUISettings()
 
 -- [SISTEM SIMPAN PERMANEN PRESET USERNAME]
 local PRESET_FOLDER = "MultiBotSpawner"
@@ -1841,6 +1874,7 @@ do
 	titleLbl.Parent = topBar
 
 	UI.btnClose = createBtn(topBar, "X", Color3.fromRGB(190, 55, 55), UDim2.new(0, 24, 0, 22), UDim2.new(1, -28, 0, 4), 11)
+	UI.btnGuiSettings = createBtn(topBar, "⚙", Color3.fromRGB(45, 145, 95), UDim2.new(0, 24, 0, 22), UDim2.new(1, -56, 0, 4), 12)
 	makeDraggable(UI.mainFrame, topBar)
 
 	UI.statusLbl = Instance.new("TextLabel")
@@ -1875,6 +1909,34 @@ do
 	UI.pageCtrl  = Instance.new("Frame"); UI.pageCtrl.Size = UDim2.new(1,0,1,0); UI.pageCtrl.BackgroundTransparency = 1; UI.pageCtrl.Visible = false; UI.pageCtrl.Parent = pagesContainer
 	UI.pageForm  = Instance.new("Frame"); UI.pageForm.Size = UDim2.new(1,0,1,0); UI.pageForm.BackgroundTransparency = 1; UI.pageForm.Visible = false; UI.pageForm.Parent = pagesContainer
 	UI.pageEmote = Instance.new("Frame"); UI.pageEmote.Size = UDim2.new(1,0,1,0); UI.pageEmote.BackgroundTransparency = 1; UI.pageEmote.Visible = false; UI.pageEmote.Parent = pagesContainer
+end
+
+-- [V23 GUI SETTINGS PANEL]
+do
+	UI.guiSettingsPanel = Instance.new("Frame")
+	UI.guiSettingsPanel.Name = "GUISettingsPanel"
+	UI.guiSettingsPanel.Size = UDim2.new(1, -20, 0, 270)
+	UI.guiSettingsPanel.Position = UDim2.new(0, 10, 0.5, -135)
+	UI.guiSettingsPanel.BackgroundColor3 = Color3.fromRGB(25, 39, 34)
+	UI.guiSettingsPanel.BorderSizePixel = 0
+	UI.guiSettingsPanel.Visible = false
+	UI.guiSettingsPanel.ZIndex = 20
+	UI.guiSettingsPanel.Parent = UI.mainFrame
+	local pc = Instance.new("UICorner"); pc.CornerRadius = UDim.new(0, 10); pc.Parent = UI.guiSettingsPanel
+	local ps = Instance.new("UIStroke"); ps.Color = Color3.fromRGB(65, 95, 80); ps.Thickness = 1.5; ps.Parent = UI.guiSettingsPanel
+	local heading = Instance.new("TextLabel"); heading.Size = UDim2.new(1, -16, 0, 28); heading.Position = UDim2.new(0, 8, 0, 5); heading.BackgroundTransparency = 1; heading.Text = "PENGATURAN GUI"; heading.TextColor3 = Color3.new(1,1,1); heading.Font = Enum.Font.GothamBold; heading.TextSize = 13; heading.TextXAlignment = Enum.TextXAlignment.Left; heading.ZIndex = 21; heading.Parent = UI.guiSettingsPanel
+	UI.guiThemeButtons = {}
+	local themeNames = {"Midnight", "Crimson", "Ocean", "Emerald", "Purple"}
+	for i, name in ipairs(themeNames) do
+		local col = (i-1)%2; local row = math.floor((i-1)/2)
+		local b = createBtn(UI.guiSettingsPanel, name, GUIThemes[name].accent, UDim2.new(0.47, 0, 0, 28), UDim2.new(0.03 + col*0.49, 0, 0, 40 + row*34), 10)
+		b.ZIndex = 21; UI.guiThemeButtons[name] = b
+	end
+	local scaleLabel = Instance.new("TextLabel"); scaleLabel.Name = "ScaleLabel"; scaleLabel.Size = UDim2.new(0.42,0,0,26); scaleLabel.Position = UDim2.new(0.04,0,0,150); scaleLabel.BackgroundTransparency = 1; scaleLabel.TextColor3 = Color3.new(1,1,1); scaleLabel.Font = Enum.Font.GothamSemibold; scaleLabel.TextSize = 11; scaleLabel.TextXAlignment = Enum.TextXAlignment.Left; scaleLabel.ZIndex = 21; scaleLabel.Parent = UI.guiSettingsPanel; UI.guiScaleLabel = scaleLabel
+	UI.guiScaleDown = createBtn(UI.guiSettingsPanel, "−", Color3.fromRGB(60,70,80), UDim2.new(0,36,0,26), UDim2.new(0.53,0,0,150), 14); UI.guiScaleDown.ZIndex=21
+	UI.guiScaleUp = createBtn(UI.guiSettingsPanel, "+", Color3.fromRGB(60,70,80), UDim2.new(0,36,0,26), UDim2.new(0.78,0,0,150), 14); UI.guiScaleUp.ZIndex=21
+	UI.guiRadiusBtn = createBtn(UI.guiSettingsPanel, "Radius: Soft", Color3.fromRGB(55,75,65), UDim2.new(0.92,0,0,28), UDim2.new(0.04,0,0,184), 10); UI.guiRadiusBtn.ZIndex=21
+	UI.guiSettingsClose = createBtn(UI.guiSettingsPanel, "SELESAI", Color3.fromRGB(35,145,95), UDim2.new(0.92,0,0,28), UDim2.new(0.04,0,0,222), 10); UI.guiSettingsClose.ZIndex=21
 end
 
 -- [2. HALAMAN 1: BOTS & PRESET PERMANEN]
@@ -2214,10 +2276,11 @@ local function switchMainTab(tabName)
 	UI.pageForm.Visible  = (tabName == "Formasi")
 	UI.pageEmote.Visible = (tabName == "Emote")
 
-	UI.navBotsBtn.BackgroundColor3  = (tabName == "Bots") and Color3.fromRGB(45, 125, 210) or Color3.fromRGB(40, 46, 58)
-	UI.navCtrlBtn.BackgroundColor3  = (tabName == "Kontrol") and Color3.fromRGB(125, 65, 195) or Color3.fromRGB(40, 46, 58)
-	UI.navFormBtn.BackgroundColor3  = (tabName == "Formasi") and Color3.fromRGB(38, 145, 110) or Color3.fromRGB(40, 46, 58)
-	UI.navEmoteBtn.BackgroundColor3 = (tabName == "Emote") and Color3.fromRGB(205, 120, 35) or Color3.fromRGB(40, 46, 58)
+	local theme = GUIThemes[GUISettings.Theme] or GUIThemes.Emerald
+	UI.navBotsBtn.BackgroundColor3  = (tabName == "Bots") and theme.accent or theme.panel
+	UI.navCtrlBtn.BackgroundColor3  = (tabName == "Kontrol") and theme.accent or theme.panel
+	UI.navFormBtn.BackgroundColor3  = (tabName == "Formasi") and theme.accent or theme.panel
+	UI.navEmoteBtn.BackgroundColor3 = (tabName == "Emote") and theme.accent or theme.panel
 
 	if State.refreshAllUI then
 		State.refreshAllUI()
@@ -2562,8 +2625,45 @@ State.refreshAllUI = function()
 	refreshEmoteList()
 end
 
+-- [V23 GUI THEME APPLY + AUTOSAVE]
+local function applyGUISettings()
+	local theme = GUIThemes[GUISettings.Theme] or GUIThemes.Emerald
+	UI.mainFrame.BackgroundColor3 = theme.bg
+	UI.guiSettingsPanel.BackgroundColor3 = theme.panel
+	UI.statusLbl.TextColor3 = theme.text
+	UI.btnGuiSettings.BackgroundColor3 = theme.accent
+	UI.navBotsBtn.BackgroundColor3 = (State.activeMainTab == "Bots") and theme.accent or theme.panel
+	UI.navCtrlBtn.BackgroundColor3 = (State.activeMainTab == "Kontrol") and theme.accent or theme.panel
+	UI.navFormBtn.BackgroundColor3 = (State.activeMainTab == "Formasi") and theme.accent or theme.panel
+	UI.navEmoteBtn.BackgroundColor3 = (State.activeMainTab == "Emote") and theme.accent or theme.panel
+	for name, btn in pairs(UI.guiThemeButtons) do btn.BackgroundColor3 = (name == GUISettings.Theme) and theme.accent or Color3.fromRGB(55,65,70) end
+	local radii = { ["Square"] = 0, ["Soft"] = 6, ["Rounded"] = 11, ["Fully Rounded"] = 18 }
+	local radius = radii[GUISettings.Radius] or 6
+	for _, obj in ipairs(UI.mainFrame:GetDescendants()) do
+		if obj:IsA("UICorner") then obj.CornerRadius = UDim.new(0, radius) end
+	end
+	UI.guiScaleLabel.Text = string.format("Skala: %d%%", math.floor(GUISettings.Scale * 100 + 0.5))
+	UI.guiRadiusBtn.Text = "Radius: " .. GUISettings.Radius
+	UI.mainFrame.Size = UDim2.new(0, math.floor(310*GUISettings.Scale), 0, math.floor(470*GUISettings.Scale))
+end
+local function updateGUISetting(key, value)
+	GUISettings[key] = value
+	applyGUISettings()
+	saveGUISettings()
+end
+applyGUISettings()
+
 -- [KONEKSI EVENT TOMBOL UTAMA]
 do
+	UI.btnGuiSettings.MouseButton1Click:Connect(function() UI.guiSettingsPanel.Visible = not UI.guiSettingsPanel.Visible end)
+	UI.guiSettingsClose.MouseButton1Click:Connect(function() UI.guiSettingsPanel.Visible = false end)
+	for name, btn in pairs(UI.guiThemeButtons) do btn.MouseButton1Click:Connect(function() updateGUISetting("Theme", name) end) end
+	UI.guiScaleDown.MouseButton1Click:Connect(function() updateGUISetting("Scale", math.clamp(GUISettings.Scale - 0.05, 0.8, 1.2)) end)
+	UI.guiScaleUp.MouseButton1Click:Connect(function() updateGUISetting("Scale", math.clamp(GUISettings.Scale + 0.05, 0.8, 1.2)) end)
+	UI.guiRadiusBtn.MouseButton1Click:Connect(function()
+		local order = {"Square", "Soft", "Rounded", "Fully Rounded"}; local idx = table.find(order, GUISettings.Radius) or 2
+		updateGUISetting("Radius", order[(idx % #order) + 1])
+	end)
 	UI.navBotsBtn.MouseButton1Click:Connect(function() switchMainTab("Bots") end)
 	UI.navCtrlBtn.MouseButton1Click:Connect(function() switchMainTab("Kontrol") end)
 	UI.navFormBtn.MouseButton1Click:Connect(function() switchMainTab("Formasi") end)
