@@ -130,7 +130,7 @@ end
 loadSavedPresets()
 
 local FlagList = {
-	"", "🇮🇩", "🇲🇾", "🇸🇬", "🇵🇭", "🇹🇭", "🇯🇵", "🇰🇷", "🇺🇸", "🇬🇧", "🇧🇷", "🇵🇰"
+	"", "🇮🇩", "🇲🇾", "🇸🇬", "🇵🇭", "🇹🇭", "🇯🇵", "🇰🇷", "🇺🇸", "🇬🇧", "🇧🇷"
 }
 
 -- [DATABASE EMOTE COUPLE (10 PASANG)]
@@ -1565,7 +1565,11 @@ RunService.RenderStepped:Connect(function(dt)
 		end
 	end
 
-	if State.currentPlayerEmoteTrack and State.currentPlayerEmoteTrack.IsPlaying then
+	-- Jangan hentikan animasi pemain saat Couple Carry-Lock aktif.
+	-- Sebelumnya emote pemain otomatis di-stop ketika MoveDirection berubah,
+	-- sehingga bot tetap mengikuti tetapi karakter pemain kembali ke animasi jalan.
+	local coupleLockActive = (State.activeCoupleBotId ~= nil and State.activeCouplePreset ~= nil)
+	if not coupleLockActive and State.currentPlayerEmoteTrack and State.currentPlayerEmoteTrack.IsPlaying then
 		if myHum.MoveDirection.Magnitude > 0.1 or myHum.FloorMaterial == Enum.Material.Air then
 			stopPlayerEmote()
 		end
