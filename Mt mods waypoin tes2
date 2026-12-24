@@ -1,4 +1,4 @@
--- ZEYKUN HUB V1.0 ALPHA | ORIGINAL GUI + INITIAL FEATURE PORT
+-- ZEYKUN HUB V1.0.1 ALPHA | ORIGINAL GUI + INITIAL FEATURE PORT
 -- Built from a clean GUI architecture. V23.2 is used only as a feature reference.
 -- Initial integrated features: bot slots, avatar spawn, safe staged despawn, follow all, sync emote all, teleport all, stop all.
 
@@ -30,7 +30,7 @@ end
 
 local playerGui = player:WaitForChild("PlayerGui", 15)
 if playerGui then
-	local oldGui = playerGui:FindFirstChild("ZEYKUN_HUB_V1")
+	local oldGui = playerGui:FindFirstChild("ZEYKUN_HUB_V1_0_1")
 	if oldGui then oldGui:Destroy() end
 end
 
@@ -1877,7 +1877,7 @@ end)
 
 
 --==============================================================
--- ZEYKUN HUB V1.0 ALPHA - ORIGINAL GUI ARCHITECTURE
+-- ZEYKUN HUB V1.0.1 ALPHA - ORIGINAL GUI ARCHITECTURE
 -- GUI is newly authored; no legacy GUI layout/settings are used.
 -- Initial port: bot slots, spawn, staged despawn, follow, sync emote, teleport, stop.
 --==============================================================
@@ -1889,6 +1889,8 @@ local THEME = {
     panel2 = Color3.fromRGB(31, 24, 45),
     accent = Color3.fromRGB(160, 93, 255),
     accent2 = Color3.fromRGB(111, 69, 190),
+    buttonBg = Color3.fromRGB(5, 5, 8),
+    buttonBorder = Color3.fromRGB(160, 93, 255),
     text = Color3.fromRGB(245, 239, 255),
     muted = Color3.fromRGB(174, 163, 193),
     success = Color3.fromRGB(65, 190, 133),
@@ -1908,7 +1910,7 @@ local function corner(obj, radius)
 end
 
 local function stroke(obj, color, transparency)
-    make("UIStroke", {Color = color or THEME.accent, Thickness = 1, Transparency = transparency or 0.35}, obj)
+    return make("UIStroke", {Color = color or THEME.accent, Thickness = 1, Transparency = transparency or 0.35}, obj)
 end
 
 local function label(parent, text, size, position, fontSize, color, bold)
@@ -1921,13 +1923,18 @@ local function label(parent, text, size, position, fontSize, color, bold)
 end
 
 local function button(parent, text, position, size, callback, style)
-    local color = style == "success" and THEME.success or style == "danger" and THEME.danger or style == "warning" and THEME.warning or THEME.accent2
+    -- Unified monochrome button system: black fill, theme-colored outline.
+    -- Semantic style is intentionally not used as a fill color.
     local b = make("TextButton", {
-        Text = text, Position = position, Size = size, BackgroundColor3 = color,
+        Text = text, Position = position, Size = size, BackgroundColor3 = THEME.buttonBg,
         TextColor3 = THEME.text, Font = Enum.Font.GothamSemibold, TextSize = 12,
-        AutoButtonColor = true, BorderSizePixel = 0
+        AutoButtonColor = false, BorderSizePixel = 0
     }, parent)
     corner(b, 10)
+    local outline = stroke(b, THEME.buttonBorder, 0.18)
+    outline.Thickness = 1.25
+    b.MouseEnter:Connect(function() outline.Transparency = 0.02; outline.Thickness = 1.8 end)
+    b.MouseLeave:Connect(function() outline.Transparency = 0.18; outline.Thickness = 1.25 end)
     b.Activated:Connect(function()
         if callback then
             local ok, err = pcall(callback)
@@ -1975,7 +1982,15 @@ local navButtons = {}
 local function showPage(name)
     activePage = name
     for pageName, page in pairs(pages) do page.Visible = pageName == name end
-    for pageName, nav in pairs(navButtons) do nav.BackgroundColor3 = pageName == name and THEME.accent2 or THEME.panel2 end
+    for pageName, nav in pairs(navButtons) do
+        nav.BackgroundColor3 = THEME.buttonBg
+        local outline = nav:FindFirstChildOfClass("UIStroke")
+        if outline then
+            outline.Color = THEME.buttonBorder
+            outline.Thickness = pageName == name and 2 or 1.1
+            outline.Transparency = pageName == name and 0.02 or 0.38
+        end
+    end
     if name == "Home" then setStatus("Dashboard ready", "success") end
 end
 
@@ -2004,7 +2019,11 @@ button(home, "Follow All", UDim2.new(0.52, 2, 0, 150), UDim2.new(0.48, -6, 0, 42
 label(home, "LOG UPDATE", UDim2.new(1, -8, 0, 24), UDim2.new(0, 4, 0, 210), 12, THEME.accent, true)
 local logBox = make("Frame", {Position = UDim2.new(0, 4, 0, 238), Size = UDim2.new(1, -8, 0, 124), BackgroundColor3 = THEME.panel2, BorderSizePixel = 0}, home)
 corner(logBox, 10)
-label(logBox, "V1.0 ALPHA — Initial original architecture\n• New Purple Neon GUI framework\n• Bot slot creation and avatar spawning\n• Follow All, Sync Emote All, Teleport All, Stop All\n• Staged Despawn queue with Pause / Resume / Cancel", UDim2.new(1, -18, 1, -16), UDim2.new(0, 9, 0, 8), 11, THEME.muted, false)
+label(logBox, "V1.0.1 ALPHA — Monochrome theme buttons
+• Unified black button backgrounds
+• Purple theme-colored outline on every button
+• Active navigation uses a stronger purple outline
+• Success, warning and danger remain semantic in status indicators\n• New Purple Neon GUI framework\n• Bot slot creation and avatar spawning\n• Follow All, Sync Emote All, Teleport All, Stop All\n• Staged Despawn queue with Pause / Resume / Cancel", UDim2.new(1, -18, 1, -16), UDim2.new(0, 9, 0, 8), 11, THEME.muted, false)
 
 -- BOT MANAGER: username slot creation and safe staged despawn
 local botsPage = pages["Bot Manager"]
@@ -2075,7 +2094,7 @@ State.refreshAllUI = function()
     end
     UI.headerStatus.Text = string.format("BOT STATUS  %d / %d", active, MAX_BOTS)
     UI.homeStats.Text = string.format("BOT SLOTS   %d / %d       ACTIVE   %d       COUPLE   %d", slots, MAX_BOTS, active, couple)
-    UI.overview.Text = string.format("BOT MANAGER\nTotal slots: %d / %d\nActive: %d\nCouple: %d\n\nSYSTEM STATUS\nV1.0 Alpha", slots, MAX_BOTS, active, couple)
+    UI.overview.Text = string.format("BOT MANAGER\nTotal slots: %d / %d\nActive: %d\nCouple: %d\n\nSYSTEM STATUS\nV1.0.1 Alpha", slots, MAX_BOTS, active, couple)
     refreshBotList()
 end
 
@@ -2103,4 +2122,4 @@ if camera then camera:GetPropertyChangedSignal("ViewportSize"):Connect(applyResp
 State.refreshAllUI()
 showPage("Home")
 
-print("[ZEYKUN HUB V1.0 ALPHA] Original GUI + initial bot feature port loaded.")
+print("[ZEYKUN HUB V1.0.1 ALPHA] Original GUI + initial bot feature port loaded.")
