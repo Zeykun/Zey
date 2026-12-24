@@ -1,3 +1,6 @@
+-- ZEYKUN HUB V1.0.3 ALPHA | STARTUP DIAGNOSTIC BUILD
+-- Captures runtime initialization errors and displays a visible fallback panel.
+local __ZEYKUN_BOOT_OK, __ZEYKUN_BOOT_ERR = pcall(function()
 -- ZEYKUN HUB V1.0.2 ALPHA | ORIGINAL GUI + INITIAL FEATURE PORT
 -- Built from a clean GUI architecture. V23.2 is used only as a feature reference.
 -- Initial integrated features: bot slots, avatar spawn, safe staged despawn, follow all, sync emote all, teleport all, stop all.
@@ -2131,3 +2134,56 @@ State.refreshAllUI()
 showPage("Home")
 
 print("[ZEYKUN HUB V1.0.2 ALPHA] Original GUI + initial bot feature port loaded.")
+
+end)
+
+if not __ZEYKUN_BOOT_OK then
+    local __msg = tostring(__ZEYKUN_BOOT_ERR)
+    warn("[ZEYKUN V1.0.3 STARTUP ERROR] " .. __msg)
+    pcall(function()
+        local __players = game:GetService("Players")
+        local __lp = __players.LocalPlayer
+        if not __lp then return end
+        local __pg = __lp:FindFirstChildOfClass("PlayerGui") or __lp:WaitForChild("PlayerGui", 5)
+        if not __pg then return end
+        local __old = __pg:FindFirstChild("ZEYKUN_STARTUP_DIAGNOSTIC")
+        if __old then __old:Destroy() end
+        local __sg = Instance.new("ScreenGui")
+        __sg.Name = "ZEYKUN_STARTUP_DIAGNOSTIC"
+        __sg.ResetOnSpawn = false
+        __sg.DisplayOrder = 999999
+        __sg.Parent = __pg
+        local __frame = Instance.new("Frame")
+        __frame.Size = UDim2.new(0.88, 0, 0, 190)
+        __frame.Position = UDim2.new(0.06, 0, 0.5, -95)
+        __frame.BackgroundColor3 = Color3.fromRGB(12, 10, 18)
+        __frame.BorderSizePixel = 0
+        __frame.Parent = __sg
+        local __stroke = Instance.new("UIStroke")
+        __stroke.Color = Color3.fromRGB(160, 93, 255)
+        __stroke.Thickness = 2
+        __stroke.Parent = __frame
+        local __title = Instance.new("TextLabel")
+        __title.BackgroundTransparency = 1
+        __title.Position = UDim2.new(0, 12, 0, 8)
+        __title.Size = UDim2.new(1, -24, 0, 30)
+        __title.Font = Enum.Font.GothamBold
+        __title.TextSize = 16
+        __title.TextColor3 = Color3.fromRGB(245, 239, 255)
+        __title.TextXAlignment = Enum.TextXAlignment.Left
+        __title.Text = "ZEYKUN HUB — STARTUP ERROR"
+        __title.Parent = __frame
+        local __body = Instance.new("TextLabel")
+        __body.BackgroundTransparency = 1
+        __body.Position = UDim2.new(0, 12, 0, 44)
+        __body.Size = UDim2.new(1, -24, 1, -54)
+        __body.Font = Enum.Font.Code
+        __body.TextSize = 12
+        __body.TextColor3 = Color3.fromRGB(255, 190, 190)
+        __body.TextWrapped = true
+        __body.TextYAlignment = Enum.TextYAlignment.Top
+        __body.TextXAlignment = Enum.TextXAlignment.Left
+        __body.Text = __msg
+        __body.Parent = __frame
+    end)
+end
