@@ -1968,16 +1968,15 @@ do
 	UI.screenGui.ResetOnSpawn = false
 	UI.screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 	UI.screenGui.Parent = targetGuiParent
-	print("[ZEYKUN HUB V23.6] ScreenGui mounted; building interface...")
 
 	UI.openIconBtn = createBtn(UI.screenGui, "BOTS", Color3.fromRGB(45, 125, 210), UDim2.new(0, 50, 0, 32), UDim2.new(0.02, 0, 0.35, 0), 11)
 	UI.openIconBtn.Visible = false
 	makeDraggable(UI.openIconBtn, UI.openIconBtn)
 
 	UI.mainFrame = Instance.new("Frame")
-	UI.mainFrame.Name = "ZEYKUN_HUB_MainFrame"
-	UI.mainFrame.Size = UDim2.new(0.85, 0, 0.85, 0)
-	UI.mainFrame.Position = UDim2.new(0.075, 0, 0.075, 0)
+	UI.mainFrame.Name = "MobileCompactFrame"
+	UI.mainFrame.Size = UDim2.new(0, 310, 0, 470)
+	UI.mainFrame.Position = UDim2.new(0.03, 0, 0.08, 0)
 	UI.mainFrame.BackgroundColor3 = Color3.fromRGB(15, 18, 20)
 	UI.mainFrame.BorderSizePixel = 0
 	UI.mainFrame.Parent = UI.screenGui
@@ -1992,7 +1991,7 @@ do
 	mStroke.Parent = UI.mainFrame
 
 	local topBar = Instance.new("Frame")
-	topBar.Size = UDim2.new(1, 0, 0, 42)
+	topBar.Size = UDim2.new(1, 0, 0, 30)
 	topBar.BackgroundColor3 = Color3.fromRGB(30, 35, 45)
 	topBar.BorderSizePixel = 0
 	topBar.Parent = UI.mainFrame
@@ -2004,20 +2003,20 @@ do
 	titleLbl.Size = UDim2.new(1, -40, 1, 0)
 	titleLbl.Position = UDim2.new(0, 10, 0, 0)
 	titleLbl.BackgroundTransparency = 1
-	titleLbl.Text = "ZEYKUN HUB  |  MULTI-BOT AVATAR SPAWNER  |  V23.6"
+	titleLbl.Text = "ZEYKUN MULTI-BOT AVATAR SPAWNER V23.2"
 	titleLbl.TextColor3 = Color3.fromRGB(255, 255, 255)
 	titleLbl.Font = Enum.Font.GothamBold
-	titleLbl.TextSize = 13
+	titleLbl.TextSize = 10
 	titleLbl.TextXAlignment = Enum.TextXAlignment.Left
 	titleLbl.Parent = topBar
 
-	UI.btnClose = createBtn(topBar, "X", Color3.fromRGB(190, 55, 55), UDim2.new(0, 30, 0, 30), UDim2.new(1, -35, 0, 6), 12)
-	UI.btnGuiSettings = createBtn(topBar, "⚙", Color3.fromRGB(45, 145, 95), UDim2.new(0, 30, 0, 30), UDim2.new(1, -69, 0, 6), 14)
+	UI.btnClose = createBtn(topBar, "X", Color3.fromRGB(190, 55, 55), UDim2.new(0, 24, 0, 22), UDim2.new(1, -28, 0, 4), 11)
+	UI.btnGuiSettings = createBtn(topBar, "⚙", Color3.fromRGB(45, 145, 95), UDim2.new(0, 24, 0, 22), UDim2.new(1, -56, 0, 4), 12)
 	makeDraggable(UI.mainFrame, topBar)
 
 	UI.statusLbl = Instance.new("TextLabel")
-	UI.statusLbl.Size = UDim2.new(1, -24, 0, 18)
-	UI.statusLbl.Position = UDim2.new(0, 12, 0, 45)
+	UI.statusLbl.Size = UDim2.new(1, -16, 0, 16)
+	UI.statusLbl.Position = UDim2.new(0, 8, 0, 32)
 	UI.statusLbl.BackgroundTransparency = 1
 	UI.statusLbl.Text = "Status: Siap | 0/30 bot"
 	UI.statusLbl.TextColor3 = Color3.fromRGB(165, 185, 210)
@@ -2029,40 +2028,36 @@ do
 	-- V23 compact Android sidebar. Existing page callbacks remain unchanged.
 	UI.sidebar = Instance.new("Frame")
 	UI.sidebar.Name = "NavigationSidebar"
-	UI.sidebar.Size = UDim2.new(0.17, -10, 1, -78)
-	UI.sidebar.Position = UDim2.new(0, 8, 0, 70)
+	UI.sidebar.Size = UDim2.new(0, 38, 1, -58)
+	UI.sidebar.Position = UDim2.new(0, 6, 0, 50)
 	UI.sidebar.BackgroundColor3 = Color3.fromRGB(22, 29, 27)
 	UI.sidebar.BorderSizePixel = 0
 	UI.sidebar.Parent = UI.mainFrame
 	local sideCorner = Instance.new("UICorner"); sideCorner.CornerRadius = UDim.new(0, 7); sideCorner.Parent = UI.sidebar
 	UI.sidebarExpanded = false
-	UI.navExpandBtn = createBtn(UI.sidebar, "☰  MENU", Color3.fromRGB(48, 65, 57), UDim2.new(1, -8, 0, 34), UDim2.new(0, 4, 0, 5), 12)
-	UI.navBotsBtn  = createBtn(UI.sidebar, "🤖", Color3.fromRGB(45, 125, 210), UDim2.new(1, -8, 0, 42), UDim2.new(0, 4, 0, 46), 12)
-	UI.navCtrlBtn  = createBtn(UI.sidebar, "🎮", Color3.fromRGB(40, 46, 58), UDim2.new(1, -8, 0, 42), UDim2.new(0, 4, 0, 93), 12)
-	UI.navFormBtn  = createBtn(UI.sidebar, "🧭", Color3.fromRGB(40, 46, 58), UDim2.new(1, -8, 0, 42), UDim2.new(0, 4, 0, 140), 12)
-	UI.navEmoteBtn = createBtn(UI.sidebar, "💞", Color3.fromRGB(40, 46, 58), UDim2.new(1, -8, 0, 42), UDim2.new(0, 4, 0, 187), 12)
-	UI.navHomeBtn = createBtn(UI.sidebar, "⌂  Home", Color3.fromRGB(55, 42, 72), UDim2.new(1, -8, 0, 38), UDim2.new(0, 4, 0, 235), 11)
-	UI.navSettingsBtn = createBtn(UI.sidebar, "⚙  Settings", Color3.fromRGB(40, 46, 58), UDim2.new(1, -8, 0, 38), UDim2.new(0, 4, 0, 277), 11)
-	UI.navSecurityBtn = createBtn(UI.sidebar, "◇  Security", Color3.fromRGB(40, 46, 58), UDim2.new(1, -8, 0, 38), UDim2.new(0, 4, 0, 319), 11)
-	UI.navAboutBtn = createBtn(UI.sidebar, "ⓘ  About", Color3.fromRGB(40, 46, 58), UDim2.new(1, -8, 0, 38), UDim2.new(0, 4, 0, 361), 11)
+	UI.navExpandBtn = createBtn(UI.sidebar, "☰", Color3.fromRGB(48, 65, 57), UDim2.new(1, -4, 0, 30), UDim2.new(0, 2, 0, 3), 13)
+	UI.navBotsBtn  = createBtn(UI.sidebar, "🤖", Color3.fromRGB(45, 125, 210), UDim2.new(1, -4, 0, 38), UDim2.new(0, 2, 0, 39), 16)
+	UI.navCtrlBtn  = createBtn(UI.sidebar, "🎮", Color3.fromRGB(40, 46, 58), UDim2.new(1, -4, 0, 38), UDim2.new(0, 2, 0, 81), 16)
+	UI.navFormBtn  = createBtn(UI.sidebar, "🧭", Color3.fromRGB(40, 46, 58), UDim2.new(1, -4, 0, 38), UDim2.new(0, 2, 0, 123), 16)
+	UI.navEmoteBtn = createBtn(UI.sidebar, "💞", Color3.fromRGB(40, 46, 58), UDim2.new(1, -4, 0, 38), UDim2.new(0, 2, 0, 165), 16)
 	UI.navExpandBtn.MouseButton1Click:Connect(function()
 		UI.sidebarExpanded = not UI.sidebarExpanded
-		local width = UI.sidebarExpanded and 0.17 or 0.075
-		UI.sidebar.Size = UDim2.new(width, -10, 1, -78)
-		UI.navBotsBtn.Text = UI.sidebarExpanded and "🤖  Bot Manager" or "🤖"
-		UI.navCtrlBtn.Text = UI.sidebarExpanded and "🎮  Kontrol" or "🎮"
-		UI.navFormBtn.Text = UI.sidebarExpanded and "🧭  Formasi" or "🧭"
-		UI.navEmoteBtn.Text = UI.sidebarExpanded and "💞  Emote Library" or "💞"
-		for _, b in ipairs({UI.navBotsBtn, UI.navCtrlBtn, UI.navFormBtn, UI.navEmoteBtn}) do b.TextSize = UI.sidebarExpanded and 11 or 16 end
+		local width = UI.sidebarExpanded and 94 or 38
+		UI.sidebar.Size = UDim2.new(0, width, 1, -58)
+		UI.navBotsBtn.Text = UI.sidebarExpanded and "🤖 Bot Manager" or "🤖"
+		UI.navCtrlBtn.Text = UI.sidebarExpanded and "🎮 Kontrol" or "🎮"
+		UI.navFormBtn.Text = UI.sidebarExpanded and "🧭 Formasi" or "🧭"
+		UI.navEmoteBtn.Text = UI.sidebarExpanded and "💞 Emote" or "💞"
+		for _, b in ipairs({UI.navBotsBtn, UI.navCtrlBtn, UI.navFormBtn, UI.navEmoteBtn}) do b.TextSize = UI.sidebarExpanded and 10 or 16 end
 		if UI.pagesContainer then
-			UI.pagesContainer.Position = UDim2.new(width + 0.01, 0, 0, 70)
-			UI.pagesContainer.Size = UDim2.new(0.55, -12, 1, -78)
+			UI.pagesContainer.Position = UDim2.new(0, width + 12, 0, 50)
+			UI.pagesContainer.Size = UDim2.new(1, -(width + 19), 1, -58)
 		end
 	end)
 
 	local pagesContainer = Instance.new("Frame")
-	pagesContainer.Size = UDim2.new(0.55, -12, 1, -78)
-	pagesContainer.Position = UDim2.new(0.18, 0, 0, 70)
+	pagesContainer.Size = UDim2.new(1, -57, 1, -58)
+	pagesContainer.Position = UDim2.new(0, 50, 0, 50)
 	pagesContainer.BackgroundTransparency = 1
 	pagesContainer.Parent = UI.mainFrame
 	UI.pagesContainer = pagesContainer
@@ -2071,64 +2066,6 @@ do
 	UI.pageCtrl  = Instance.new("Frame"); UI.pageCtrl.Size = UDim2.new(1,0,1,0); UI.pageCtrl.BackgroundTransparency = 1; UI.pageCtrl.Visible = false; UI.pageCtrl.Parent = pagesContainer
 	UI.pageForm  = Instance.new("Frame"); UI.pageForm.Size = UDim2.new(1,0,1,0); UI.pageForm.BackgroundTransparency = 1; UI.pageForm.Visible = false; UI.pageForm.Parent = pagesContainer
 	UI.pageEmote = Instance.new("Frame"); UI.pageEmote.Size = UDim2.new(1,0,1,0); UI.pageEmote.BackgroundTransparency = 1; UI.pageEmote.Visible = false; UI.pageEmote.Parent = pagesContainer
-
-	-- ZEYKUN HUB: persistent right information panel (lightweight, no polling loop).
-	UI.rightPanel = Instance.new("Frame")
-	UI.rightPanel.Name = "ContextPanel"
-	UI.rightPanel.Size = UDim2.new(0.25, -18, 1, -78)
-	UI.rightPanel.Position = UDim2.new(0.75, 8, 0, 70)
-	UI.rightPanel.BackgroundColor3 = Color3.fromRGB(27, 22, 38)
-	UI.rightPanel.BorderSizePixel = 0
-	UI.rightPanel.Parent = UI.mainFrame
-	local rpCorner = Instance.new("UICorner"); rpCorner.CornerRadius = UDim.new(0, 10); rpCorner.Parent = UI.rightPanel
-	local rpStroke = Instance.new("UIStroke"); rpStroke.Color = Color3.fromRGB(111, 76, 153); rpStroke.Transparency = 0.45; rpStroke.Parent = UI.rightPanel
-	local rpTitle = Instance.new("TextLabel")
-	rpTitle.Size = UDim2.new(1, -18, 0, 30); rpTitle.Position = UDim2.new(0, 9, 0, 8)
-	rpTitle.BackgroundTransparency = 1; rpTitle.Text = "ZEYKUN OVERVIEW"
-	rpTitle.TextColor3 = Color3.fromRGB(220, 190, 255); rpTitle.Font = Enum.Font.GothamBold
-	rpTitle.TextSize = 13; rpTitle.TextXAlignment = Enum.TextXAlignment.Left; rpTitle.Parent = UI.rightPanel
-	UI.hubBotCount = Instance.new("TextLabel")
-	UI.hubBotCount.Size = UDim2.new(1, -18, 0, 28); UI.hubBotCount.Position = UDim2.new(0, 9, 0, 48)
-	UI.hubBotCount.BackgroundTransparency = 1; UI.hubBotCount.Text = "BOT SESSION  |  0 / 30"
-	UI.hubBotCount.TextColor3 = Color3.fromRGB(245, 245, 255); UI.hubBotCount.Font = Enum.Font.GothamSemibold
-	UI.hubBotCount.TextSize = 12; UI.hubBotCount.TextXAlignment = Enum.TextXAlignment.Left; UI.hubBotCount.Parent = UI.rightPanel
-	local rpLine = Instance.new("Frame"); rpLine.Size = UDim2.new(1, -18, 0, 1); rpLine.Position = UDim2.new(0, 9, 0, 82)
-	rpLine.BackgroundColor3 = Color3.fromRGB(105, 82, 130); rpLine.BorderSizePixel = 0; rpLine.Parent = UI.rightPanel
-	local rpInfo = Instance.new("TextLabel")
-	rpInfo.Size = UDim2.new(1, -18, 0, 110); rpInfo.Position = UDim2.new(0, 9, 0, 94)
-	rpInfo.BackgroundTransparency = 1; rpInfo.Text = "QUICK INFO\n\n• Bot Manager: aktif\n• Kontrol & Formasi: aktif\n• Emote Library: aktif\n• Fitur HUB tambahan: integrasi bertahap"
-	rpInfo.TextColor3 = Color3.fromRGB(196, 187, 211); rpInfo.Font = Enum.Font.Gotham
-	rpInfo.TextSize = 11; rpInfo.TextWrapped = true; rpInfo.TextYAlignment = Enum.TextYAlignment.Top
-	rpInfo.TextXAlignment = Enum.TextXAlignment.Left; rpInfo.Parent = UI.rightPanel
-	UI.hubPanelHint = Instance.new("TextLabel")
-	UI.hubPanelHint.Size = UDim2.new(1, -18, 0, 70); UI.hubPanelHint.Position = UDim2.new(0, 9, 0, 215)
-	UI.hubPanelHint.BackgroundTransparency = 1; UI.hubPanelHint.Text = "STATUS\nGUI baru menggunakan core V23.2. Modul yang belum tersedia tidak ditampilkan sebagai fitur aktif."
-	UI.hubPanelHint.TextColor3 = Color3.fromRGB(160, 145, 181); UI.hubPanelHint.Font = Enum.Font.Gotham
-	UI.hubPanelHint.TextSize = 10; UI.hubPanelHint.TextWrapped = true; UI.hubPanelHint.TextYAlignment = Enum.TextYAlignment.Top
-	UI.hubPanelHint.TextXAlignment = Enum.TextXAlignment.Left; UI.hubPanelHint.Parent = UI.rightPanel
-
-	-- Additional page shells; marked unavailable until their actual logic is integrated.
-	local function makeHubPlaceholder(name, title, detail)
-		local frame = Instance.new("Frame")
-		frame.Name = name; frame.Size = UDim2.new(1,0,1,0); frame.BackgroundTransparency = 1
-		frame.Visible = false; frame.Parent = pagesContainer
-		local heading = Instance.new("TextLabel")
-		heading.Size = UDim2.new(1,-20,0,42); heading.Position = UDim2.new(0,10,0,10)
-		heading.BackgroundTransparency = 1; heading.Text = title; heading.TextColor3 = Color3.fromRGB(235,220,255)
-		heading.Font = Enum.Font.GothamBold; heading.TextSize = 18; heading.TextXAlignment = Enum.TextXAlignment.Left
-		heading.Parent = frame
-		local body = Instance.new("TextLabel")
-		body.Size = UDim2.new(1,-20,0,100); body.Position = UDim2.new(0,10,0,58)
-		body.BackgroundTransparency = 1; body.Text = detail; body.TextColor3 = Color3.fromRGB(190,180,205)
-		body.Font = Enum.Font.Gotham; body.TextSize = 12; body.TextWrapped = true
-		body.TextXAlignment = Enum.TextXAlignment.Left; body.TextYAlignment = Enum.TextYAlignment.Top
-		body.Parent = frame
-		return frame
-	end
-	UI.pageHome = makeHubPlaceholder("HomePage", "HOME  /  ZEYKUN HUB", "Dashboard HUB sedang disiapkan. Bot Manager, Kontrol, Formasi, dan Emote Library tetap menggunakan sistem inti V23.2.")
-	UI.pageSettings = makeHubPlaceholder("SettingsPage", "SETTINGS", "Pengaturan General, Bot, Emote, UI, dan Advanced akan diaktifkan setelah setiap modul memiliki penyimpanan dan callback yang teruji.")
-	UI.pageSecurity = makeHubPlaceholder("SecurityPage", "SECURITY DASHBOARD", "Security Report, Recovery Key, dan Threat Detection belum aktif. Halaman ini hanya kerangka, bukan perlindungan keamanan yang sedang berjalan.")
-	UI.pageAbout = makeHubPlaceholder("AboutPage", "ABOUT ZEYKUN HUB", "ZEYKUN HUB V23.6 — rebuild bertahap di atas fondasi V23.2.")
 end
 
 -- [V23 GUI SETTINGS PANEL]
@@ -2527,10 +2464,6 @@ local function switchMainTab(tabName)
 	UI.pageCtrl.Visible  = (tabName == "Kontrol")
 	UI.pageForm.Visible  = (tabName == "Formasi")
 	UI.pageEmote.Visible = (tabName == "Emote")
-	UI.pageHome.Visible = (tabName == "Home")
-	UI.pageSettings.Visible = (tabName == "Settings")
-	UI.pageSecurity.Visible = (tabName == "Security")
-	UI.pageAbout.Visible = (tabName == "About")
 
 	local theme = GUIThemes[GUISettings.Theme] or GUIThemes.Emerald
 	UI.navBotsBtn.BackgroundColor3  = (tabName == "Bots") and theme.accent or theme.panel
@@ -2927,19 +2860,7 @@ local function applyGUISettings()
 	end
 	UI.guiScaleLabel.Text = string.format("Skala: %d%%", math.floor(GUISettings.Scale * 100 + 0.5))
 	UI.guiRadiusBtn.Text = "Radius: " .. GUISettings.Radius
-	-- Keep the HUB wide layout; scale is applied through UIScale instead of reverting to legacy 310x470.
-	if not UI.mainScale then
-		UI.mainScale = Instance.new("UIScale")
-		UI.mainScale.Parent = UI.mainFrame
-	end
-	UI.mainScale.Scale = GUISettings.Scale
-	if UI.hubBotCount then
-		local count = 0
-		for _, bot in pairs(State.Bots) do
-			if bot then count = count + 1 end
-		end
-		UI.hubBotCount.Text = string.format("BOT SESSION  |  %d / %d", count, MAX_BOTS)
-	end
+	UI.mainFrame.Size = UDim2.new(0, math.floor(310*GUISettings.Scale), 0, math.floor(470*GUISettings.Scale))
 end
 local function updateGUISetting(key, value)
 	GUISettings[key] = value
@@ -2963,10 +2884,6 @@ do
 	UI.navCtrlBtn.MouseButton1Click:Connect(function() switchMainTab("Kontrol") end)
 	UI.navFormBtn.MouseButton1Click:Connect(function() switchMainTab("Formasi") end)
 	UI.navEmoteBtn.MouseButton1Click:Connect(function() switchMainTab("Emote") end)
-	UI.navHomeBtn.MouseButton1Click:Connect(function() switchMainTab("Home") end)
-	UI.navSettingsBtn.MouseButton1Click:Connect(function() switchMainTab("Settings") end)
-	UI.navSecurityBtn.MouseButton1Click:Connect(function() switchMainTab("Security") end)
-	UI.navAboutBtn.MouseButton1Click:Connect(function() switchMainTab("About") end)
 	UI.botSearchBox:GetPropertyChangedSignal("Text"):Connect(function()
 		State.botSearchText = UI.botSearchBox.Text or ""
 		if State.refreshAllUI then State.refreshAllUI() end
@@ -3266,4 +3183,187 @@ do
 end
 
 State.refreshAllUI()
-print("[ZEYKUN HUB V23.6] Three-panel GUI shell + legacy V23.2 core. New security/settings modules are placeholders until implemented.")
+print("[ZEYKUN V23.1 REBUILD FOUNDATION] ALPHA2 tested core + safe startup + staged queue + 20 couple presets (10 candidates untested).")
+
+--========================================================
+-- ZEYKUN HUB V23.7 GUI REBUILD BETA
+-- PART 5A: RESPONSIVE FRAME / THREE-PANEL SHELL
+-- Base: user-tested V23.2. Existing bot/emote logic and
+-- callbacks above are intentionally preserved.
+--========================================================
+do
+    local RunService = game:GetService("RunService")
+    local camera = workspace.CurrentCamera
+    local main = UI.mainFrame
+    local sidebar = UI.sidebar
+    local pages = UI.pagesContainer
+
+    if not (camera and main and sidebar and pages) then
+        warn("[ZEYKUN HUB] GUI shell skipped: required UI references missing.")
+    else
+        local oldPanel = main:FindFirstChild("ZEYKUNOverviewPanel")
+        if oldPanel then oldPanel:Destroy() end
+
+        local overview = Instance.new("Frame")
+        overview.Name = "ZEYKUNOverviewPanel"
+        overview.BackgroundColor3 = Color3.fromRGB(24, 29, 41)
+        overview.BorderSizePixel = 0
+        overview.ClipsDescendants = true
+        overview.Parent = main
+        local overviewCorner = Instance.new("UICorner")
+        overviewCorner.CornerRadius = UDim.new(0, 9)
+        overviewCorner.Parent = overview
+        local overviewStroke = Instance.new("UIStroke")
+        overviewStroke.Color = Color3.fromRGB(82, 75, 125)
+        overviewStroke.Thickness = 1
+        overviewStroke.Parent = overview
+
+        local function panelLabel(name, text, y, height, fontSize, color)
+            local label = Instance.new("TextLabel")
+            label.Name = name
+            label.BackgroundTransparency = 1
+            label.Position = UDim2.new(0, 10, 0, y)
+            label.Size = UDim2.new(1, -20, 0, height)
+            label.Font = Enum.Font.GothamSemibold
+            label.Text = text
+            label.TextColor3 = color or Color3.fromRGB(222, 228, 242)
+            label.TextSize = fontSize or 11
+            label.TextWrapped = true
+            label.TextXAlignment = Enum.TextXAlignment.Left
+            label.TextYAlignment = Enum.TextYAlignment.Center
+            label.Parent = overview
+            return label
+        end
+
+        panelLabel("OverviewTitle", "ZEYKUN OVERVIEW", 8, 24, 12, Color3.fromRGB(205, 190, 255))
+        panelLabel("OverviewRule", "────────────────────", 30, 15, 9)
+        local botSummary = panelLabel("BotSummary", "BOT MANAGER\nMemuat statistik bot...", 52, 52, 10)
+        local emoteSummary = panelLabel("EmoteSummary", "EMOTE LIBRARY\nNormal • Couple • Preset", 110, 52, 10)
+        local systemSummary = panelLabel("SystemSummary", "SYSTEM STATUS\nGUI aktif", 168, 45, 10)
+        local securitySummary = panelLabel("SecuritySummary", "SECURITY DASHBOARD\nPlaceholder — belum aktif", 219, 52, 10, Color3.fromRGB(190, 190, 205))
+
+        -- Rename the visible product title without changing old callbacks.
+        local topBar = main:FindFirstChildWhichIsA("Frame")
+        if topBar then
+            for _, child in ipairs(topBar:GetChildren()) do
+                if child:IsA("TextLabel") and child.Text:find("ZEYKUN") then
+                    child.Text = "ZEYKUN HUB  |  MULTI-BOT"
+                    child.TextSize = 12
+                    break
+                end
+            end
+        end
+
+        -- Keep the existing floating reopen control, but brand it.
+        if UI.openIconBtn then
+            UI.openIconBtn.Text = "Z"
+            UI.openIconBtn.TextSize = 17
+            UI.openIconBtn.Size = UDim2.new(0, 46, 0, 46)
+            UI.openIconBtn.BackgroundColor3 = Color3.fromRGB(91, 65, 165)
+        end
+
+        local function countBots()
+            local total, active, couple = 0, 0, 0
+            if type(State.Bots) == "table" then
+                for _, bot in pairs(State.Bots) do
+                    total = total + 1
+                    if bot and bot.Model and bot.Model.Parent then active = active + 1 end
+                    if bot and (bot.Mode == "CoupleEmote" or bot.Mode == "Couple") then couple = couple + 1 end
+                end
+            end
+            return total, active, couple
+        end
+
+        local function updateOverview()
+            local total, active, couple = countBots()
+            botSummary.Text = string.format(
+                "BOT MANAGER\nTotal: %d / 30\nSpawned: %d  •  Couple: %d",
+                total, active, couple
+            )
+            systemSummary.Text = "SYSTEM STATUS\nGUI aktif\nTheme: " .. tostring(GUISettings.Theme or "Default")
+            securitySummary.Text = "SECURITY DASHBOARD\nPlaceholder — backend belum aktif"
+        end
+
+        local function applyResponsiveLayout()
+            local viewport = camera.ViewportSize
+            local width, height = viewport.X, viewport.Y
+            local compact = width < 760 or height > width
+            local targetWidth = math.max(300, math.floor(width * 0.90))
+            local targetHeight = math.max(360, math.floor(height * 0.86))
+            targetWidth = math.min(targetWidth, width - 12)
+            targetHeight = math.min(targetHeight, height - 12)
+
+            main.AnchorPoint = Vector2.new(0.5, 0.5)
+            main.Position = UDim2.fromScale(0.5, 0.5)
+            main.Size = UDim2.fromOffset(targetWidth, targetHeight)
+            main.ClipsDescendants = true
+
+            local headerHeight = 48
+            local contentY = 50
+            local contentHeight = targetHeight - contentY - 8
+
+            if compact then
+                -- Portrait/small screens: preserve touch space and use
+                -- the full workspace; overview remains available in status.
+                sidebar.Position = UDim2.fromOffset(6, contentY)
+                sidebar.Size = UDim2.new(0, 42, 0, contentHeight)
+                sidebar.ClipsDescendants = true
+                pages.Position = UDim2.new(0, 54, 0, contentY)
+                pages.Size = UDim2.new(1, -60, 0, contentHeight)
+                overview.Visible = false
+                UI.sidebarExpanded = false
+                UI.navExpandBtn.Visible = false
+                for _, button in ipairs({UI.navBotsBtn, UI.navCtrlBtn, UI.navFormBtn, UI.navEmoteBtn}) do
+                    if button then button.Size = UDim2.new(1, -4, 0, 42) end
+                end
+            else
+                -- Landscape/tablet: all three columns are visible.
+                local sideWidth = math.floor(targetWidth * 0.17)
+                local rightWidth = math.floor(targetWidth * 0.23)
+                local gap = 7
+                local centerWidth = targetWidth - sideWidth - rightWidth - 4 * gap
+                sidebar.Position = UDim2.fromOffset(6, contentY)
+                sidebar.Size = UDim2.new(0, sideWidth, 0, contentHeight)
+                sidebar.ClipsDescendants = true
+                pages.Position = UDim2.fromOffset(sideWidth + 2 * gap, contentY)
+                pages.Size = UDim2.new(0, centerWidth, 0, contentHeight)
+                overview.Position = UDim2.new(0, sideWidth + centerWidth + 3 * gap, 0, contentY)
+                overview.Size = UDim2.new(0, rightWidth, 0, contentHeight)
+                overview.Visible = true
+                UI.sidebarExpanded = true
+                UI.navExpandBtn.Visible = false
+                local navHeight = math.max(40, math.min(48, math.floor(contentHeight / 7)))
+                for _, button in ipairs({UI.navBotsBtn, UI.navCtrlBtn, UI.navFormBtn, UI.navEmoteBtn}) do
+                    if button then
+                        button.Size = UDim2.new(1, -8, 0, navHeight)
+                        button.TextSize = 11
+                    end
+                end
+                UI.navBotsBtn.Text = "🤖  BOT"
+                UI.navCtrlBtn.Text = "🎮  CONTROL"
+                UI.navFormBtn.Text = "🧭  FORMATION"
+                UI.navEmoteBtn.Text = "💞  EMOTES"
+            end
+            updateOverview()
+        end
+
+        applyResponsiveLayout()
+        camera:GetPropertyChangedSignal("ViewportSize"):Connect(applyResponsiveLayout)
+
+        -- Refresh only when the existing UI refresh runs; no permanent
+        -- high-frequency polling loop is added for Android performance.
+        local previousRefresh = State.refreshAllUI
+        if type(previousRefresh) == "function" then
+            State.refreshAllUI = function(...)
+                local results = {previousRefresh(...)}
+                updateOverview()
+                return table.unpack(results)
+            end
+        end
+
+        print("[ZEYKUN HUB V23.7] Responsive GUI shell loaded; original bot/emote callbacks preserved.")
+    end
+end
+--========================================================
+-- END PART 5A: RESPONSIVE GUI SHELL
+--========================================================
