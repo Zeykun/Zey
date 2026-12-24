@@ -1,4 +1,4 @@
--- ZEYKUN HUB V1.0.1 ALPHA | ORIGINAL GUI + INITIAL FEATURE PORT
+-- ZEYKUN HUB V1.0.2 ALPHA | ORIGINAL GUI + INITIAL FEATURE PORT
 -- Built from a clean GUI architecture. V23.2 is used only as a feature reference.
 -- Initial integrated features: bot slots, avatar spawn, safe staged despawn, follow all, sync emote all, teleport all, stop all.
 
@@ -29,6 +29,10 @@ while not player do
 end
 
 local playerGui = player:WaitForChild("PlayerGui", 15)
+if not playerGui then
+	warn("[ZEYKUN V1.0.2] PlayerGui unavailable; GUI startup aborted.")
+	return
+end
 if playerGui then
 	local oldGui = playerGui:FindFirstChild("ZEYKUN_HUB_V1_0_1")
 	if oldGui then oldGui:Destroy() end
@@ -1877,7 +1881,7 @@ end)
 
 
 --==============================================================
--- ZEYKUN HUB V1.0.1 ALPHA - ORIGINAL GUI ARCHITECTURE
+-- ZEYKUN HUB V1.0.2 ALPHA - ORIGINAL GUI ARCHITECTURE
 -- GUI is newly authored; no legacy GUI layout/settings are used.
 -- Initial port: bot slots, spawn, staged despawn, follow, sync emote, teleport, stop.
 --==============================================================
@@ -2019,11 +2023,15 @@ button(home, "Follow All", UDim2.new(0.52, 2, 0, 150), UDim2.new(0.48, -6, 0, 42
 label(home, "LOG UPDATE", UDim2.new(1, -8, 0, 24), UDim2.new(0, 4, 0, 210), 12, THEME.accent, true)
 local logBox = make("Frame", {Position = UDim2.new(0, 4, 0, 238), Size = UDim2.new(1, -8, 0, 124), BackgroundColor3 = THEME.panel2, BorderSizePixel = 0}, home)
 corner(logBox, 10)
-label(logBox, "V1.0.1 ALPHA — Monochrome theme buttons
+label(logBox, [[V1.0.2 ALPHA — Monochrome theme buttons
 • Unified black button backgrounds
 • Purple theme-colored outline on every button
 • Active navigation uses a stronger purple outline
-• Success, warning and danger remain semantic in status indicators\n• New Purple Neon GUI framework\n• Bot slot creation and avatar spawning\n• Follow All, Sync Emote All, Teleport All, Stop All\n• Staged Despawn queue with Pause / Resume / Cancel", UDim2.new(1, -18, 1, -16), UDim2.new(0, 9, 0, 8), 11, THEME.muted, false)
+• Success, warning and danger remain semantic in status indicators
+• New Purple Neon GUI framework
+• Bot slot creation and avatar spawning
+• Follow All, Sync Emote All, Teleport All, Stop All
+• Staged Despawn queue with Pause / Resume / Cancel]], UDim2.new(1, -18, 1, -16), UDim2.new(0, 9, 0, 8), 11, THEME.muted, false)
 
 -- BOT MANAGER: username slot creation and safe staged despawn
 local botsPage = pages["Bot Manager"]
@@ -2094,7 +2102,7 @@ State.refreshAllUI = function()
     end
     UI.headerStatus.Text = string.format("BOT STATUS  %d / %d", active, MAX_BOTS)
     UI.homeStats.Text = string.format("BOT SLOTS   %d / %d       ACTIVE   %d       COUPLE   %d", slots, MAX_BOTS, active, couple)
-    UI.overview.Text = string.format("BOT MANAGER\nTotal slots: %d / %d\nActive: %d\nCouple: %d\n\nSYSTEM STATUS\nV1.0.1 Alpha", slots, MAX_BOTS, active, couple)
+    UI.overview.Text = string.format("BOT MANAGER\nTotal slots: %d / %d\nActive: %d\nCouple: %d\n\nSYSTEM STATUS\nV1.0.2 Alpha", slots, MAX_BOTS, active, couple)
     refreshBotList()
 end
 
@@ -2122,4 +2130,4 @@ if camera then camera:GetPropertyChangedSignal("ViewportSize"):Connect(applyResp
 State.refreshAllUI()
 showPage("Home")
 
-print("[ZEYKUN HUB V1.0.1 ALPHA] Original GUI + initial bot feature port loaded.")
+print("[ZEYKUN HUB V1.0.2 ALPHA] Original GUI + initial bot feature port loaded.")
