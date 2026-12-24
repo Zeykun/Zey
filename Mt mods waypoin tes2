@@ -1,10 +1,10 @@
--- ZEYKUN MULTI-BOT AVATAR SPAWNER V23.2 - BOT MANAGER ADVANCED
+-- ZEYKUN MULTI-BOT AVATAR SPAWNER V23.3 - RESPONSIVE GUI UPDATE
 -- Baseline: ALPHA2_GUI (user-tested and confirmed working).
 -- Preserves the user-tested ALPHA2 core, Stage 2 Smart Ghost Mode, and Carry-Lock.
--- V23.2 adds Bot Manager Dashboard counters, status filters, multi-select, and safe staged Despawn Selected.
+-- V23.2 Bot Manager features retained; V23.3 prioritizes responsive, touch-friendly GUI layout.
 
 -- =================================================================
--- ZEYKUN MULTI-BOT AVATAR SPAWNER V23.2 (ALPHA - PART 1/6)
+-- ZEYKUN MULTI-BOT AVATAR SPAWNER V23.3 (ALPHA - PART 1/6)
 -- Tempel Part 1, 2, 3, 4, 5, dan 6 berurutan menjadi 1 file
 -- =================================================================
 
@@ -1957,9 +1957,10 @@ local function setStatus(txt, col)
 	end
 end
 
--- [V23.2 CHANGELOG]
--- Adds active/idle/couple dashboard filter, visible multi-select, selected-bot staged despawn, and live counters.
--- All bulk removal still uses the shared staged queue and its retry/cancel safeguards.
+-- [V23.3 CHANGELOG]
+-- GUI-first increment: responsive centered window, larger Android workspace, adaptive sidebar/content sizing.
+-- Existing V23.2 bot management, queue, Couple Emote, Ghost Mode, Carry-Lock and distance fix are retained.
+-- No new gameplay feature controls are added in this increment.
 -- [1. FRAME UTAMA & TOP BAR]
 do
 	local targetGuiParent = playerGui or game:GetService("CoreGui")
@@ -1974,9 +1975,9 @@ do
 	makeDraggable(UI.openIconBtn, UI.openIconBtn)
 
 	UI.mainFrame = Instance.new("Frame")
-	UI.mainFrame.Name = "MobileCompactFrame"
-	UI.mainFrame.Size = UDim2.new(0, 310, 0, 470)
-	UI.mainFrame.Position = UDim2.new(0.03, 0, 0.08, 0)
+	UI.mainFrame.Name = "ResponsiveTouchFrame"
+	UI.mainFrame.Size = UDim2.new(0, 360, 0, 600)
+	UI.mainFrame.Position = UDim2.new(0.5, -180, 0.5, -300)
 	UI.mainFrame.BackgroundColor3 = Color3.fromRGB(15, 18, 20)
 	UI.mainFrame.BorderSizePixel = 0
 	UI.mainFrame.Parent = UI.screenGui
@@ -2003,10 +2004,10 @@ do
 	titleLbl.Size = UDim2.new(1, -40, 1, 0)
 	titleLbl.Position = UDim2.new(0, 10, 0, 0)
 	titleLbl.BackgroundTransparency = 1
-	titleLbl.Text = "ZEYKUN MULTI-BOT AVATAR SPAWNER V23.2"
+	titleLbl.Text = "ZEYKUN MULTI-BOT AVATAR SPAWNER V23.3"
 	titleLbl.TextColor3 = Color3.fromRGB(255, 255, 255)
 	titleLbl.Font = Enum.Font.GothamBold
-	titleLbl.TextSize = 10
+	titleLbl.TextSize = 11
 	titleLbl.TextXAlignment = Enum.TextXAlignment.Left
 	titleLbl.Parent = topBar
 
@@ -2028,7 +2029,7 @@ do
 	-- V23 compact Android sidebar. Existing page callbacks remain unchanged.
 	UI.sidebar = Instance.new("Frame")
 	UI.sidebar.Name = "NavigationSidebar"
-	UI.sidebar.Size = UDim2.new(0, 38, 1, -58)
+	UI.sidebar.Size = UDim2.new(0, 44, 1, -58)
 	UI.sidebar.Position = UDim2.new(0, 6, 0, 50)
 	UI.sidebar.BackgroundColor3 = Color3.fromRGB(22, 29, 27)
 	UI.sidebar.BorderSizePixel = 0
@@ -2036,13 +2037,13 @@ do
 	local sideCorner = Instance.new("UICorner"); sideCorner.CornerRadius = UDim.new(0, 7); sideCorner.Parent = UI.sidebar
 	UI.sidebarExpanded = false
 	UI.navExpandBtn = createBtn(UI.sidebar, "☰", Color3.fromRGB(48, 65, 57), UDim2.new(1, -4, 0, 30), UDim2.new(0, 2, 0, 3), 13)
-	UI.navBotsBtn  = createBtn(UI.sidebar, "🤖", Color3.fromRGB(45, 125, 210), UDim2.new(1, -4, 0, 38), UDim2.new(0, 2, 0, 39), 16)
-	UI.navCtrlBtn  = createBtn(UI.sidebar, "🎮", Color3.fromRGB(40, 46, 58), UDim2.new(1, -4, 0, 38), UDim2.new(0, 2, 0, 81), 16)
-	UI.navFormBtn  = createBtn(UI.sidebar, "🧭", Color3.fromRGB(40, 46, 58), UDim2.new(1, -4, 0, 38), UDim2.new(0, 2, 0, 123), 16)
-	UI.navEmoteBtn = createBtn(UI.sidebar, "💞", Color3.fromRGB(40, 46, 58), UDim2.new(1, -4, 0, 38), UDim2.new(0, 2, 0, 165), 16)
+	UI.navBotsBtn  = createBtn(UI.sidebar, "🤖", Color3.fromRGB(45, 125, 210), UDim2.new(1, -4, 0, 42), UDim2.new(0, 2, 0, 39), 16)
+	UI.navCtrlBtn  = createBtn(UI.sidebar, "🎮", Color3.fromRGB(40, 46, 58), UDim2.new(1, -4, 0, 42), UDim2.new(0, 2, 0, 85), 16)
+	UI.navFormBtn  = createBtn(UI.sidebar, "🧭", Color3.fromRGB(40, 46, 58), UDim2.new(1, -4, 0, 42), UDim2.new(0, 2, 0, 131), 16)
+	UI.navEmoteBtn = createBtn(UI.sidebar, "💞", Color3.fromRGB(40, 46, 58), UDim2.new(1, -4, 0, 42), UDim2.new(0, 2, 0, 177), 16)
 	UI.navExpandBtn.MouseButton1Click:Connect(function()
 		UI.sidebarExpanded = not UI.sidebarExpanded
-		local width = UI.sidebarExpanded and 94 or 38
+		local width = UI.sidebarExpanded and 112 or 44
 		UI.sidebar.Size = UDim2.new(0, width, 1, -58)
 		UI.navBotsBtn.Text = UI.sidebarExpanded and "🤖 Bot Manager" or "🤖"
 		UI.navCtrlBtn.Text = UI.sidebarExpanded and "🎮 Kontrol" or "🎮"
@@ -2056,8 +2057,8 @@ do
 	end)
 
 	local pagesContainer = Instance.new("Frame")
-	pagesContainer.Size = UDim2.new(1, -57, 1, -58)
-	pagesContainer.Position = UDim2.new(0, 50, 0, 50)
+	pagesContainer.Size = UDim2.new(1, -63, 1, -58)
+	pagesContainer.Position = UDim2.new(0, 56, 0, 50)
 	pagesContainer.BackgroundTransparency = 1
 	pagesContainer.Parent = UI.mainFrame
 	UI.pagesContainer = pagesContainer
@@ -2860,7 +2861,24 @@ local function applyGUISettings()
 	end
 	UI.guiScaleLabel.Text = string.format("Skala: %d%%", math.floor(GUISettings.Scale * 100 + 0.5))
 	UI.guiRadiusBtn.Text = "Radius: " .. GUISettings.Radius
-	UI.mainFrame.Size = UDim2.new(0, math.floor(310*GUISettings.Scale), 0, math.floor(470*GUISettings.Scale))
+	-- Responsive sizing: reserve screen margins and keep controls usable on Android.
+	local camera = workspace.CurrentCamera
+	local viewport = camera and camera.ViewportSize or Vector2.new(720, 900)
+	local scale = math.clamp(tonumber(GUISettings.Scale) or 1, 0.8, 1.2)
+	local targetW = math.min(520, math.max(300, viewport.X * 0.94))
+	local targetH = math.min(820, math.max(430, viewport.Y * 0.84))
+	local finalW = math.floor(targetW * scale)
+	local finalH = math.floor(targetH * scale)
+	finalW = math.min(finalW, math.max(280, viewport.X - 12))
+	finalH = math.min(finalH, math.max(400, viewport.Y - 24))
+	UI.mainFrame.Size = UDim2.fromOffset(finalW, finalH)
+	UI.mainFrame.Position = UDim2.new(0.5, -math.floor(finalW/2), 0.5, -math.floor(finalH/2))
+	if UI.sidebar then
+		local navWidth = UI.sidebarExpanded and 112 or 44
+		UI.sidebar.Size = UDim2.new(0, navWidth, 1, -58)
+		UI.pagesContainer.Position = UDim2.new(0, navWidth + 12, 0, 50)
+		UI.pagesContainer.Size = UDim2.new(1, -(navWidth + 19), 1, -58)
+	end
 end
 local function updateGUISetting(key, value)
 	GUISettings[key] = value
@@ -2868,14 +2886,25 @@ local function updateGUISetting(key, value)
 	saveGUISettings()
 end
 applyGUISettings()
+-- Recalculate layout when the device rotates or the usable viewport changes.
+local function bindViewportResize()
+	local camera = workspace.CurrentCamera
+	if camera then
+		camera:GetPropertyChangedSignal("ViewportSize"):Connect(function()
+			if UI.mainFrame and UI.mainFrame.Parent then applyGUISettings() end
+		end)
+	end
+end
+bindViewportResize()
+workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(bindViewportResize)
 
 -- [KONEKSI EVENT TOMBOL UTAMA]
 do
 	UI.btnGuiSettings.MouseButton1Click:Connect(function() UI.guiSettingsPanel.Visible = not UI.guiSettingsPanel.Visible end)
 	UI.guiSettingsClose.MouseButton1Click:Connect(function() UI.guiSettingsPanel.Visible = false end)
 	for name, btn in pairs(UI.guiThemeButtons) do btn.MouseButton1Click:Connect(function() updateGUISetting("Theme", name) end) end
-	UI.guiScaleDown.MouseButton1Click:Connect(function() updateGUISetting("Scale", math.clamp(GUISettings.Scale - 0.05, 0.8, 1.2)) end)
-	UI.guiScaleUp.MouseButton1Click:Connect(function() updateGUISetting("Scale", math.clamp(GUISettings.Scale + 0.05, 0.8, 1.2)) end)
+	UI.guiScaleDown.MouseButton1Click:Connect(function() updateGUISetting("Scale", math.clamp(GUISettings.Scale - 0.05, 0.75, 1.25)) end)
+	UI.guiScaleUp.MouseButton1Click:Connect(function() updateGUISetting("Scale", math.clamp(GUISettings.Scale + 0.05, 0.75, 1.25)) end)
 	UI.guiRadiusBtn.MouseButton1Click:Connect(function()
 		local order = {"Square", "Soft", "Rounded", "Fully Rounded"}; local idx = table.find(order, GUISettings.Radius) or 2
 		updateGUISetting("Radius", order[(idx % #order) + 1])
