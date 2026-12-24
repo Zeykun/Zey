@@ -2026,7 +2026,12 @@ button(home, "Follow All", UDim2.new(0.52, 2, 0, 150), UDim2.new(0.48, -6, 0, 42
 label(home, "LOG UPDATE", UDim2.new(1, -8, 0, 24), UDim2.new(0, 4, 0, 210), 12, THEME.accent, true)
 local logBox = make("Frame", {Position = UDim2.new(0, 4, 0, 238), Size = UDim2.new(1, -8, 0, 124), BackgroundColor3 = THEME.panel2, BorderSizePixel = 0}, home)
 corner(logBox, 10)
-label(logBox, [[V1.0.6 ALPHA — Individual Bot Control added
+label(logBox, [[V1.0.7 ALPHA — Formation Manager added
+• Seven existing formation presets: Right, Left, Back, Front, Face-to-Face, V, Circle
+• Individual preset assignment and bulk Follow/Emote formation apply
+• Individual Formation Distance control
+
+V1.0.6 ALPHA — Individual Bot Control added
 • Selected bot Follow, Sync Emote, Teleport, Stop
 • Individual Spawn and staged Despawn
 • Per-bot Walk Speed and Follow Distance
@@ -2157,6 +2162,7 @@ local function refreshSelectedBotLabel()
             UI.selectedBotLabel.Text = "TARGET: belum ada bot dipilih"
         end
     end
+    if State.refreshFormationUI then State.refreshFormationUI() end
 end
 
 local function selectedAction(actionName, callback)
@@ -2239,12 +2245,105 @@ button(control, "Apply Distance", UDim2.new(0.58, 0, 0, 502), UDim2.new(0.40, -4
     setStatus(string.format("Follow Distance %s: %.1f stud", tostring(data.Username), data.FollowDist), "success")
 end)
 
--- INITIAL PLACEHOLDERS: explicitly marked, not fake controls
-for _, pageName in ipairs({"Formation", "Emote Library", "Settings", "Security", "About"}) do
+-- FORMATION MANAGER: connects the existing seven V23 formation presets.
+local formationPage = pages.Formation
+label(formationPage, "FORMATION MANAGER", UDim2.new(1, -8, 0, 32), UDim2.new(0, 4, 0, 0), 18, THEME.text, true)
+label(formationPage, "Pilih pola posisi bot. Preset mengatur formasi Follow dan Emote.", UDim2.new(1, -8, 0, 34), UDim2.new(0, 4, 0, 36), 11, THEME.muted, false)
+UI.formationTarget = label(formationPage, "TARGET: belum ada bot dipilih", UDim2.new(1, -8, 0, 26), UDim2.new(0, 4, 0, 74), 12, THEME.accent, true)
+local function refreshFormationTarget()
+    local data = State.selectedBotId and State.Bots[State.selectedBotId]
+    if data then
+        local followPreset = FormationPresets[data.FollowFormationIndex] or FormationPresets[1]
+        local emotePreset = FormationPresets[data.FormationIndex] or FormationPresets[1]
+        UI.formationTarget.Text = string.format("TARGET: %s  |  Follow: %s  |  Emote: %s", tostring(data.Username or data.DisplayName or ("Bot #" .. tostring(data.Id))), followPreset.Name, emotePreset.Name)
+    else
+        UI.formationTarget.Text = "TARGET: belum ada bot dipilih — pilih bot dari Bot Manager"
+    end
+end
+State.refreshFormationUI = refreshFormationTarget
+
+label(formationPage, "PRESET FORMASI", UDim2.new(1, -8, 0, 24), UDim2.new(0, 4, 0, 108), 12, THEME.text, true)
+local formationButtons = {}
+for index, preset in ipairs(FormationPresets) do
+    local column = (index - 1) % 2
+    local row = math.floor((index - 1) / 2)
+    local x = column == 0 and 0 or 0.52
+    local xOffset = column == 0 and 4 or 0
+    local y = 140 + row * 48
+    local b = button(formationPage, preset.Name, UDim2.new(x, xOffset, 0, y), UDim2.new(0.48, -4, 0, 40), function()
+        local data = State.selectedBotId and State.Bots[State.selectedBotId]
+        if not data then setStatus("Pilih bot dari Bot Manager terlebih dahulu.", "warning"); return end
+        data.FollowFormationIndex = index
+        data.FormationIndex = index
+        if data.Model and data.Model.Parent then
+            if data.Mode == "Follow" then
+                setBotFollowMode(data, true, setStatus)
+            elseif data.Mode == "SyncEmote" then
+                setBotSyncEmoteMode(data, true, setStatus)
+            end
+        end
+        refreshFormationTarget()
+        if State.refreshAllUI then State.refreshAllUI() end
+        setStatus("Formasi " .. preset.Name .. " diterapkan ke " .. tostring(data.Username or data.Id), "success")
+    end)
+    b.TextSize = 10
+    formationButtons[index] = b
+end
+
+local formationActionY = 140 + math.ceil(#FormationPresets / 2) * 48 + 8
+label(formationPage, "BULK APPLY", UDim2.new(1, -8, 0, 22), UDim2.new(0, 4, 0, formationActionY), 12, THEME.text, true)
+button(formationPage, "Apply Follow Formation All", UDim2.new(0, 4, 0, formationActionY + 28), UDim2.new(0.48, -4, 0, 40), function()
+    local presetIndex = 1
+    local selected = State.selectedBotId and State.Bots[State.selectedBotId]
+    if selected then presetIndex = selected.FollowFormationIndex or 1 end
+    local count = 0
+    for _, data in pairs(State.Bots) do
+        data.FollowFormationIndex = presetIndex
+        if data.Model and data.Model.Parent and data.Mode == "Follow" then
+            setBotFollowMode(data, true, setStatus)
+            count += 1
+        end
+    end
+    refreshFormationTarget()
+    setStatus(string.format("Follow formation %s disetel untuk semua slot; %d bot Follow diperbarui.", FormationPresets[presetIndex].Name, count), "success")
+end)
+button(formationPage, "Apply Emote Formation All", UDim2.new(0.52, 0, 0, formationActionY + 28), UDim2.new(0.48, -4, 0, 40), function()
+    local presetIndex = 1
+    local selected = State.selectedBotId and State.Bots[State.selectedBotId]
+    if selected then presetIndex = selected.FormationIndex or 1 end
+    local count = 0
+    for _, data in pairs(State.Bots) do
+        data.FormationIndex = presetIndex
+        if data.Model and data.Model.Parent and data.Mode == "SyncEmote" then
+            setBotSyncEmoteMode(data, true, setStatus)
+            count += 1
+        end
+    end
+    refreshFormationTarget()
+    setStatus(string.format("Emote formation %s disetel untuk semua slot; %d bot Sync Emote diperbarui.", FormationPresets[presetIndex].Name, count), "success")
+end)
+
+label(formationPage, "FORMATION DISTANCE", UDim2.new(0.38, -4, 0, 24), UDim2.new(0, 4, 0, formationActionY + 82), 11, THEME.muted, true)
+UI.formationDistanceBox = make("TextBox", {Position = UDim2.new(0.40, 0, 0, formationActionY + 80), Size = UDim2.new(0.22, -4, 0, 30), BackgroundColor3 = THEME.buttonBg, TextColor3 = THEME.text, PlaceholderText = "3.5", ClearTextOnFocus = false, Font = Enum.Font.Gotham, TextSize = 12, BorderSizePixel = 0}, formationPage)
+corner(UI.formationDistanceBox, 8); stroke(UI.formationDistanceBox, THEME.buttonBorder, 0.3)
+button(formationPage, "Apply Distance", UDim2.new(0.64, 0, 0, formationActionY + 80), UDim2.new(0.34, -4, 0, 30), function()
+    local data = State.selectedBotId and State.Bots[State.selectedBotId]
+    if not data then setStatus("Pilih bot terlebih dahulu.", "warning"); return end
+    local value = tonumber(UI.formationDistanceBox.Text)
+    if not value then setStatus("Formation Distance harus berupa angka.", "warning"); return end
+    data.FormationDist = math.clamp(value, 1, 30)
+    refreshFormationTarget()
+    setStatus(string.format("Formation Distance %s: %.1f stud", tostring(data.Username or data.Id), data.FormationDist), "success")
+end)
+label(formationPage, "Catatan: preset mengikuti mesin formasi yang sudah ada. Perubahan jarak diterapkan pada mode Emote Formation; Follow Distance tetap di menu Control.", UDim2.new(1, -8, 0, 44), UDim2.new(0, 4, 0, formationActionY + 122), 10, THEME.muted, false)
+
+-- Remaining modules stay clearly marked as not yet integrated.
+for _, pageName in ipairs({"Emote Library", "Settings", "Security", "About"}) do
     local p = pages[pageName]
     label(p, pageName:upper(), UDim2.new(1, -8, 0, 32), UDim2.new(0, 4, 0, 0), 18, THEME.text, true)
     label(p, "This module is scheduled for the next V1.0 integration pass. Existing V23 feature logic is being reviewed before its new controls are connected.", UDim2.new(1, -16, 0, 84), UDim2.new(0, 4, 0, 44), 12, THEME.muted, false)
 end
+
 
 UI.reopen = button(gui, "✦", UDim2.new(0, 18, 0.5, -24), UDim2.new(0, 48, 0, 48), function() main.Visible = true; UI.reopen.Visible = false end)
 UI.reopen.Visible = false
@@ -2348,7 +2447,7 @@ State.refreshAllUI = function()
     end
     UI.headerStatus.Text = string.format("BOT STATUS  %d / %d", active, MAX_BOTS)
     UI.homeStats.Text = string.format("BOT SLOTS   %d / %d       ACTIVE   %d       COUPLE   %d", slots, MAX_BOTS, active, couple)
-    UI.overview.Text = string.format("BOT MANAGER\nTotal slots: %d / %d\nActive: %d\nCouple: %d\n\nSYSTEM STATUS\nV1.0.6 Alpha", slots, MAX_BOTS, active, couple)
+    UI.overview.Text = string.format("BOT MANAGER\nTotal slots: %d / %d\nActive: %d\nCouple: %d\n\nSYSTEM STATUS\nV1.0.7 Alpha", slots, MAX_BOTS, active, couple)
     refreshBotList()
 end
 
@@ -2376,7 +2475,7 @@ if camera then camera:GetPropertyChangedSignal("ViewportSize"):Connect(applyResp
 State.refreshAllUI()
 showPage("Home")
 
-print("[ZEYKUN HUB V1.0.6 ALPHA] Original GUI + initial bot feature port loaded.")
+print("[ZEYKUN HUB V1.0.7 ALPHA] Original GUI + initial bot feature port loaded.")
 
 end)
 
