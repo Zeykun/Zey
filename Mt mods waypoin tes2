@@ -1,10 +1,10 @@
--- ZEYKUN MULTI-BOT AVATAR SPAWNER V23.1 - BOT MANAGER ADVANCED
+-- ZEYKUN MULTI-BOT AVATAR SPAWNER V23.2 - BOT MANAGER ADVANCED
 -- Baseline: ALPHA2_GUI (user-tested and confirmed working).
 -- Preserves the user-tested ALPHA2 core, Stage 2 Smart Ghost Mode, and Carry-Lock.
--- V23.1 adds Couple Distance Axis Fix plus Bot Manager Smart Search and sorting.
+-- V23.2 adds Bot Manager Dashboard counters, status filters, multi-select, and safe staged Despawn Selected.
 
 -- =================================================================
--- ZEYKUN MULTI-BOT AVATAR SPAWNER V23.1 (ALPHA - PART 1/6)
+-- ZEYKUN MULTI-BOT AVATAR SPAWNER V23.2 (ALPHA - PART 1/6)
 -- Tempel Part 1, 2, 3, 4, 5, dan 6 berurutan menjadi 1 file
 -- =================================================================
 
@@ -57,6 +57,10 @@ local State = {
 	activeMainTab = "Bots",
 	botSortMode = "Spawn Order",
 	botSearchText = "",
+	botFilterMode = "All",
+	selectedBotIds = {},
+	lastVisibleBotIds = {},
+	bulkDespawnConfirm = false,
 	activeFormasiTab = "Follow",
 	emoteTargetMode = "Self",
 	activeEmoteTab = "Couple",
@@ -1065,6 +1069,7 @@ local function startStagedDespawn(targetIds, statusCallback)
 				processed += 1
 				local removed = false
 				for attempt = 1, DESPAWN_MAX_RETRIES do
+					if not waitForBulkQueueResume() then break end
 					local ok = pcall(function() removeBotById(id) end)
 					if ok and State.Bots[id] == nil then
 						removed = true
@@ -1072,7 +1077,12 @@ local function startStagedDespawn(targetIds, statusCallback)
 					end
 					if attempt < DESPAWN_MAX_RETRIES then
 						if statusCallback then statusCallback("Retry despawn " .. tostring(botData.Username) .. " (" .. attempt .. "/" .. DESPAWN_MAX_RETRIES .. ")", Color3.fromRGB(255, 190, 90)) end
-						task.wait(DESPAWN_RETRY_COOLDOWN)
+						local cooldownUntil = tick() + DESPAWN_RETRY_COOLDOWN
+						while tick() < cooldownUntil and not State.BulkQueue.CancelRequested do
+							if not waitForBulkQueueResume() then break end
+							task.wait(0.1)
+						end
+						if State.BulkQueue.CancelRequested then break end
 					end
 				end
 				if removed then completed += 1 else table.insert(failed, id) end
@@ -1947,9 +1957,9 @@ local function setStatus(txt, col)
 	end
 end
 
--- [V23.1 CHANGELOG]
--- Couple distance now resolves explicitly on the player/pair local axes; yaw affects facing only.
--- Bot Manager adds Smart Search (username/status) and Spawn Order / Username A-Z sorting.
+-- [V23.2 CHANGELOG]
+-- Adds active/idle/couple dashboard filter, visible multi-select, selected-bot staged despawn, and live counters.
+-- All bulk removal still uses the shared staged queue and its retry/cancel safeguards.
 -- [1. FRAME UTAMA & TOP BAR]
 do
 	local targetGuiParent = playerGui or game:GetService("CoreGui")
@@ -1993,7 +2003,7 @@ do
 	titleLbl.Size = UDim2.new(1, -40, 1, 0)
 	titleLbl.Position = UDim2.new(0, 10, 0, 0)
 	titleLbl.BackgroundTransparency = 1
-	titleLbl.Text = "ZEYKUN MULTI-BOT AVATAR SPAWNER V23.1"
+	titleLbl.Text = "ZEYKUN MULTI-BOT AVATAR SPAWNER V23.2"
 	titleLbl.TextColor3 = Color3.fromRGB(255, 255, 255)
 	titleLbl.Font = Enum.Font.GothamBold
 	titleLbl.TextSize = 10
@@ -2185,8 +2195,22 @@ do
 	UI.botSearchBox.Parent = UI.pageBots
 	local bsCorner = Instance.new("UICorner"); bsCorner.CornerRadius = UDim.new(0, 6); bsCorner.Parent = UI.botSearchBox
 	UI.botSortBtn = createBtn(UI.pageBots, "Urut: Spawn", Color3.fromRGB(55, 85, 70), UDim2.new(0.30, 0, 0, 23), UDim2.new(0.70, 0, 0, 194), 8)
-	UI.botListScroll.Position = UDim2.new(0, 0, 0, 222)
-	UI.botListScroll.Size = UDim2.new(1, 0, 1, -222)
+	UI.botFilterBtn = createBtn(UI.pageBots, "Filter: All", Color3.fromRGB(55, 85, 70), UDim2.new(0.27, 0, 0, 22), UDim2.new(0, 0, 0, 220), 8)
+	UI.botSelectVisibleBtn = createBtn(UI.pageBots, "Pilih Tampil", Color3.fromRGB(55, 95, 125), UDim2.new(0.31, 0, 0, 22), UDim2.new(0.29, 0, 0, 220), 8)
+	UI.botDespawnSelectedBtn = createBtn(UI.pageBots, "Despawn Pilihan", Color3.fromRGB(150, 65, 65), UDim2.new(0.38, 0, 0, 22), UDim2.new(0.62, 0, 0, 220), 8)
+	UI.botDashboardLbl = Instance.new("TextLabel")
+	UI.botDashboardLbl.Name = "BotDashboardSummary"
+	UI.botDashboardLbl.Size = UDim2.new(1, 0, 0, 17)
+	UI.botDashboardLbl.Position = UDim2.new(0, 0, 0, 244)
+	UI.botDashboardLbl.BackgroundTransparency = 1
+	UI.botDashboardLbl.Text = "Aktif 0 | Idle 0 | Couple 0 | Dipilih 0"
+	UI.botDashboardLbl.TextColor3 = Color3.fromRGB(175, 205, 190)
+	UI.botDashboardLbl.Font = Enum.Font.GothamSemibold
+	UI.botDashboardLbl.TextSize = 9
+	UI.botDashboardLbl.TextXAlignment = Enum.TextXAlignment.Left
+	UI.botDashboardLbl.Parent = UI.pageBots
+	UI.botListScroll.Position = UDim2.new(0, 0, 0, 264)
+	UI.botListScroll.Size = UDim2.new(1, 0, 1, -264)
 	UI.presetListScroll.Position = UI.botListScroll.Position
 	UI.presetListScroll.Size = UI.botListScroll.Size
 end
@@ -2646,7 +2670,15 @@ local function refreshFormasiList()
 end
 
 State.refreshAllUI = function()
+	local activeCount, idleCount, coupleCount, selectedCount = 0, 0, 0, 0
+	for id, bot in pairs(State.Bots) do
+		local spawned = bot.Model and bot.Model.Parent ~= nil
+		if spawned then activeCount += 1 else idleCount += 1 end
+		if State.activeCoupleBotId == id then coupleCount += 1 end
+		if State.selectedBotIds[id] then selectedCount += 1 end
+	end
 	if UI.statusLbl then UI.statusLbl.Text = string.format("Status: %d/%d bot aktif", getActiveBotCount(), MAX_BOTS) end
+	if UI.botDashboardLbl then UI.botDashboardLbl.Text = string.format("Aktif %d | Idle %d | Couple Aktif %d | Dipilih %d", activeCount, idleCount, coupleCount, selectedCount) end
 	for _, c in ipairs(UI.botListScroll:GetChildren()) do
 		if c:IsA("Frame") then
 			c:Destroy()
@@ -2656,9 +2688,13 @@ State.refreshAllUI = function()
 	local orderedIds = {}
 	local query = string.lower(State.botSearchText or "")
 	for id, bot in pairs(State.Bots) do
-		local statusText = (bot.Mode or "Idle") .. ((bot.Model and bot.Model.Parent) and " Active" or " Idle")
+		local spawned = bot.Model and bot.Model.Parent ~= nil
+		local isCouple = State.activeCoupleBotId == id
+		local statusText = (bot.Mode or "Idle") .. (spawned and " Active" or " Idle") .. (isCouple and " Couple Paired" or "")
 		local haystack = string.lower((bot.Username or "") .. " " .. statusText)
-		if query == "" or string.find(haystack, query, 1, true) then table.insert(orderedIds, id) end
+		local matchesQuery = query == "" or string.find(haystack, query, 1, true)
+		local matchesFilter = State.botFilterMode == "All" or (State.botFilterMode == "Active" and spawned) or (State.botFilterMode == "Idle" and not spawned) or (State.botFilterMode == "Couple" and isCouple)
+		if matchesQuery and matchesFilter then table.insert(orderedIds, id) end
 	end
 	if State.botSortMode == "Username A-Z" then
 		table.sort(orderedIds, function(a,b) return string.lower(State.Bots[a].Username) < string.lower(State.Bots[b].Username) end)
@@ -2666,6 +2702,7 @@ State.refreshAllUI = function()
 		table.sort(orderedIds)
 	end
 
+	State.lastVisibleBotIds = table.clone(orderedIds)
 	for _, id in ipairs(orderedIds) do
 		local b = State.Bots[id]
 		local card = Instance.new("Frame")
@@ -2687,7 +2724,7 @@ State.refreshAllUI = function()
 		end
 
 		local lbl = Instance.new("TextLabel")
-		lbl.Size = UDim2.new(1, -10, 0, 20)
+		lbl.Size = UDim2.new(1, -42, 0, 20)
 		lbl.Position = UDim2.new(0, 6, 0, 2)
 		lbl.BackgroundTransparency = 1
 		lbl.Text = (isSpawned and "🟢 " or "⚪ ") .. b.Username .. modeTag
@@ -2696,6 +2733,11 @@ State.refreshAllUI = function()
 		lbl.TextSize = 11
 		lbl.TextXAlignment = Enum.TextXAlignment.Left
 		lbl.Parent = card
+		local bSelect = createBtn(card, State.selectedBotIds[id] and "✓" or "□", State.selectedBotIds[id] and Color3.fromRGB(40, 145, 95) or Color3.fromRGB(55, 65, 78), UDim2.new(0, 28, 0, 19), UDim2.new(1, -32, 0, 2), 11)
+		bSelect.MouseButton1Click:Connect(function()
+			State.selectedBotIds[id] = not State.selectedBotIds[id] or nil
+			State.refreshAllUI()
+		end)
 
 		local bSpawn = createBtn(card, isSpawned and "Respawn" or "Spawn", Color3.fromRGB(45, 135, 95), UDim2.new(0.24, 0, 0, 22), UDim2.new(0, 4, 0, 25), 9)
 		local bEmote = createBtn(card, "Emote", Color3.fromRGB(205, 120, 35), UDim2.new(0.24, 0, 0, 22), UDim2.new(0.26, 0, 0, 25), 9)
@@ -2724,6 +2766,7 @@ State.refreshAllUI = function()
 		end)
 		bDel.MouseButton1Click:Connect(function()
 			removeBotById(id)
+			State.selectedBotIds[id] = nil
 			setStatus("Bot dihapus")
 		end)
 	end
@@ -2808,6 +2851,7 @@ local function applyGUISettings()
 	UI.navCtrlBtn.BackgroundColor3 = (State.activeMainTab == "Kontrol") and theme.accent or theme.panel
 	UI.navFormBtn.BackgroundColor3 = (State.activeMainTab == "Formasi") and theme.accent or theme.panel
 	UI.navEmoteBtn.BackgroundColor3 = (State.activeMainTab == "Emote") and theme.accent or theme.panel
+	if UI.botFilterBtn then UI.botFilterBtn.BackgroundColor3 = theme.accent end
 	for name, btn in pairs(UI.guiThemeButtons) do btn.BackgroundColor3 = (name == GUISettings.Theme) and theme.accent or Color3.fromRGB(55,65,70) end
 	local radii = { ["Square"] = 0, ["Soft"] = 6, ["Rounded"] = 11, ["Fully Rounded"] = 18 }
 	local radius = radii[GUISettings.Radius] or 6
@@ -2848,6 +2892,41 @@ do
 		State.botSortMode = (State.botSortMode == "Spawn Order") and "Username A-Z" or "Spawn Order"
 		UI.botSortBtn.Text = (State.botSortMode == "Spawn Order") and "Urut: Spawn" or "Urut: A-Z"
 		if State.refreshAllUI then State.refreshAllUI() end
+	end)
+	UI.botFilterBtn.MouseButton1Click:Connect(function()
+		local modes = {"All", "Active", "Idle", "Couple"}
+		local index = table.find(modes, State.botFilterMode) or 1
+		State.botFilterMode = modes[(index % #modes) + 1]
+		UI.botFilterBtn.Text = "Filter: " .. State.botFilterMode
+		State.refreshAllUI()
+	end)
+	UI.botSelectVisibleBtn.MouseButton1Click:Connect(function()
+		local allSelected = #State.lastVisibleBotIds > 0
+		for _, id in ipairs(State.lastVisibleBotIds) do if not State.selectedBotIds[id] then allSelected = false; break end end
+		for _, id in ipairs(State.lastVisibleBotIds) do State.selectedBotIds[id] = not allSelected or nil end
+		UI.botSelectVisibleBtn.Text = allSelected and "Pilih Tampil" or "Batal Pilih" 
+		State.refreshAllUI()
+	end)
+	UI.botDespawnSelectedBtn.MouseButton1Click:Connect(function()
+		if not State.bulkDespawnConfirm then
+			local count = 0; for id in pairs(State.selectedBotIds) do if State.Bots[id] then count += 1 end end
+			if count == 0 then setStatus("Pilih bot yang mau di-despawn dulu.", Color3.fromRGB(255, 190, 90)); return end
+			State.bulkDespawnConfirm = true
+			UI.botDespawnSelectedBtn.Text = "KONFIRMASI " .. count .. " BOT?"
+			setStatus("Tekan sekali lagi untuk konfirmasi Despawn Pilihan.", Color3.fromRGB(255, 190, 90))
+			task.delay(4, function()
+				State.bulkDespawnConfirm = false
+				if UI.botDespawnSelectedBtn and UI.botDespawnSelectedBtn.Parent then UI.botDespawnSelectedBtn.Text = "Despawn Pilihan" end
+			end)
+			return
+		end
+		State.bulkDespawnConfirm = false
+		UI.botDespawnSelectedBtn.Text = "Despawn Pilihan"
+		local ids = {}; for id in pairs(State.selectedBotIds) do if State.Bots[id] then table.insert(ids, id) end end
+		if startStagedDespawn(ids, setStatus) then
+			for _, id in ipairs(ids) do State.selectedBotIds[id] = nil end
+			State.refreshAllUI()
+		end
 	end)
 
 	UI.btnAddBot.MouseButton1Click:Connect(function()
