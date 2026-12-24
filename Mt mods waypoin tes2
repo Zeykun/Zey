@@ -685,42 +685,80 @@ local function cachePlayerDefaultAnims(char)
 	end
 end
 
+local function getEmoteAnimator(model, allowCreate)
+	if not model then return nil, "Model karakter tidak ditemukan." end
+	local hum = model:FindFirstChildOfClass("Humanoid")
+	if not hum then return nil, "Humanoid tidak ditemukan pada target." end
+	local animator = hum:FindFirstChildOfClass("Animator")
+	if not animator and allowCreate then
+		local ok, created = pcall(function()
+			local a = Instance.new("Animator")
+			a.Parent = hum
+			return a
+		end)
+		if ok then animator = created end
+	end
+	if not animator then return nil, "Animator belum tersedia pada target." end
+	return animator
+end
+
+local function normalizeAnimationId(animId)
+	local digits = tostring(animId or ""):match("%d+")
+	if not digits then return nil end
+	return "rbxassetid://" .. digits
+end
+
 local function stopPlayerEmote()
 	if State.currentPlayerEmoteTrack then
-		pcall(function()
-			State.currentPlayerEmoteTrack:Stop(0.2)
-		end)
+		pcall(function() State.currentPlayerEmoteTrack:Stop(0.2) end)
 		State.currentPlayerEmoteTrack = nil
 	end
 	State.currentPlayerEmoteId = ""
 end
 
 local function playPlayerEmote(animId, statusCallback)
-	local char = player.Character
-	local hum = char and char:FindFirstChildOfClass("Humanoid")
-	local animator = hum and hum:FindFirstChildOfClass("Animator")
-	if not animator then return end
-
-	stopPlayerEmote()
-	local anim = Instance.new("Animation")
-	anim.AnimationId = animId
-	local ok, track = pcall(function()
-		return animator:LoadAnimation(anim)
-	end)
-	if ok and track then
-		track.Priority = Enum.AnimationPriority.Action4
-		track.Looped = true
-		track:Play(0.2)
-		State.currentPlayerEmoteTrack = track
-		State.currentPlayerEmoteId = animId
-		if statusCallback then
-			statusCallback("Emote aktif!", Color3.fromRGB(255, 200, 90))
-		end
-	else
-		if statusCallback then
-			statusCallback("Animasi dibatasi map ini, coba yang lain / Scan Map", Color3.fromRGB(255, 110, 110))
-		end
+	local normalizedId = normalizeAnimationId(animId)
+	if not normalizedId then
+		if statusCallback then statusCallback("Animation ID tidak valid.", Color3.fromRGB(255,110,110)) end
+		return false
 	end
+	local char = player.Character or player.CharacterAdded:Wait()
+	local animator, reason = getEmoteAnimator(char, false)
+	if not animator then
+		if statusCallback then statusCallback("Gagal memutar: " .. reason, Color3.fromRGB(255,110,110)) end
+		return false
+	end
+	local anim = Instance.new("Animation")
+	anim.AnimationId = normalizedId
+	local ok, trackOrError = pcall(function() return animator:LoadAnimation(anim) end)
+	if not ok or not trackOrError then
+		if statusCallback then statusCallback("Gagal load animasi: " .. tostring(trackOrError), Color3.fromRGB(255,110,110)) end
+		return false
+	end
+	local track = trackOrError
+	local playOk, playError = pcall(function()
+		track.Priority = Enum.AnimationPriority.Action
+		track.Looped = true
+		track:Play(0.2, 1, 1)
+	end)
+	if not playOk then
+		pcall(function() track:Destroy() end)
+		if statusCallback then statusCallback("Gagal menjalankan animasi: " .. tostring(playError), Color3.fromRGB(255,110,110)) end
+		return false
+	end
+	stopPlayerEmote()
+	State.currentPlayerEmoteTrack = track
+	State.currentPlayerEmoteId = normalizedId
+	task.delay(0.35, function()
+		if State.currentPlayerEmoteTrack == track and not track.IsPlaying then
+			State.currentPlayerEmoteTrack = nil
+			State.currentPlayerEmoteId = ""
+			if statusCallback then statusCallback("Animasi tidak berjalan. ID mungkin tidak valid, private, atau tidak cocok dengan rig.", Color3.fromRGB(255,110,110)) end
+		elseif State.currentPlayerEmoteTrack == track and statusCallback then
+			statusCallback("Emote sedang dimainkan.", Color3.fromRGB(150,230,170))
+		end
+	end)
+	return true
 end
 
 local function scanMapAnimations(statusCallback)
@@ -792,55 +830,39 @@ local function playBotTrack(botData, stateName, speedAdjust)
 end
 
 local function playSyncedEmoteById(botData, animId, speed, timePos, isLooped)
-	local model = botData.Model
-	if not model or not model.Parent then return end
-	local hum = model:FindFirstChildOfClass("Humanoid")
-	local animator = hum and hum:FindFirstChildOfClass("Animator")
-	if not animator then return end
-
-	for _, track in pairs(botData.Tracks) do
-		if track and track.IsPlaying then
-			track:Stop(0.15)
-		end
+	local model = botData and botData.Model
+	if not model or not model.Parent then return false, "Model bot tidak aktif." end
+	local normalizedId = normalizeAnimationId(animId)
+	if not normalizedId then return false, "Animation ID tidak valid." end
+	local animator, reason = getEmoteAnimator(model, true)
+	if not animator then return false, reason end
+	for _, track in pairs(botData.Tracks or {}) do
+		if track and track.IsPlaying then pcall(function() track:Stop(0.15) end) end
 	end
 	botData.CurrentAnimState = ""
 	botData.IsRunningAnim = false
-
-	if botData.CurrentSyncedId ~= animId then
-		for id, track in pairs(botData.SyncedTracks) do
-			if id ~= animId and track and track.IsPlaying then
-				track:Stop(0.15)
-			end
-		end
-		local track = botData.SyncedTracks[animId]
-		if not track then
-			local anim = Instance.new("Animation")
-			anim.AnimationId = animId
-			local ok, loaded = pcall(function()
-				return animator:LoadAnimation(anim)
-			end)
-			if ok and loaded then
-				loaded.Priority = Enum.AnimationPriority.Action4
-				botData.SyncedTracks[animId] = loaded
-				track = loaded
-			end
-		end
-		if track then
-			botData.CurrentSyncedId = animId
-			track.Looped = (isLooped ~= nil) and isLooped or true
-			track:Play(0.15)
-			if timePos then
-				pcall(function()
-					track.TimePosition = timePos
-				end)
-			end
-		end
+	for id, oldTrack in pairs(botData.SyncedTracks or {}) do
+		if id ~= normalizedId and oldTrack and oldTrack.IsPlaying then pcall(function() oldTrack:Stop(0.15) end) end
 	end
-
-	local activeTrack = botData.SyncedTracks[animId]
-	if activeTrack then
-		activeTrack:AdjustSpeed(speed or 1)
+	local track = botData.SyncedTracks[normalizedId]
+	if not track then
+		local anim = Instance.new("Animation")
+		anim.AnimationId = normalizedId
+		local ok, loaded = pcall(function() return animator:LoadAnimation(anim) end)
+		if not ok or not loaded then return false, "LoadAnimation gagal: " .. tostring(loaded) end
+		track = loaded
+		track.Priority = Enum.AnimationPriority.Action
+		botData.SyncedTracks[normalizedId] = track
 	end
+	local okPlay, playErr = pcall(function()
+		track.Looped = isLooped ~= false
+		track:Play(0.15, 1, speed or 1)
+		if timePos and timePos > 0 then track.TimePosition = timePos end
+	end)
+	if not okPlay then return false, "Play gagal: " .. tostring(playErr) end
+	botData.CurrentSyncedId = normalizedId
+	if not track.IsPlaying then return false, "Animasi tidak mulai dimainkan. ID mungkin private/tidak valid atau rig tidak cocok." end
+	return true
 end
 
 local function loadTracksIntoBot(botData, animator, animIds)
@@ -1285,28 +1307,27 @@ local function playCoupleEmoteWithBot(couplePreset, targetBot, statusCallback)
 end
 
 local function setBotSoloEmote(botData, animId, emoteName, statusCallback)
-	if not botData or not botData.Model or not botData.Model.Parent then return end
+	if not botData or not botData.Model or not botData.Model.Parent then
+		if statusCallback then statusCallback("Bot target belum aktif.", Color3.fromRGB(255,110,110)) end
+		return false
+	end
 	State.groupCarryActive = false
 	stopBotModes(botData)
-	botData.Mode = "SoloEmote"
-	botData.SoloEmoteId = animId
-
 	local botRoot = botData.Model:FindFirstChild("HumanoidRootPart")
 	local botHum = botData.Model:FindFirstChildOfClass("Humanoid")
 	setBotGroundCollision(botData)
-	if botRoot then
-		botRoot.Anchored = false
-		botRoot.AssemblyLinearVelocity = Vector3.zero
+	if botRoot then botRoot.Anchored = false; botRoot.AssemblyLinearVelocity = Vector3.zero end
+	if botHum then botHum.Sit = false; botHum.PlatformStand = false end
+	local ok, reason = playSyncedEmoteById(botData, animId, 1, 0, true)
+	if ok then
+		botData.Mode = "SoloEmote"
+		botData.SoloEmoteId = normalizeAnimationId(animId)
+		if statusCallback then statusCallback(botData.Username .. ": Emote dimainkan - " .. (emoteName or ""), Color3.fromRGB(150,230,170)) end
+		return true
 	end
-	if botHum then
-		botHum.Sit = false
-		botHum.PlatformStand = false
-	end
-
-	playSyncedEmoteById(botData, animId, 1, 0, true)
-	if statusCallback then
-		statusCallback(botData.Username .. ": Emote " .. (emoteName or ""), Color3.fromRGB(220, 165, 255))
-	end
+	botData.Mode = "Idle"
+	if statusCallback then statusCallback("Gagal memutar emote bot: " .. tostring(reason), Color3.fromRGB(255,110,110)) end
+	return false
 end
 
 local function setBotFollowMode(botData, enable, statusCallback)
@@ -2385,7 +2406,7 @@ button(emotePage,"Apply Selected",UDim2.new(0,4,0,452),UDim2.new(0.48,-4,0,36),f
         if activeEmoteCategory=="Couple" then
             playCoupleEmoteWithBot(selectedEmoteEntry,bot,setStatus)
         else
-            setBotSoloEmote(bot,selectedEmoteEntry.Id,selectedEmoteEntry.Name,setStatus)
+            task.spawn(function() setBotSoloEmote(bot,selectedEmoteEntry.Id,selectedEmoteEntry.Name,setStatus) end)
         end
     elseif activeEmoteCategory=="Couple" then
         if not bot or not bot.Model or not bot.Model.Parent then setStatus("Pilih bot aktif untuk Couple Emote.","warning"); return end
