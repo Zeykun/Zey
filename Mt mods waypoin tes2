@@ -2148,8 +2148,14 @@ local function refreshBotList()
     local ids = {}
     local query = UI.botSearchBox and string.lower(UI.botSearchBox.Text or "") or ""
     for id, data in pairs(State.Bots) do
-        local username = string.lower(tostring(data.Username or ""))
-        if query == "" or string.find(username, query, 1, true) then table.insert(ids, id) end
+        local rawUsername = type(data) == "table" and (data.Username or data.RealUsername or data.DisplayName) or nil
+        local username = string.lower(tostring(rawUsername or ""))
+        local searchable = username .. " " .. string.lower(tostring(id))
+        if query == "" or string.find(searchable, query, 1, true) then table.insert(ids, id) end
+    end
+    -- Safety fallback: never hide every registered bot because search metadata is stale.
+    if #ids == 0 then
+        for id in pairs(State.Bots) do table.insert(ids, id) end
     end
     table.sort(ids)
     local activeCount = 0
@@ -2174,7 +2180,7 @@ local function refreshBotList()
             BackgroundColor3 = THEME.panel2, BorderSizePixel = 0
         }, row)
         corner(avatar, 10); stroke(avatar, THEME.buttonBorder, 0.25)
-        local initials = string.upper(string.sub(tostring(data.Username or "BOT"), 1, 2))
+        local initials = string.upper(string.sub(tostring(data.Username or data.RealUsername or data.DisplayName or ("BOT " .. tostring(id))), 1, 2))
         local avatarText = label(avatar, initials, UDim2.fromScale(1, 1), UDim2.fromScale(0, 0), 15, THEME.accent, true)
         avatarText.TextXAlignment = Enum.TextXAlignment.Center
 
@@ -2182,7 +2188,7 @@ local function refreshBotList()
             UDim2.new(0.42, -65, 0, 22), UDim2.new(0, 70, 0, 9), 12,
             alive and THEME.success or THEME.text, true)
         title.TextTruncate = Enum.TextTruncate.AtEnd
-        local usernameLabel = label(row, "Username: " .. tostring(data.Username or "Unknown"),
+        local usernameLabel = label(row, "Username: " .. tostring(data.Username or data.RealUsername or data.DisplayName or ("Bot #" .. tostring(id))),
             UDim2.new(0.42, -65, 0, 20), UDim2.new(0, 70, 0, 30), 11, THEME.text, false)
         usernameLabel.TextTruncate = Enum.TextTruncate.AtEnd
         label(row, alive and ((data.Mode or "Ready") .. "  •  Ready") or (data.IsSpawning and "Spawn in progress" or "Slot tersimpan"),
@@ -2231,7 +2237,7 @@ State.refreshAllUI = function()
     end
     UI.headerStatus.Text = string.format("BOT STATUS  %d / %d", active, MAX_BOTS)
     UI.homeStats.Text = string.format("BOT SLOTS   %d / %d       ACTIVE   %d       COUPLE   %d", slots, MAX_BOTS, active, couple)
-    UI.overview.Text = string.format("BOT MANAGER\nTotal slots: %d / %d\nActive: %d\nCouple: %d\n\nSYSTEM STATUS\nV1.0.4 Alpha", slots, MAX_BOTS, active, couple)
+    UI.overview.Text = string.format("BOT MANAGER\nTotal slots: %d / %d\nActive: %d\nCouple: %d\n\nSYSTEM STATUS\nV1.0.5 Alpha", slots, MAX_BOTS, active, couple)
     refreshBotList()
 end
 
@@ -2259,7 +2265,7 @@ if camera then camera:GetPropertyChangedSignal("ViewportSize"):Connect(applyResp
 State.refreshAllUI()
 showPage("Home")
 
-print("[ZEYKUN HUB V1.0.4 ALPHA] Original GUI + initial bot feature port loaded.")
+print("[ZEYKUN HUB V1.0.5 ALPHA] Original GUI + initial bot feature port loaded.")
 
 end)
 
