@@ -2337,11 +2337,113 @@ button(formationPage, "Apply Distance", UDim2.new(0.64, 0, 0, formationActionY +
 end)
 label(formationPage, "Catatan: preset mengikuti mesin formasi yang sudah ada. Perubahan jarak diterapkan pada mode Emote Formation; Follow Distance tetap di menu Control.", UDim2.new(1, -8, 0, 44), UDim2.new(0, 4, 0, formationActionY + 122), 10, THEME.muted, false)
 
--- Remaining modules stay clearly marked as not yet integrated.
-for _, pageName in ipairs({"Emote Library", "Settings", "Security", "About"}) do
+-- EMOTE LIBRARY V1.0.8: new UI wired to the existing animation engine.
+local emotePage = pages["Emote Library"]
+label(emotePage, "EMOTE LIBRARY", UDim2.new(1, -8, 0, 30), UDim2.new(0, 4, 0, 0), 18, THEME.text, true)
+label(emotePage, "Browse, preview and apply animations to yourself or a selected bot.", UDim2.new(1, -8, 0, 22), UDim2.new(0, 4, 0, 30), 11, THEME.muted, false)
+local emoteTabs = {"Pose", "Dance", "Scanned", "Couple", "Favorite"}
+local activeEmoteCategory = "Pose"
+local selectedEmoteEntry = nil
+local customEmotes = {}
+local favoriteEmotes = {}
+local emoteRows = {}
+local emoteSearch = make("TextBox", {Position=UDim2.new(0,4,0,60), Size=UDim2.new(1,-8,0,34), BackgroundColor3=THEME.buttonBg, TextColor3=THEME.text, PlaceholderText="Search emote name or ID...", ClearTextOnFocus=false, Font=Enum.Font.Gotham, TextSize=12, BorderSizePixel=0}, emotePage)
+corner(emoteSearch,8); stroke(emoteSearch,THEME.buttonBorder,0.35)
+local tabY=102
+for i,cat in ipairs(emoteTabs) do
+    local b=button(emotePage,cat,UDim2.new((i-1)*0.20, i==1 and 4 or 2,0,tabY),UDim2.new(0.20,-5,0,32),function()
+        activeEmoteCategory=cat; selectedEmoteEntry=nil
+        for _,r in ipairs(emoteRows) do if r and r.Parent then r:Destroy() end end
+        table.clear(emoteRows)
+        if UI.refreshEmoteLibrary then UI.refreshEmoteLibrary() end
+    end)
+    b.TextSize=10
+end
+local emoteList=make("ScrollingFrame",{Position=UDim2.new(0,4,0,142),Size=UDim2.new(1,-8,0,190),BackgroundColor3=THEME.panel2,BorderSizePixel=0,ScrollBarThickness=4,ScrollBarImageColor3=THEME.accent,CanvasSize=UDim2.new(0,0,0,0),AutomaticCanvasSize=Enum.AutomaticSize.Y},emotePage)
+corner(emoteList,9); make("UIListLayout",{Padding=UDim.new(0,5),SortOrder=Enum.SortOrder.LayoutOrder},emoteList); make("UIPadding",{PaddingTop=UDim.new(0,6),PaddingLeft=UDim.new(0,6),PaddingRight=UDim.new(0,6),PaddingBottom=UDim.new(0,6)},emoteList)
+local targetLabel=label(emotePage,"TARGET: SELF",UDim2.new(1,-8,0,22),UDim2.new(0,4,0,340),11,THEME.accent,true)
+button(emotePage,"Target Self",UDim2.new(0,4,0,366),UDim2.new(0.32,-4,0,34),function() State.emoteTargetMode="Self"; targetLabel.Text="TARGET: SELF" end)
+button(emotePage,"Target Selected Bot",UDim2.new(0.34,0,0,366),UDim2.new(0.66,-4,0,34),function()
+    if not State.selectedBotId or not State.Bots[State.selectedBotId] then setStatus("Pilih bot dari Bot Manager dahulu.","warning"); return end
+    State.emoteTargetMode="Bot"; targetLabel.Text="TARGET: "..tostring(State.Bots[State.selectedBotId].Username or State.selectedBotId)
+end)
+local customIdBox=make("TextBox",{Position=UDim2.new(0,4,0,410),Size=UDim2.new(0.58,-4,0,32),BackgroundColor3=THEME.buttonBg,TextColor3=THEME.text,PlaceholderText="Animation ID",ClearTextOnFocus=false,Font=Enum.Font.Gotham,TextSize=11,BorderSizePixel=0},emotePage)
+corner(customIdBox,8); stroke(customIdBox,THEME.buttonBorder,0.35)
+button(emotePage,"Add ID",UDim2.new(0.60,0,0,410),UDim2.new(0.40,-4,0,32),function()
+    local raw=tostring(customIdBox.Text or ""); local digits=raw:match("%d+")
+    if not digits then setStatus("Masukkan Animation ID yang valid.","warning"); return end
+    local entry={Name="Custom "..digits,Id="rbxassetid://"..digits}
+    table.insert(customEmotes,entry)
+    customIdBox.Text=""; setStatus("Animation ID ditambahkan ke Scanned.","success")
+    if activeEmoteCategory=="Scanned" and UI.refreshEmoteLibrary then UI.refreshEmoteLibrary() end
+end)
+button(emotePage,"Apply Selected",UDim2.new(0,4,0,452),UDim2.new(0.48,-4,0,36),function()
+    if not selectedEmoteEntry then setStatus("Pilih emote dari daftar dahulu.","warning"); return end
+    local bot=State.selectedBotId and State.Bots[State.selectedBotId]
+    if State.emoteTargetMode=="Bot" then
+        if not bot or not bot.Model or not bot.Model.Parent then setStatus("Bot target belum aktif.","warning"); return end
+        if activeEmoteCategory=="Couple" then
+            playCoupleEmoteWithBot(selectedEmoteEntry,bot,setStatus)
+        else
+            setBotSoloEmote(bot,selectedEmoteEntry.Id,selectedEmoteEntry.Name,setStatus)
+        end
+    elseif activeEmoteCategory=="Couple" then
+        if not bot or not bot.Model or not bot.Model.Parent then setStatus("Pilih bot aktif untuk Couple Emote.","warning"); return end
+        playCoupleEmoteWithBot(selectedEmoteEntry,bot,setStatus)
+    else
+        playPlayerEmote(selectedEmoteEntry.Id,setStatus)
+    end
+end)
+button(emotePage,"Stop Emote",UDim2.new(0.52,0,0,452),UDim2.new(0.48,-4,0,36),function()
+    stopPlayerEmote()
+    local bot=State.selectedBotId and State.Bots[State.selectedBotId]
+    if bot and bot.Model and bot.Model.Parent then stopBotModes(bot) end
+    setStatus("Emote dihentikan.","success")
+end)
+button(emotePage,"Scan Map",UDim2.new(0,4,0,496),UDim2.new(0.48,-4,0,32),function()
+    setStatus("Memindai animasi map...","warning")
+    task.spawn(function() scanMapAnimations(setStatus); if UI.refreshEmoteLibrary then UI.refreshEmoteLibrary() end end)
+end)
+button(emotePage,"Add to Favorite",UDim2.new(0.52,0,0,496),UDim2.new(0.48,-4,0,32),function()
+    if not selectedEmoteEntry then setStatus("Pilih emote dahulu.","warning"); return end
+    favoriteEmotes[selectedEmoteEntry.Id]=selectedEmoteEntry
+    setStatus("Ditambahkan ke Favorite sesi ini.","success")
+end)
+UI.refreshEmoteLibrary=function()
+    for _,r in ipairs(emoteRows) do if r and r.Parent then r:Destroy() end end
+    table.clear(emoteRows)
+    local source={}
+    if activeEmoteCategory=="Couple" then source=CoupleEmoteDatabase
+    elseif activeEmoteCategory=="Favorite" then for _,v in pairs(favoriteEmotes) do table.insert(source,v) end
+    else source=EmoteDatabase[activeEmoteCategory] or {} end
+    for _,v in ipairs(customEmotes) do if activeEmoteCategory=="Scanned" then table.insert(source,v) end end
+    local q=string.lower(tostring(emoteSearch.Text or "")); local count=0
+    for _,entry in ipairs(source) do
+        local id=entry.Id or entry.PlayerCatalogId or ""
+        local hay=string.lower(tostring(entry.Name or "").." "..tostring(id))
+        if q=="" or hay:find(q,1,true) then
+            count+=1
+            local row=button(emoteList,tostring(entry.Name or "Unnamed Emote"),UDim2.new(0,0,0,(count-1)*39),UDim2.new(1,-2,0,34),function()
+                selectedEmoteEntry=entry
+                setStatus("Dipilih: "..tostring(entry.Name),"success")
+            end)
+            row.LayoutOrder=count; row.TextXAlignment=Enum.TextXAlignment.Left; row.TextSize=11
+            table.insert(emoteRows,row)
+        end
+    end
+    if count==0 then
+        local empty=label(emoteList,"Tidak ada emote pada kategori ini.",UDim2.new(1,-12,0,32),UDim2.new(0,6,0,0),11,THEME.muted,false)
+        table.insert(emoteRows,empty)
+    end
+end
+emoteSearch:GetPropertyChangedSignal("Text"):Connect(function() if UI.refreshEmoteLibrary then UI.refreshEmoteLibrary() end end)
+UI.refreshEmoteLibrary()
+
+-- Other modules remain explicitly marked as future work.
+for _, pageName in ipairs({"Settings", "Security", "About"}) do
     local p = pages[pageName]
     label(p, pageName:upper(), UDim2.new(1, -8, 0, 32), UDim2.new(0, 4, 0, 0), 18, THEME.text, true)
-    label(p, "This module is scheduled for the next V1.0 integration pass. Existing V23 feature logic is being reviewed before its new controls are connected.", UDim2.new(1, -16, 0, 84), UDim2.new(0, 4, 0, 44), 12, THEME.muted, false)
+    label(p, "This module is scheduled for a later V1.0 integration pass.", UDim2.new(1, -16, 0, 84), UDim2.new(0, 4, 0, 44), 12, THEME.muted, false)
 end
 
 
@@ -2447,7 +2549,7 @@ State.refreshAllUI = function()
     end
     UI.headerStatus.Text = string.format("BOT STATUS  %d / %d", active, MAX_BOTS)
     UI.homeStats.Text = string.format("BOT SLOTS   %d / %d       ACTIVE   %d       COUPLE   %d", slots, MAX_BOTS, active, couple)
-    UI.overview.Text = string.format("BOT MANAGER\nTotal slots: %d / %d\nActive: %d\nCouple: %d\n\nSYSTEM STATUS\nV1.0.7 Alpha", slots, MAX_BOTS, active, couple)
+    UI.overview.Text = string.format("BOT MANAGER\nTotal slots: %d / %d\nActive: %d\nCouple: %d\n\nSYSTEM STATUS\nV1.0.8 Alpha", slots, MAX_BOTS, active, couple)
     refreshBotList()
 end
 
@@ -2475,7 +2577,7 @@ if camera then camera:GetPropertyChangedSignal("ViewportSize"):Connect(applyResp
 State.refreshAllUI()
 showPage("Home")
 
-print("[ZEYKUN HUB V1.0.7 ALPHA] Original GUI + initial bot feature port loaded.")
+print("[ZEYKUN HUB V1.0.8 ALPHA] Original GUI + initial bot feature port loaded.")
 
 end)
 
