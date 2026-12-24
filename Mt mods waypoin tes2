@@ -2041,6 +2041,8 @@ do
 	UI.navFormBtn  = createBtn(UI.sidebar, "🧭", Color3.fromRGB(40, 46, 58), UDim2.new(1, -4, 0, 38), UDim2.new(0, 2, 0, 123), 16)
 	UI.navEmoteBtn = createBtn(UI.sidebar, "💞", Color3.fromRGB(40, 46, 58), UDim2.new(1, -4, 0, 38), UDim2.new(0, 2, 0, 165), 16)
 	UI.navExpandBtn.MouseButton1Click:Connect(function()
+		-- Hidden in the fixed three-column ZEYKUN HUB layout.
+		return
 		UI.sidebarExpanded = not UI.sidebarExpanded
 		local width = UI.sidebarExpanded and 94 or 38
 		UI.sidebar.Size = UDim2.new(0, width, 1, -58)
@@ -2066,6 +2068,70 @@ do
 	UI.pageCtrl  = Instance.new("Frame"); UI.pageCtrl.Size = UDim2.new(1,0,1,0); UI.pageCtrl.BackgroundTransparency = 1; UI.pageCtrl.Visible = false; UI.pageCtrl.Parent = pagesContainer
 	UI.pageForm  = Instance.new("Frame"); UI.pageForm.Size = UDim2.new(1,0,1,0); UI.pageForm.BackgroundTransparency = 1; UI.pageForm.Visible = false; UI.pageForm.Parent = pagesContainer
 	UI.pageEmote = Instance.new("Frame"); UI.pageEmote.Size = UDim2.new(1,0,1,0); UI.pageEmote.BackgroundTransparency = 1; UI.pageEmote.Visible = false; UI.pageEmote.Parent = pagesContainer
+
+	-- V23.5 HUB LAYOUT: persistent three-column workspace (left navigation / center workspace / right context).
+	-- Legacy page frames and callbacks are retained; only their parent workspace geometry changes.
+	UI.sidebar.Name = "ZEYKUN_LeftNavigation"
+	UI.sidebar.Size = UDim2.new(0.17, -8, 1, -58)
+	UI.sidebar.Position = UDim2.new(0, 6, 0, 50)
+	UI.sidebar.BackgroundColor3 = Color3.fromRGB(25, 20, 38)
+	UI.navExpandBtn.Visible = false
+	local navItems = {
+		{UI.navBotsBtn, "🤖  Bot Manager"},
+		{UI.navCtrlBtn, "🎮  Kontrol"},
+		{UI.navFormBtn, "🧭  Formasi"},
+		{UI.navEmoteBtn, "💞  Emote Library"},
+	}
+	for i, item in ipairs(navItems) do
+		local b = item[1]
+		b.Text = item[2]
+		b.TextSize = 10
+		b.TextXAlignment = Enum.TextXAlignment.Left
+		b.Size = UDim2.new(1, -10, 0, 36)
+		b.Position = UDim2.new(0, 5, 0, 40 + (i-1)*42)
+		b.BackgroundColor3 = (i == 1) and Color3.fromRGB(104, 62, 158) or Color3.fromRGB(42, 34, 57)
+	end
+	pagesContainer.Name = "ZEYKUN_CenterWorkspace"
+	pagesContainer.Position = UDim2.new(0.17, 4, 0, 50)
+	pagesContainer.Size = UDim2.new(0.55, -8, 1, -58)
+	pagesContainer.BackgroundColor3 = Color3.fromRGB(21, 19, 29)
+	pagesContainer.BackgroundTransparency = 0
+	local centerCorner = Instance.new("UICorner"); centerCorner.CornerRadius = UDim.new(0, 9); centerCorner.Parent = pagesContainer
+	local centerStroke = Instance.new("UIStroke"); centerStroke.Color = Color3.fromRGB(63, 48, 83); centerStroke.Thickness = 1; centerStroke.Parent = pagesContainer
+	for _, page in ipairs({UI.pageBots, UI.pageCtrl, UI.pageForm, UI.pageEmote}) do
+		page.Position = UDim2.new(0, 8, 0, 8)
+		page.Size = UDim2.new(1, -16, 1, -16)
+	end
+
+	UI.detailPanel = Instance.new("Frame")
+	UI.detailPanel.Name = "ZEYKUN_RightInformationPanel"
+	UI.detailPanel.Position = UDim2.new(0.73, 2, 0, 50)
+	UI.detailPanel.Size = UDim2.new(0.27, -8, 1, -58)
+	UI.detailPanel.BackgroundColor3 = Color3.fromRGB(25, 20, 38)
+	UI.detailPanel.BorderSizePixel = 0
+	UI.detailPanel.Parent = UI.mainFrame
+	local detailCorner = Instance.new("UICorner"); detailCorner.CornerRadius = UDim.new(0, 9); detailCorner.Parent = UI.detailPanel
+	local detailStroke = Instance.new("UIStroke"); detailStroke.Color = Color3.fromRGB(83, 59, 111); detailStroke.Thickness = 1; detailStroke.Parent = UI.detailPanel
+	local detailTitle = Instance.new("TextLabel")
+	detailTitle.Size = UDim2.new(1, -16, 0, 28); detailTitle.Position = UDim2.new(0, 8, 0, 8)
+	detailTitle.BackgroundTransparency = 1; detailTitle.Text = "OVERVIEW / DETAIL"
+	detailTitle.TextColor3 = Color3.fromRGB(222, 198, 255); detailTitle.Font = Enum.Font.GothamBold
+	detailTitle.TextSize = 11; detailTitle.TextXAlignment = Enum.TextXAlignment.Left; detailTitle.Parent = UI.detailPanel
+	local detailDivider = Instance.new("Frame")
+	detailDivider.Position = UDim2.new(0, 8, 0, 38); detailDivider.Size = UDim2.new(1, -16, 0, 1)
+	detailDivider.BackgroundColor3 = Color3.fromRGB(79, 59, 101); detailDivider.BorderSizePixel = 0; detailDivider.Parent = UI.detailPanel
+	UI.detailStatus = Instance.new("TextLabel")
+	UI.detailStatus.Position = UDim2.new(0, 8, 0, 48); UI.detailStatus.Size = UDim2.new(1, -16, 0, 42)
+	UI.detailStatus.BackgroundTransparency = 1; UI.detailStatus.Text = "SYSTEM STATUS\nReady • 0 / 30 bots"
+	UI.detailStatus.TextColor3 = Color3.fromRGB(194, 180, 212); UI.detailStatus.Font = Enum.Font.GothamSemibold
+	UI.detailStatus.TextSize = 10; UI.detailStatus.TextXAlignment = Enum.TextXAlignment.Left
+	UI.detailStatus.TextYAlignment = Enum.TextYAlignment.Top; UI.detailStatus.Parent = UI.detailPanel
+	local detailHint = Instance.new("TextLabel")
+	detailHint.Position = UDim2.new(0, 8, 0, 102); detailHint.Size = UDim2.new(1, -16, 0, 90)
+	detailHint.BackgroundTransparency = 1; detailHint.Text = "BOT OVERVIEW\nPilih bot pada daftar utama untuk melihat kontrol dan detailnya.\n\nZEYKUN HUB • V23.5"
+	detailHint.TextColor3 = Color3.fromRGB(157, 145, 177); detailHint.Font = Enum.Font.Gotham
+	detailHint.TextSize = 9; detailHint.TextWrapped = true; detailHint.TextXAlignment = Enum.TextXAlignment.Left
+	detailHint.TextYAlignment = Enum.TextYAlignment.Top; detailHint.Parent = UI.detailPanel
 end
 
 -- [V23 GUI SETTINGS PANEL]
@@ -2678,6 +2744,7 @@ State.refreshAllUI = function()
 		if State.selectedBotIds[id] then selectedCount += 1 end
 	end
 	if UI.statusLbl then UI.statusLbl.Text = string.format("Status: %d/%d bot aktif", getActiveBotCount(), MAX_BOTS) end
+	if UI.detailStatus then UI.detailStatus.Text = string.format("SYSTEM STATUS\n%d / %d bots active\n%d idle • %d couple • %d selected", getActiveBotCount(), MAX_BOTS, idleCount, coupleCount, selectedCount) end
 	if UI.botDashboardLbl then UI.botDashboardLbl.Text = string.format("Aktif %d | Idle %d | Couple Aktif %d | Dipilih %d", activeCount, idleCount, coupleCount, selectedCount) end
 	for _, c in ipairs(UI.botListScroll:GetChildren()) do
 		if c:IsA("Frame") then
@@ -3194,4 +3261,4 @@ do
 end
 
 State.refreshAllUI()
-print("[ZEYKUN HUB V23.5] Responsive purple GUI shell rebuild on preserved V23.2 core; legacy feature callbacks retained.")
+print("[ZEYKUN HUB V23.5] Three-column workspace rebuild; legacy bot/emote callbacks retained pending full page migration.")
