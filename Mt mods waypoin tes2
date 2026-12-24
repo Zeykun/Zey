@@ -1,8 +1,8 @@
--- ZEYKUN MULTI-BOT AVATAR SPAWNER V23.0 ALPHA
--- Build uji awal berbasis V22.2: mempertahankan sistem lama, batas 30 bot,
--- input username massal, Spawn All/Despawn All, indikator bot, Couple Carry-Lock, GUI Settings.
--- Catatan: preset emote kustom, Favorites universal, pasangan bot-ke-bot,
--- backup/restore penuh, dan dashboard sidebar final masih tahap berikutnya.
+-- ZEYKUN MULTI-BOT AVATAR SPAWNER V23.0 - REBUILD FOUNDATION
+-- Baseline: ALPHA2_GUI (user-tested and confirmed working).
+-- Preserves the tested core and begins the V23.0 modular rebuild.
+-- Build stage: safe startup, staged despawn/recovery, expanded couple DB,
+-- and spawn queue result validation. Remaining V23.0 modules are integrated in later stages.
 
 -- =================================================================
 -- ZEYKUN MULTI-BOT AVATAR SPAWNER V23.0 (ALPHA - PART 1/6)
@@ -31,11 +31,8 @@ if playerGui then
 	if oldGui then oldGui:Destroy() end
 end
 
-for _, obj in ipairs(workspace:GetChildren()) do
-	if obj.Name:match("^ClientAvatarBot_" .. player.Name) then
-		obj:Destroy()
-	end
-end
+-- Safety: do not delete existing bot models during startup. A reload must not
+-- silently destroy active bots; cleanup is performed only through Bot Manager.
 
 -- [STATE GLOBAL TERPUSAT - ANTI LIMIT 200 LOCAL]
 local MAX_BOTS = 30
@@ -62,7 +59,8 @@ local State = {
 	activeFormasiTab = "Follow",
 	emoteTargetMode = "Self",
 	activeEmoteTab = "Couple",
-	refreshAllUI = nil
+	refreshAllUI = nil,
+	BulkQueue = { Running = false, Paused = false, CancelRequested = false, FailedDespawnIds = {}, CurrentAction = "Idle" }
 }
 
 -- [V23 GUI SETTINGS: tema, skala, radius; tersimpan lokal di perangkat]
@@ -100,8 +98,10 @@ loadGUISettings()
 
 -- [SISTEM SIMPAN PERMANEN PRESET USERNAME]
 local PRESET_FOLDER = "MultiBotSpawner"
-local PRESET_FILE = PRESET_FOLDER .. "/Presets_V22.json"
-local PRESET_ROOT_FILE = "MultiBot_Presets_V22.json"
+local PRESET_FILE = PRESET_FOLDER .. "/Presets_V23.json"
+local PRESET_ROOT_FILE = "MultiBot_Presets_V23.json"
+local LEGACY_PRESET_FILE = PRESET_FOLDER .. "/Presets_V22.json"
+local LEGACY_PRESET_ROOT_FILE = "MultiBot_Presets_V22.json"
 
 local SavedPresets = {
 	"Roblox",
@@ -119,6 +119,10 @@ local function loadSavedPresets()
 				targetPath = PRESET_FILE
 			elseif isfile(PRESET_ROOT_FILE) then
 				targetPath = PRESET_ROOT_FILE
+			elseif isfile(LEGACY_PRESET_FILE) then
+				targetPath = LEGACY_PRESET_FILE
+			elseif isfile(LEGACY_PRESET_ROOT_FILE) then
+				targetPath = LEGACY_PRESET_ROOT_FILE
 			end
 			if targetPath then
 				local raw = readfile(targetPath)
@@ -143,7 +147,7 @@ end
 local function savePresetsToFile()
 	if type(getgenv) == "function" then
 		pcall(function()
-			getgenv().MultiBotSavedPresetsV22 = SavedPresets
+			getgenv().MultiBotSavedPresetsV23 = SavedPresets
 		end)
 	end
 	if type(writefile) == "function" then
@@ -166,7 +170,7 @@ local FlagList = {
 	"", "🇮🇩", "🇲🇾", "🇸🇬", "🇵🇭", "🇹🇭", "🇯🇵", "🇰🇷", "🇺🇸", "🇬🇧", "🇧🇷"
 }
 
--- [DATABASE EMOTE COUPLE (10 PASANG)]
+-- [DATABASE EMOTE COUPLE (20 PASANG; 10 KANDIDAT BARU BELUM RUNTIME-TESTED)]
 local CoupleEmoteDatabase = {
 	{
 		Name = "1. Some Dance (Left & Right)",
@@ -256,8 +260,20 @@ local CoupleEmoteDatabase = {
 		DefaultPos = "Depan",
 		DefaultDist = 2.7,
 		DefaultY = 0,
-		DefaultYaw = 180
-	}
+		DefaultYaw = 180,
+		Validated = true
+	},
+	-- Candidate additions: asset IDs sourced from marketplace listings; not yet runtime-tested.
+	{ Name = "11. Matching Hug [UNTESTED]", PlayerCatalogId = "83878498166514", BotCatalogId = "74526858335866", DefaultPos = "Depan", DefaultDist = 1.8, DefaultY = 0, DefaultYaw = 180, Validated = false },
+	{ Name = "12. Cute Hugging [UNTESTED]", PlayerCatalogId = "113620451845823", BotCatalogId = "127277575294636", DefaultPos = "Depan", DefaultDist = 1.7, DefaultY = 0, DefaultYaw = 180, Validated = false },
+	{ Name = "13. Petting Sit / Side Lay [UNTESTED]", PlayerCatalogId = "104198764250976", BotCatalogId = "128366785402382", DefaultPos = "Kanan", DefaultDist = 2.0, DefaultY = 0, DefaultYaw = 0, Validated = false },
+	{ Name = "14. Flower Dance [UNTESTED]", PlayerCatalogId = "87803601292669", BotCatalogId = "96487382162970", DefaultPos = "Kanan", DefaultDist = 2.6, DefaultY = 0, DefaultYaw = 0, Validated = false },
+	{ Name = "15. Be Held / Hold Up [UNTESTED]", PlayerCatalogId = "77471103218450", BotCatalogId = "88218391669557", DefaultPos = "Depan", DefaultDist = 1.6, DefaultY = 0.5, DefaultYaw = 0, Validated = false },
+	{ Name = "16. Friendship Cute Pair [UNTESTED]", PlayerCatalogId = "97247485627725", BotCatalogId = "140029796282797", DefaultPos = "Kiri", DefaultDist = 2.4, DefaultY = 0, DefaultYaw = 0, Validated = false },
+	{ Name = "17. Human Chair [UNTESTED]", PlayerCatalogId = "106335782099463", BotCatalogId = "127468226923482", DefaultPos = "Depan", DefaultDist = 1.3, DefaultY = 0, DefaultYaw = 180, Validated = false },
+	{ Name = "18. Couple Hug Block Body [UNTESTED]", PlayerCatalogId = "82140779544675", BotCatalogId = "82140779544675", DefaultPos = "Depan", DefaultDist = 1.5, DefaultY = 0, DefaultYaw = 180, Validated = false },
+	{ Name = "19. Kneel Hug [UNTESTED]", PlayerCatalogId = "113095011573922", BotCatalogId = "128734829232483", DefaultPos = "Depan", DefaultDist = 1.6, DefaultY = -0.2, DefaultYaw = 180, Validated = false },
+	{ Name = "20. Leaning Arm Pose [UNTESTED]", PlayerCatalogId = "94218441147089", BotCatalogId = "131483401349540", DefaultPos = "Kanan", DefaultDist = 1.8, DefaultY = 0, DefaultYaw = 0, Validated = false }
 }
 
 -- [DATABASE EMOTE POSE, DANCE & SCANNED]
@@ -1001,6 +1017,85 @@ local function removeBotById(botId)
 	if State.refreshAllUI then
 		State.refreshAllUI()
 	end
+end
+
+-- [V23 SHARED BULK QUEUE: STAGED DESPAWN + SAFE RETRY]
+local DESPAWN_INTERVAL = 0.75
+local DESPAWN_MAX_RETRIES = 3
+local DESPAWN_RETRY_COOLDOWN = 5
+
+local function waitForBulkQueueResume()
+	while State.BulkQueue.Paused and not State.BulkQueue.CancelRequested do
+		task.wait(0.1)
+	end
+	return not State.BulkQueue.CancelRequested
+end
+
+local function startStagedDespawn(targetIds, statusCallback)
+	if State.BulkQueue.Running then
+		if statusCallback then statusCallback("Antrean sedang berjalan.", Color3.fromRGB(255, 190, 90)) end
+		return false
+	end
+	local ids = {}
+	for _, id in ipairs(targetIds or {}) do
+		if State.Bots[id] then table.insert(ids, id) end
+	end
+	table.sort(ids)
+	if #ids == 0 then
+		if statusCallback then statusCallback("Tidak ada bot untuk di-despawn.", Color3.fromRGB(255, 190, 90)) end
+		return false
+	end
+	State.BulkQueue.Running = true
+	State.BulkQueue.Paused = false
+	State.BulkQueue.CancelRequested = false
+	State.BulkQueue.CurrentAction = "Despawn"
+	State.BulkQueue.FailedDespawnIds = {}
+	task.spawn(function()
+		-- Auto Cleanup: stop pair/couple state before processing the queue.
+		stopPlayerEmote()
+		State.activeCoupleBotId = nil
+		State.activeCouplePreset = nil
+		State.groupCarryActive = false
+		local completed, failed, processed = 0, {}, 0
+		for _, id in ipairs(ids) do
+			if not waitForBulkQueueResume() then break end
+			local botData = State.Bots[id]
+			if botData then
+				processed += 1
+				local removed = false
+				for attempt = 1, DESPAWN_MAX_RETRIES do
+					local ok = pcall(function() removeBotById(id) end)
+					if ok and State.Bots[id] == nil then
+						removed = true
+						break
+					end
+					if attempt < DESPAWN_MAX_RETRIES then
+						if statusCallback then statusCallback("Retry despawn " .. tostring(botData.Username) .. " (" .. attempt .. "/" .. DESPAWN_MAX_RETRIES .. ")", Color3.fromRGB(255, 190, 90)) end
+						task.wait(DESPAWN_RETRY_COOLDOWN)
+					end
+				end
+				if removed then completed += 1 else table.insert(failed, id) end
+				if statusCallback then statusCallback(string.format("Despawn %d/%d | berhasil %d | gagal %d", processed, #ids, completed, #failed), Color3.fromRGB(150, 220, 180)) end
+			end
+			if processed < #ids and not State.BulkQueue.CancelRequested then task.wait(DESPAWN_INTERVAL) end
+		end
+		State.BulkQueue.FailedDespawnIds = failed
+		State.BulkQueue.Running = false
+		State.BulkQueue.Paused = false
+		State.BulkQueue.CancelRequested = false
+		State.BulkQueue.CurrentAction = "Idle"
+		if State.refreshAllUI then State.refreshAllUI() end
+		if statusCallback then
+			if #failed > 0 then
+				statusCallback("Selesai dengan " .. #failed .. " bot gagal. Gunakan Retry Failed.", Color3.fromRGB(255, 175, 90))
+			elseif processed < #ids then
+				statusCallback("Antrean dibatalkan. Bot tersisa tetap aktif.", Color3.fromRGB(255, 190, 90))
+			else
+				statusCallback("Staged Despawn selesai: " .. completed .. " bot.", Color3.fromRGB(110, 240, 140))
+			end
+		end
+	end)
+	return true
 end
 
 local function activateBotCarry(botData, preset, statusCallback)
@@ -2019,9 +2114,13 @@ do
 
 	UI.btnSpawnAll = createBtn(UI.pageBots, "SPAWN ALL", Color3.fromRGB(35, 145, 95), UDim2.new(0.49, 0, 0, 25), UDim2.new(0, 0, 0, 140), 10)
 	UI.btnDespawnAll = createBtn(UI.pageBots, "DESPAWN ALL", Color3.fromRGB(155, 60, 60), UDim2.new(0.49, 0, 0, 25), UDim2.new(0.51, 0, 0, 140), 10)
+	UI.btnQueuePause = createBtn(UI.pageBots, "PAUSE", Color3.fromRGB(175, 125, 45), UDim2.new(0.24, 0, 0, 22), UDim2.new(0, 0, 0, 168), 9)
+	UI.btnQueueResume = createBtn(UI.pageBots, "RESUME", Color3.fromRGB(45, 125, 85), UDim2.new(0.24, 0, 0, 22), UDim2.new(0.253, 0, 0, 168), 9)
+	UI.btnQueueCancel = createBtn(UI.pageBots, "CANCEL", Color3.fromRGB(145, 75, 65), UDim2.new(0.24, 0, 0, 22), UDim2.new(0.506, 0, 0, 168), 9)
+	UI.btnQueueRetry = createBtn(UI.pageBots, "RETRY FAILED", Color3.fromRGB(70, 105, 145), UDim2.new(0.24, 0, 0, 22), UDim2.new(0.76, 0, 0, 168), 8)
 
-	UI.botListScroll.Position = UDim2.new(0, 0, 0, 170)
-	UI.botListScroll.Size = UDim2.new(1, 0, 1, -170)
+	UI.botListScroll.Position = UDim2.new(0, 0, 0, 196)
+	UI.botListScroll.Size = UDim2.new(1, 0, 1, -196)
 	UI.presetListScroll.Position = UI.botListScroll.Position
 	UI.presetListScroll.Size = UI.botListScroll.Size
 end
@@ -2683,38 +2782,66 @@ do
 			if name ~= "" and not seen[key] then seen[key] = true; table.insert(names, name) end
 		end
 		if #names == 0 then setStatus("Masukkan username, satu per baris.", Color3.fromRGB(255, 110, 110)); return end
-		local available = MAX_BOTS - getActiveBotCount()
+		if State.BulkQueue.Running then setStatus("Antrean lain sedang berjalan.", Color3.fromRGB(255, 190, 90)); return end
 		local slotCount = 0; for _ in pairs(State.Bots) do slotCount += 1 end
-		available = math.min(available, MAX_BOTS - slotCount)
+		local available = math.min(MAX_BOTS - getActiveBotCount(), MAX_BOTS - slotCount)
 		if available <= 0 then setStatus("Kapasitas 30 bot/slot sudah penuh.", Color3.fromRGB(255, 110, 110)); return end
+		State.BulkQueue.Running = true
+		State.BulkQueue.Paused = false
+		State.BulkQueue.CancelRequested = false
+		State.BulkQueue.CurrentAction = "Spawn"
 		task.spawn(function()
-			local spawned = 0
+			local successCount, failedNames, processed = 0, {}, 0
 			for _, name in ipairs(names) do
-				if spawned >= available then break end
+				if processed >= available or State.BulkQueue.CancelRequested then break end
+				if not waitForBulkQueueResume() then break end
 				local existing = nil
-				for _, b in pairs(State.Bots) do
-					if string.lower(b.Username) == string.lower(name) then existing = b; break end
-				end
-				if existing then
-					if not existing.Model or not existing.Model.Parent then
-						spawnAvatarSlot(existing, setStatus); spawned += 1; task.wait(SPAWN_INTERVAL)
+				for _, b in pairs(State.Bots) do if string.lower(b.Username) == string.lower(name) then existing = b; break end end
+				local bot = existing or createNewBotSlot(name, false, setStatus)
+				if bot then
+					if not bot.Model or not bot.Model.Parent then
+						spawnAvatarSlot(bot, setStatus)
+						local timeoutAt = tick() + 35
+						while bot.IsSpawning and tick() < timeoutAt and not State.BulkQueue.CancelRequested do task.wait(0.1) end
+						if bot.Model and bot.Model.Parent then successCount += 1 else table.insert(failedNames, name) end
+					else
+						successCount += 1
 					end
 				else
-					local b = createNewBotSlot(name, false, setStatus)
-					if b then spawnAvatarSlot(b, setStatus); spawned += 1; task.wait(SPAWN_INTERVAL) end
+					table.insert(failedNames, name)
 				end
+				processed += 1
+				setStatus(string.format("Spawn %d/%d | berhasil %d | gagal %d", processed, math.min(#names, available), successCount, #failedNames), Color3.fromRGB(150, 220, 180))
+				if processed < math.min(#names, available) then task.wait(SPAWN_INTERVAL) end
 			end
-			setStatus("Spawn All selesai: " .. spawned .. " bot diproses.", Color3.fromRGB(110, 240, 140))
+			State.BulkQueue.Running = false
+			State.BulkQueue.Paused = false
+			State.BulkQueue.CancelRequested = false
+			State.BulkQueue.CurrentAction = "Idle"
+			setStatus(string.format("Spawn All selesai: %d berhasil, %d gagal.", successCount, #failedNames), #failedNames > 0 and Color3.fromRGB(255, 175, 90) or Color3.fromRGB(110, 240, 140))
 			if State.refreshAllUI then State.refreshAllUI() end
 		end)
 	end)
 
 	UI.btnDespawnAll.MouseButton1Click:Connect(function()
 		local ids = {}; for id in pairs(State.Bots) do table.insert(ids, id) end
-		for _, id in ipairs(ids) do removeBotById(id) end
-		stopPlayerEmote(); State.activeCoupleBotId = nil; State.activeCouplePreset = nil; State.groupCarryActive = false
-		setStatus("Semua bot sudah di-despawn.", Color3.fromRGB(110, 240, 140))
-		if State.refreshAllUI then State.refreshAllUI() end
+		if #ids == 0 then setStatus("Tidak ada bot aktif.", Color3.fromRGB(255, 190, 90)); return end
+		startStagedDespawn(ids, setStatus)
+	end)
+	UI.btnQueuePause.MouseButton1Click:Connect(function()
+		if State.BulkQueue.Running then State.BulkQueue.Paused = true; setStatus("Antrean dijeda dengan aman.", Color3.fromRGB(255, 190, 90)) end
+	end)
+	UI.btnQueueResume.MouseButton1Click:Connect(function()
+		if State.BulkQueue.Running then State.BulkQueue.Paused = false; setStatus("Antrean dilanjutkan.", Color3.fromRGB(110, 220, 160)) end
+	end)
+	UI.btnQueueCancel.MouseButton1Click:Connect(function()
+		if State.BulkQueue.Running then State.BulkQueue.CancelRequested = true; State.BulkQueue.Paused = false; setStatus("Pembatalan antrean diminta.", Color3.fromRGB(255, 190, 90)) end
+	end)
+	UI.btnQueueRetry.MouseButton1Click:Connect(function()
+		if State.BulkQueue.Running then setStatus("Selesaikan antrean aktif dulu.", Color3.fromRGB(255, 190, 90)); return end
+		local retryIds = table.clone(State.BulkQueue.FailedDespawnIds or {})
+		if #retryIds == 0 then setStatus("Tidak ada bot gagal untuk diulang.", Color3.fromRGB(255, 190, 90)); return end
+		startStagedDespawn(retryIds, setStatus)
 	end)
 
 	UI.btnSavePreset.MouseButton1Click:Connect(function()
@@ -2895,4 +3022,4 @@ do
 end
 
 State.refreshAllUI()
-print("[ZEYKUN V23.0 ALPHA] Core V22.2 + cap 30 + bulk spawn/despawn + couple lock aktif.")
+print("[ZEYKUN V23.0 REBUILD FOUNDATION] ALPHA2 tested core + safe startup + staged queue + 20 couple presets (10 candidates untested).")
