@@ -2860,7 +2860,12 @@ local function applyGUISettings()
 	end
 	UI.guiScaleLabel.Text = string.format("Skala: %d%%", math.floor(GUISettings.Scale * 100 + 0.5))
 	UI.guiRadiusBtn.Text = "Radius: " .. GUISettings.Radius
-	UI.mainFrame.Size = UDim2.new(0, math.floor(310*GUISettings.Scale), 0, math.floor(470*GUISettings.Scale))
+	-- V23.8: never overwrite the responsive viewport layout with the old 310x470 size.
+	if UI.ApplyResponsiveLayout then
+		UI.ApplyResponsiveLayout()
+	else
+		UI.mainFrame.Size = UDim2.new(0, math.floor(310*GUISettings.Scale), 0, math.floor(470*GUISettings.Scale))
+	end
 end
 local function updateGUISetting(key, value)
 	GUISettings[key] = value
@@ -3186,7 +3191,7 @@ State.refreshAllUI()
 print("[ZEYKUN V23.1 REBUILD FOUNDATION] ALPHA2 tested core + safe startup + staged queue + 20 couple presets (10 candidates untested).")
 
 --========================================================
--- ZEYKUN HUB V23.7 GUI REBUILD BETA
+-- ZEYKUN HUB V23.8 GUI LAYOUT FIX BETA
 -- PART 5A: RESPONSIVE FRAME / THREE-PANEL SHELL
 -- Base: user-tested V23.2. Existing bot/emote logic and
 -- callbacks above are intentionally preserved.
@@ -3347,6 +3352,9 @@ do
             updateOverview()
         end
 
+        -- Expose the single layout function so theme/scale changes cannot
+        -- restore the legacy fixed-size window after this responsive pass.
+        UI.ApplyResponsiveLayout = applyResponsiveLayout
         applyResponsiveLayout()
         camera:GetPropertyChangedSignal("ViewportSize"):Connect(applyResponsiveLayout)
 
@@ -3361,7 +3369,7 @@ do
             end
         end
 
-        print("[ZEYKUN HUB V23.7] Responsive GUI shell loaded; original bot/emote callbacks preserved.")
+        print("[ZEYKUN HUB V23.8] Responsive layout fix loaded; legacy fixed-size override guarded.")
     end
 end
 --========================================================
