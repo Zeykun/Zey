@@ -1,8 +1,8 @@
 -- ZEYKUN MULTI-BOT AVATAR SPAWNER V23.0 - REBUILD FOUNDATION
 -- Baseline: ALPHA2_GUI (user-tested and confirmed working).
 -- Preserves the tested core and begins the V23.0 modular rebuild.
--- Build stage: safe startup, staged despawn/recovery, expanded couple DB,
--- and spawn queue result validation. Remaining V23.0 modules are integrated in later stages.
+-- Build stage 2: compact sidebar navigation + Couple Smart Ghost Mode.
+-- Bot Manager Advanced and remaining V23.0 modules continue in later stages.
 
 -- =================================================================
 -- ZEYKUN MULTI-BOT AVATAR SPAWNER V23.0 (ALPHA - PART 1/6)
@@ -1242,6 +1242,12 @@ local function playCoupleEmoteWithBot(couplePreset, targetBot, statusCallback)
 		local botAnimId = resolveEmoteAnimationId(couplePreset.BotCatalogId)
 
 		State.groupCarryActive = false
+		-- If another pair was active, release its Ghost Mode and animation first.
+		local previousCoupleId = State.activeCoupleBotId
+		if previousCoupleId and previousCoupleId ~= targetBot.Id then
+			local previousCoupleBot = State.Bots[previousCoupleId]
+			if previousCoupleBot then stopBotModes(previousCoupleBot) end
+		end
 		stopBotModes(targetBot)
 		targetBot.Mode = "SoloEmote"
 		targetBot.SoloEmoteId = botAnimId
@@ -1256,7 +1262,9 @@ local function playCoupleEmoteWithBot(couplePreset, targetBot, statusCallback)
 
 		local botRoot = targetBot.Model:FindFirstChild("HumanoidRootPart")
 		local botHum = targetBot.Model:FindFirstChildOfClass("Humanoid")
-		setBotGroundCollision(targetBot)
+		-- V23 Smart Ghost Mode: all bot body parts pass through players, bots and map objects
+		-- only while Couple Emote is active. stopBotModes restores the normal bot collision profile.
+		setBotNoCollision(targetBot)
 		if botRoot then
 			botRoot.Anchored = false
 			botRoot.AssemblyLinearVelocity = Vector3.zero
@@ -1664,6 +1672,20 @@ if player.Character then
 end
 
 RunService.Stepped:Connect(function()
+	-- Couple Ghost Mode enforcement: only the currently paired bot is checked.
+	if State.activeCoupleBotId and State.activeCouplePreset then
+		local coupleBot = State.Bots[State.activeCoupleBotId]
+		if coupleBot and coupleBot.Model and coupleBot.Model.Parent and coupleBot.Mode == "SoloEmote" then
+			for _, part in ipairs(coupleBot.Parts) do
+				if part and part.Parent and (part.CanCollide or part.CanTouch or part.CanQuery or not part.Massless) then
+					part.CanCollide = false
+					part.CanTouch = false
+					part.CanQuery = false
+					part.Massless = true
+				end
+			end
+		end
+	end
 	for _, botData in pairs(State.Bots) do
 		if (botData.Mode == "Carry" or botData.Mode == "GroupCarry") and botData.Model and botData.Model.Parent then
 			for _, obj in ipairs(botData.Parts) do
@@ -1983,22 +2005,42 @@ do
 	UI.statusLbl.TextXAlignment = Enum.TextXAlignment.Left
 	UI.statusLbl.Parent = UI.mainFrame
 
-	local navBar = Instance.new("Frame")
-	navBar.Size = UDim2.new(1, -14, 0, 26)
-	navBar.Position = UDim2.new(0, 7, 0, 50)
-	navBar.BackgroundTransparency = 1
-	navBar.Parent = UI.mainFrame
-
-	UI.navBotsBtn  = createBtn(navBar, "Bots", Color3.fromRGB(45, 125, 210), UDim2.new(0.24, 0, 1, 0), UDim2.new(0, 0, 0, 0), 11)
-	UI.navCtrlBtn  = createBtn(navBar, "Kontrol", Color3.fromRGB(40, 46, 58), UDim2.new(0.24, 0, 1, 0), UDim2.new(0.253, 0, 0, 0), 11)
-	UI.navFormBtn  = createBtn(navBar, "Formasi", Color3.fromRGB(40, 46, 58), UDim2.new(0.24, 0, 1, 0), UDim2.new(0.506, 0, 0, 0), 11)
-	UI.navEmoteBtn = createBtn(navBar, "Emote", Color3.fromRGB(40, 46, 58), UDim2.new(0.24, 0, 1, 0), UDim2.new(0.76, 0, 0, 0), 11)
+	-- V23 compact Android sidebar. Existing page callbacks remain unchanged.
+	UI.sidebar = Instance.new("Frame")
+	UI.sidebar.Name = "NavigationSidebar"
+	UI.sidebar.Size = UDim2.new(0, 38, 1, -58)
+	UI.sidebar.Position = UDim2.new(0, 6, 0, 50)
+	UI.sidebar.BackgroundColor3 = Color3.fromRGB(22, 29, 27)
+	UI.sidebar.BorderSizePixel = 0
+	UI.sidebar.Parent = UI.mainFrame
+	local sideCorner = Instance.new("UICorner"); sideCorner.CornerRadius = UDim.new(0, 7); sideCorner.Parent = UI.sidebar
+	UI.sidebarExpanded = false
+	UI.navExpandBtn = createBtn(UI.sidebar, "☰", Color3.fromRGB(48, 65, 57), UDim2.new(1, -4, 0, 30), UDim2.new(0, 2, 0, 3), 13)
+	UI.navBotsBtn  = createBtn(UI.sidebar, "🤖", Color3.fromRGB(45, 125, 210), UDim2.new(1, -4, 0, 38), UDim2.new(0, 2, 0, 39), 16)
+	UI.navCtrlBtn  = createBtn(UI.sidebar, "🎮", Color3.fromRGB(40, 46, 58), UDim2.new(1, -4, 0, 38), UDim2.new(0, 2, 0, 81), 16)
+	UI.navFormBtn  = createBtn(UI.sidebar, "🧭", Color3.fromRGB(40, 46, 58), UDim2.new(1, -4, 0, 38), UDim2.new(0, 2, 0, 123), 16)
+	UI.navEmoteBtn = createBtn(UI.sidebar, "💞", Color3.fromRGB(40, 46, 58), UDim2.new(1, -4, 0, 38), UDim2.new(0, 2, 0, 165), 16)
+	UI.navExpandBtn.MouseButton1Click:Connect(function()
+		UI.sidebarExpanded = not UI.sidebarExpanded
+		local width = UI.sidebarExpanded and 94 or 38
+		UI.sidebar.Size = UDim2.new(0, width, 1, -58)
+		UI.navBotsBtn.Text = UI.sidebarExpanded and "🤖 Bot Manager" or "🤖"
+		UI.navCtrlBtn.Text = UI.sidebarExpanded and "🎮 Kontrol" or "🎮"
+		UI.navFormBtn.Text = UI.sidebarExpanded and "🧭 Formasi" or "🧭"
+		UI.navEmoteBtn.Text = UI.sidebarExpanded and "💞 Emote" or "💞"
+		for _, b in ipairs({UI.navBotsBtn, UI.navCtrlBtn, UI.navFormBtn, UI.navEmoteBtn}) do b.TextSize = UI.sidebarExpanded and 10 or 16 end
+		if UI.pagesContainer then
+			UI.pagesContainer.Position = UDim2.new(0, width + 12, 0, 50)
+			UI.pagesContainer.Size = UDim2.new(1, -(width + 19), 1, -58)
+		end
+	end)
 
 	local pagesContainer = Instance.new("Frame")
-	pagesContainer.Size = UDim2.new(1, -14, 1, -84)
-	pagesContainer.Position = UDim2.new(0, 7, 0, 80)
+	pagesContainer.Size = UDim2.new(1, -57, 1, -58)
+	pagesContainer.Position = UDim2.new(0, 50, 0, 50)
 	pagesContainer.BackgroundTransparency = 1
 	pagesContainer.Parent = UI.mainFrame
+	UI.pagesContainer = pagesContainer
 
 	UI.pageBots  = Instance.new("Frame"); UI.pageBots.Size = UDim2.new(1,0,1,0); UI.pageBots.BackgroundTransparency = 1; UI.pageBots.Parent = pagesContainer
 	UI.pageCtrl  = Instance.new("Frame"); UI.pageCtrl.Size = UDim2.new(1,0,1,0); UI.pageCtrl.BackgroundTransparency = 1; UI.pageCtrl.Visible = false; UI.pageCtrl.Parent = pagesContainer
