@@ -1,10 +1,10 @@
--- ZEYKUN HUB V23.5.2 - GUI VISIBILITY HOTFIX
+-- ZEYKUN HUB V23.5.3 - GUI BOOTSTRAP FIX
 -- Source: ZEYKUN_HUB_V23.5_REBUILD.lua (kept unchanged in archive).
 -- This increment only hardens ScreenGui/PlayerGui initialization and visibility.
 -- Existing bot, emote, couple, carry, follow, formation, and bulk controls are retained.
 
 -- =================================================================
--- ZEYKUN HUB V23.5.2 (SOURCE FILE - PART 1/6)
+-- ZEYKUN HUB V23.5.3 (SOURCE FILE - PART 1/6)
 -- Tempel Part 1, 2, 3, 4, 5, dan 6 berurutan menjadi 1 file
 -- =================================================================
 
@@ -24,12 +24,17 @@ while not player do
 	player = Players.LocalPlayer
 end
 
--- GUI bootstrap hardening: wait for the real PlayerGui instead of falling
--- back to CoreGui when PlayerGui is not ready yet (common on mobile executors).
-local playerGui = player:WaitForChild("PlayerGui")
-local oldGui = playerGui:FindFirstChild("AvatarBotGUI")
+-- GUI bootstrap: preserve the original V23.5 timeout + CoreGui fallback.
+-- An unbounded WaitForChild can yield forever in some executor/client states,
+-- preventing the rest of the script (including GUI construction) from running.
+local playerGui = player:WaitForChild("PlayerGui", 15)
+local targetGuiParent = playerGui or game:GetService("CoreGui")
+local oldGui = targetGuiParent:FindFirstChild("AvatarBotGUI")
 if oldGui then
 	oldGui:Destroy()
+end
+if not playerGui then
+	warn("[ZEYKUN HUB V23.5.3] PlayerGui unavailable after 15s; using CoreGui fallback.")
 end
 
 -- Safety: do not delete existing bot models during startup. A reload must not
@@ -1971,7 +1976,7 @@ do
 	UI.screenGui.DisplayOrder = 1000
 	UI.screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 	UI.screenGui.Enabled = true
-	UI.screenGui.Parent = playerGui
+	UI.screenGui.Parent = targetGuiParent
 
 	UI.openIconBtn = createBtn(UI.screenGui, "ZH", Color3.fromRGB(135, 78, 205), UDim2.new(0, 48, 0, 48), UDim2.new(0.04, 0, 0.35, 0), 15)
 	UI.openIconBtn.Visible = false
@@ -3267,11 +3272,11 @@ end
 
 -- Final visibility assertion: make sure the ScreenGui is still attached to
 -- PlayerGui and enabled after the complete interface has been constructed.
-if UI.screenGui and UI.screenGui.Parent ~= playerGui then
-	UI.screenGui.Parent = playerGui
+if UI.screenGui and UI.screenGui.Parent ~= targetGuiParent then
+	UI.screenGui.Parent = targetGuiParent
 end
 if UI.screenGui then UI.screenGui.Enabled = true end
 if UI.mainFrame then UI.mainFrame.Visible = true end
 
 State.refreshAllUI()
-print("[ZEYKUN HUB V23.5.2] GUI visibility bootstrap fix loaded; core callbacks retained.")
+print("[ZEYKUN HUB V23.5.3] GUI bootstrap completed; core callbacks retained.")
