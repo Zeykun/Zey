@@ -69,7 +69,7 @@ do
 		label.Size = UDim2.new(1, -16, 1, -8)
 		label.Position = UDim2.new(0, 8, 0, 4)
 		label.Font = Enum.Font.GothamBold
-		label.Text = "ZEYKUN HUB V23.5.9\nMemuat antarmuka..."
+		label.Text = "ZEYKUN HUB V23.5.10\nMemuat antarmuka..."
 		label.TextColor3 = Color3.fromRGB(245, 235, 255)
 		label.TextSize = 13
 		label.TextWrapped = true
@@ -113,6 +113,7 @@ local State = {
 	botSearchText = "",
 	botFilterMode = "All",
 	selectedBotIds = {},
+	selectedPresetNames = {},
 	lastVisibleBotIds = {},
 	bulkDespawnConfirm = false,
 	activeFormasiTab = "Follow",
@@ -2029,7 +2030,7 @@ do
 
 	UI.mainFrame = Instance.new("Frame")
 	UI.mainFrame.Name = "ZEYKUN_HUB_MainWindow"
-	-- V23.5.9 visual shell: wider desktop-like layout, compact height, purple neon palette.
+	-- V23.5.10 visual shell: wider desktop-like layout, compact height, purple neon palette.
 	UI.mainFrame.Size = UDim2.new(0.90, 0, 0.86, 0)
 	UI.mainFrame.Position = UDim2.new(0.05, 0, 0.07, 0)
 	UI.mainFrame.BackgroundColor3 = Color3.fromRGB(12, 13, 19)
@@ -2058,7 +2059,7 @@ do
 	titleLbl.Size = UDim2.new(1, -40, 1, 0)
 	titleLbl.Position = UDim2.new(0, 10, 0, 0)
 	titleLbl.BackgroundTransparency = 1
-	titleLbl.Text = "ZEYKUN HUB  |  MULTI BOT AVATAR SPAWNER  |  V23.5.9"
+	titleLbl.Text = "ZEYKUN HUB  |  MULTI BOT AVATAR SPAWNER  |  V23.5.10"
 	titleLbl.TextColor3 = Color3.fromRGB(255, 255, 255)
 	titleLbl.Font = Enum.Font.GothamBold
 	titleLbl.TextSize = 12
@@ -2255,6 +2256,8 @@ do
 	UI.botFilterBtn = createBtn(UI.pageBots, "Filter: All", Color3.fromRGB(55, 85, 70), UDim2.new(0.27, 0, 0, 22), UDim2.new(0, 0, 0, 220), 8)
 	UI.botSelectVisibleBtn = createBtn(UI.pageBots, "Pilih Tampil", Color3.fromRGB(55, 95, 125), UDim2.new(0.31, 0, 0, 22), UDim2.new(0.29, 0, 0, 220), 8)
 	UI.botDespawnSelectedBtn = createBtn(UI.pageBots, "Despawn Pilihan", Color3.fromRGB(150, 65, 65), UDim2.new(0.38, 0, 0, 22), UDim2.new(0.62, 0, 0, 220), 8)
+	UI.btnSpawnSelectedPresets = createBtn(UI.pageBots, "SPAWN PRESET DIPILIH", Color3.fromRGB(35, 145, 95), UDim2.new(0.50, 0, 0, 22), UDim2.new(0.50, 0, 0, 220), 9)
+	UI.btnSpawnSelectedPresets.Visible = false
 	UI.botDashboardLbl = Instance.new("TextLabel")
 	UI.botDashboardLbl.Name = "BotDashboardSummary"
 	UI.botDashboardLbl.Size = UDim2.new(1, 0, 0, 17)
@@ -2271,7 +2274,7 @@ do
 	UI.presetListScroll.Position = UI.botListScroll.Position
 	UI.presetListScroll.Size = UI.botListScroll.Size
 
-	-- [V23.5.9 BOT MANAGER TWO-PANEL TOUCH LAYOUT]
+	-- [V23.5.10 BOT MANAGER TWO-PANEL TOUCH LAYOUT]
 	-- Re-parent existing controls only; all original button callbacks and bot logic remain intact.
 	local botLeftPanel = Instance.new("Frame")
 	botLeftPanel.Name = "BotManagerActionsPanel"
@@ -2328,7 +2331,7 @@ do
 		button.TextSize = 8
 	end
 
-	-- RIGHT: tabs, search/filter controls, summary, and a large independent scroll area.
+	-- RIGHT: daftar bot ringkas tanpa search/filter; pilihan massal tetap tersedia.
 	local botTabs = UI.tabActiveBotsBtn.Parent
 	botTabs.Parent = botRightPanel
 	botTabs.Position = UDim2.new(0, 8, 0, 8)
@@ -2337,14 +2340,16 @@ do
 	UI.tabPresetsBtn.Size = UDim2.new(0.49, 0, 1, 0)
 	UI.tabActiveBotsBtn.TextSize = 10
 	UI.tabPresetsBtn.TextSize = 10
-	placeBotControl(UI.botSearchBox, botRightPanel, UDim2.new(0, 8, 0, 50), UDim2.new(0.68, -4, 0, 34))
-	placeBotControl(UI.botSortBtn, botRightPanel, UDim2.new(0.70, 0, 0, 50), UDim2.new(0.30, -8, 0, 34))
-	placeBotControl(UI.botFilterBtn, botRightPanel, UDim2.new(0, 8, 0, 92), UDim2.new(0.27, -4, 0, 34))
-	placeBotControl(UI.botSelectVisibleBtn, botRightPanel, UDim2.new(0.29, 0, 0, 92), UDim2.new(0.31, -4, 0, 34))
-	placeBotControl(UI.botDespawnSelectedBtn, botRightPanel, UDim2.new(0.62, 0, 0, 92), UDim2.new(0.38, -8, 0, 34))
-	placeBotControl(UI.botDashboardLbl, botRightPanel, UDim2.new(0, 8, 0, 132), UDim2.new(1, -16, 0, 20))
-	placeBotControl(UI.botListScroll, botRightPanel, UDim2.new(0, 8, 0, 158), UDim2.new(1, -16, 1, -166))
-	placeBotControl(UI.presetListScroll, botRightPanel, UDim2.new(0, 8, 0, 158), UDim2.new(1, -16, 1, -166))
+	-- Hide unused smart search and filter controls; keep simple spawn-order sorting available.
+	UI.botSearchBox.Visible = false
+	UI.botFilterBtn.Visible = false
+	UI.botSortBtn.Visible = false
+	placeBotControl(UI.botSelectVisibleBtn, botRightPanel, UDim2.new(0, 8, 0, 50), UDim2.new(0.49, -6, 0, 30))
+	placeBotControl(UI.botDespawnSelectedBtn, botRightPanel, UDim2.new(0.51, 2, 0, 50), UDim2.new(0.49, -10, 0, 30))
+	placeBotControl(UI.btnSpawnSelectedPresets, botRightPanel, UDim2.new(0.51, 2, 0, 50), UDim2.new(0.49, -10, 0, 30))
+	placeBotControl(UI.botDashboardLbl, botRightPanel, UDim2.new(0, 8, 0, 86), UDim2.new(1, -16, 0, 20))
+	placeBotControl(UI.botListScroll, botRightPanel, UDim2.new(0, 8, 0, 112), UDim2.new(1, -16, 1, -120))
+	placeBotControl(UI.presetListScroll, botRightPanel, UDim2.new(0, 8, 0, 112), UDim2.new(1, -16, 1, -120))
 	UI.botListScroll.ScrollBarThickness = 7
 	UI.presetListScroll.ScrollBarThickness = 7
 end
@@ -2914,42 +2919,48 @@ State.refreshAllUI = function()
 
 	for idx, pName in ipairs(SavedPresets) do
 		local card = Instance.new("Frame")
-		card.Size = UDim2.new(1, -6, 0, 32)
+		card.Size = UDim2.new(1, -6, 0, 38)
 		card.BackgroundColor3 = Color3.fromRGB(26, 30, 40)
 		card.Parent = UI.presetListScroll
-		local cC = Instance.new("UICorner")
-		cC.CornerRadius = UDim.new(0, 6)
-		cC.Parent = card
-
+		local cC = Instance.new("UICorner"); cC.CornerRadius = UDim.new(0, 6); cC.Parent = card
+		local isChosen = State.selectedPresetNames[pName] == true
+		local bSelectPreset = createBtn(card, isChosen and "✓" or "□", isChosen and Color3.fromRGB(40, 145, 95) or Color3.fromRGB(55, 65, 78), UDim2.new(0, 30, 0, 26), UDim2.new(0, 5, 0, 6), 12)
+		bSelectPreset.MouseButton1Click:Connect(function()
+			State.selectedPresetNames[pName] = not State.selectedPresetNames[pName] or nil
+			State.refreshAllUI()
+		end)
 		local lbl = Instance.new("TextLabel")
-		lbl.Size = UDim2.new(0.54, 0, 1, 0)
-		lbl.Position = UDim2.new(0, 6, 0, 0)
+		lbl.Size = UDim2.new(0.48, -36, 1, 0)
+		lbl.Position = UDim2.new(0, 40, 0, 0)
 		lbl.BackgroundTransparency = 1
 		lbl.Text = "⭐ " .. pName
 		lbl.TextColor3 = Color3.fromRGB(245, 235, 200)
 		lbl.Font = Enum.Font.GothamBold
 		lbl.TextSize = 11
 		lbl.TextXAlignment = Enum.TextXAlignment.Left
+		lbl.TextTruncate = Enum.TextTruncate.AtEnd
 		lbl.Parent = card
-
-		local bSp = createBtn(card, "Spawn", Color3.fromRGB(45, 135, 95), UDim2.new(0.24, 0, 0, 22), UDim2.new(0.55, 0, 0, 5), 10)
-		local bDl = createBtn(card, "Hapus", Color3.fromRGB(165, 55, 55), UDim2.new(0.18, 0, 0, 22), UDim2.new(0.80, 0, 0, 5), 10)
-
+		local bSp = createBtn(card, "Spawn", Color3.fromRGB(45, 135, 95), UDim2.new(0.24, 0, 0, 26), UDim2.new(0.58, 0, 0, 6), 10)
+		local bDl = createBtn(card, "Hapus", Color3.fromRGB(165, 55, 55), UDim2.new(0.16, 0, 0, 26), UDim2.new(0.82, 0, 0, 6), 10)
 		bSp.MouseButton1Click:Connect(function()
 			createNewBotSlot(pName, true, setStatus)
 			UI.botListScroll.Visible = true
 			UI.presetListScroll.Visible = false
+			UI.btnSpawnSelectedPresets.Visible = false
+			UI.botSelectVisibleBtn.Visible = true
+			UI.botDespawnSelectedBtn.Visible = true
 			UI.tabActiveBotsBtn.BackgroundColor3 = Color3.fromRGB(45, 125, 210)
 			UI.tabPresetsBtn.BackgroundColor3 = Color3.fromRGB(40, 46, 58)
 		end)
 		bDl.MouseButton1Click:Connect(function()
 			table.remove(SavedPresets, idx)
-			savePresetsToFile()
+			State.selectedPresetNames[pName] = nil
+			 savePresetsToFile()
 			State.refreshAllUI()
 			setStatus("Preset dihapus permanen")
 		end)
 	end
-	UI.presetListScroll.CanvasSize = UDim2.new(0, 0, 0, #SavedPresets * 37 + 6)
+	UI.presetListScroll.CanvasSize = UDim2.new(0, 0, 0, #SavedPresets * 43 + 6)
 
 	local botData = State.selectedBotId and State.Bots[State.selectedBotId]
 	if botData then
@@ -3043,6 +3054,7 @@ do
 		State.refreshAllUI()
 	end)
 	UI.botSelectVisibleBtn.MouseButton1Click:Connect(function()
+		if UI.presetListScroll.Visible then return end
 		local allSelected = #State.lastVisibleBotIds > 0
 		for _, id in ipairs(State.lastVisibleBotIds) do if not State.selectedBotIds[id] then allSelected = false; break end end
 		for _, id in ipairs(State.lastVisibleBotIds) do State.selectedBotIds[id] = not allSelected or nil end
@@ -3168,6 +3180,10 @@ do
 	UI.tabActiveBotsBtn.MouseButton1Click:Connect(function()
 		UI.botListScroll.Visible = true
 		UI.presetListScroll.Visible = false
+		UI.btnSpawnSelectedPresets.Visible = false
+		UI.botSelectVisibleBtn.Visible = true
+		UI.botSelectVisibleBtn.Text = "Pilih Tampil"
+		UI.botDespawnSelectedBtn.Visible = true
 		UI.tabActiveBotsBtn.BackgroundColor3 = Color3.fromRGB(45, 125, 210)
 		UI.tabPresetsBtn.BackgroundColor3 = Color3.fromRGB(40, 46, 58)
 	end)
@@ -3175,9 +3191,57 @@ do
 	UI.tabPresetsBtn.MouseButton1Click:Connect(function()
 		UI.botListScroll.Visible = false
 		UI.presetListScroll.Visible = true
+		UI.btnSpawnSelectedPresets.Visible = true
+		UI.botSelectVisibleBtn.Visible = true
+		UI.botSelectVisibleBtn.Text = "Pilih Semua Preset"
+		UI.botDespawnSelectedBtn.Visible = false
 		UI.tabActiveBotsBtn.BackgroundColor3 = Color3.fromRGB(40, 46, 58)
 		UI.tabPresetsBtn.BackgroundColor3 = Color3.fromRGB(185, 130, 35)
 		State.refreshAllUI()
+	end)
+
+	UI.btnSpawnSelectedPresets.MouseButton1Click:Connect(function()
+		if State.BulkQueue.Running then setStatus("Antrean lain sedang berjalan.", Color3.fromRGB(255, 190, 90)); return end
+		local names = {}
+		for _, name in ipairs(SavedPresets) do if State.selectedPresetNames[name] then table.insert(names, name) end end
+		if #names == 0 then setStatus("Pilih preset yang mau di-spawn dulu.", Color3.fromRGB(255, 190, 90)); return end
+		local slotCount = 0; for _ in pairs(State.Bots) do slotCount += 1 end
+		local available = math.max(0, MAX_BOTS - slotCount)
+		if available == 0 then setStatus("Kapasitas 30 bot sudah penuh.", Color3.fromRGB(255, 110, 110)); return end
+		State.BulkQueue.Running = true; State.BulkQueue.Paused = false; State.BulkQueue.CancelRequested = false; State.BulkQueue.CurrentAction = "Spawn Preset"
+		task.spawn(function()
+			local successCount, failedNames = 0, {}
+			for i, name in ipairs(names) do
+				if i > available or State.BulkQueue.CancelRequested then break end
+				if not waitForBulkQueueResume() then break end
+				local existing = nil
+				for _, bot in pairs(State.Bots) do if string.lower(bot.Username) == string.lower(name) then existing = bot; break end end
+				local bot = existing or createNewBotSlot(name, false, setStatus)
+				if bot then
+					if not bot.Model or not bot.Model.Parent then
+						spawnAvatarSlot(bot, setStatus)
+						local timeoutAt = tick() + 35
+						while bot.IsSpawning and tick() < timeoutAt and not State.BulkQueue.CancelRequested do task.wait(0.1) end
+						if bot.Model and bot.Model.Parent then successCount += 1 else table.insert(failedNames, name) end
+					else successCount += 1 end
+				else table.insert(failedNames, name) end
+				setStatus(string.format("Spawn preset %d/%d | berhasil %d | gagal %d", i, math.min(#names, available), successCount, #failedNames), Color3.fromRGB(150, 220, 180))
+				if i < math.min(#names, available) then task.wait(SPAWN_INTERVAL) end
+			end
+			State.BulkQueue.Running = false; State.BulkQueue.Paused = false; State.BulkQueue.CancelRequested = false; State.BulkQueue.CurrentAction = "Idle"
+			setStatus(string.format("Spawn preset selesai: %d berhasil, %d gagal.", successCount, #failedNames), #failedNames > 0 and Color3.fromRGB(255, 175, 90) or Color3.fromRGB(110, 240, 140))
+			if State.refreshAllUI then State.refreshAllUI() end
+		end)
+	end)
+		UI.botSelectVisibleBtn.MouseButton1Click:Connect(function()
+		if UI.presetListScroll.Visible then
+			local allSelected = #SavedPresets > 0
+			for _, name in ipairs(SavedPresets) do if not State.selectedPresetNames[name] then allSelected = false; break end end
+			for _, name in ipairs(SavedPresets) do State.selectedPresetNames[name] = not allSelected or nil end
+			UI.botSelectVisibleBtn.Text = allSelected and "Pilih Preset" or "Batal Pilih"
+			State.refreshAllUI()
+			return
+		end
 	end)
 
 	UI.btnAllFollow.MouseButton1Click:Connect(function() commandAllBots("Follow", nil, setStatus) end)
@@ -3335,4 +3399,4 @@ do
 		_G.ZEYKUN_EARLY_BOOTSTRAP = nil
 	end
 end
-print("[ZEYKUN HUB V23.5.9] Early GUI bootstrap + redesigned purple sidebar initialized.")
+print("[ZEYKUN HUB V23.5.10] Early GUI bootstrap + redesigned purple sidebar initialized.")
