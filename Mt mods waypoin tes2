@@ -69,7 +69,7 @@ do
 		label.Size = UDim2.new(1, -16, 1, -8)
 		label.Position = UDim2.new(0, 8, 0, 4)
 		label.Font = Enum.Font.GothamBold
-		label.Text = "ZEYKUN HUB V23.5.8\nMemuat antarmuka..."
+		label.Text = "ZEYKUN HUB V23.5.9\nMemuat antarmuka..."
 		label.TextColor3 = Color3.fromRGB(245, 235, 255)
 		label.TextSize = 13
 		label.TextWrapped = true
@@ -2029,7 +2029,7 @@ do
 
 	UI.mainFrame = Instance.new("Frame")
 	UI.mainFrame.Name = "ZEYKUN_HUB_MainWindow"
-	-- V23.5.8 visual shell: wider desktop-like layout, compact height, purple neon palette.
+	-- V23.5.9 visual shell: wider desktop-like layout, compact height, purple neon palette.
 	UI.mainFrame.Size = UDim2.new(0.90, 0, 0.86, 0)
 	UI.mainFrame.Position = UDim2.new(0.05, 0, 0.07, 0)
 	UI.mainFrame.BackgroundColor3 = Color3.fromRGB(12, 13, 19)
@@ -2058,7 +2058,7 @@ do
 	titleLbl.Size = UDim2.new(1, -40, 1, 0)
 	titleLbl.Position = UDim2.new(0, 10, 0, 0)
 	titleLbl.BackgroundTransparency = 1
-	titleLbl.Text = "ZEYKUN HUB  |  MULTI BOT AVATAR SPAWNER  |  V23.5.8"
+	titleLbl.Text = "ZEYKUN HUB  |  MULTI BOT AVATAR SPAWNER  |  V23.5.9"
 	titleLbl.TextColor3 = Color3.fromRGB(255, 255, 255)
 	titleLbl.Font = Enum.Font.GothamBold
 	titleLbl.TextSize = 12
@@ -2271,7 +2271,7 @@ do
 	UI.presetListScroll.Position = UI.botListScroll.Position
 	UI.presetListScroll.Size = UI.botListScroll.Size
 
-	-- [V23.5.8 BOT MANAGER TWO-PANEL TOUCH LAYOUT]
+	-- [V23.5.9 BOT MANAGER TWO-PANEL TOUCH LAYOUT]
 	-- Re-parent existing controls only; all original button callbacks and bot logic remain intact.
 	local botLeftPanel = Instance.new("Frame")
 	botLeftPanel.Name = "BotManagerActionsPanel"
@@ -2301,31 +2301,31 @@ do
 		obj.Size = size
 	end
 
-	-- LEFT: single spawn, saved presets, mass actions, and staged batch queue.
-	placeBotControl(UI.usernameBox, botLeftPanel, UDim2.new(0, 8, 0, 10), UDim2.new(1, -16, 0, 36))
-	placeBotControl(UI.btnAddBot, botLeftPanel, UDim2.new(0, 8, 0, 54), UDim2.new(0.48, -10, 0, 36))
-	placeBotControl(UI.btnSavePreset, botLeftPanel, UDim2.new(0.52, 2, 0, 54), UDim2.new(0.48, -10, 0, 36))
+	-- LEFT: compact touch layout; all batch actions remain fully visible on shorter screens.
+	placeBotControl(UI.usernameBox, botLeftPanel, UDim2.new(0, 8, 0, 8), UDim2.new(1, -16, 0, 30))
+	placeBotControl(UI.btnAddBot, botLeftPanel, UDim2.new(0, 8, 0, 44), UDim2.new(0.48, -10, 0, 32))
+	placeBotControl(UI.btnSavePreset, botLeftPanel, UDim2.new(0.52, 2, 0, 44), UDim2.new(0.48, -10, 0, 32))
 	local massActions = UI.btnAllFollow.Parent
 	massActions.Parent = botLeftPanel
-	massActions.Position = UDim2.new(0, 8, 0, 100)
-	massActions.Size = UDim2.new(1, -16, 0, 76)
+	massActions.Position = UDim2.new(0, 8, 0, 84)
+	massActions.Size = UDim2.new(1, -16, 0, 62)
 	massActions.BackgroundTransparency = 1
 	for i, button in ipairs({UI.btnAllFollow, UI.btnAllEmote, UI.btnAllTP, UI.btnAllStop}) do
-		button.Size = UDim2.new(0.5, -4, 0, 34)
+		button.Size = UDim2.new(0.5, -4, 0, 28)
 		local col = (i - 1) % 2
 		local row = math.floor((i - 1) / 2)
-		button.Position = UDim2.new(col * 0.5, col == 0 and 0 or 8, 0, row * 40)
-		button.TextSize = 10
+		button.Position = UDim2.new(col * 0.5, col == 0 and 0 or 8, 0, row * 34)
+		button.TextSize = 9
 	end
-	placeBotControl(UI.bulkUsernameBox, botLeftPanel, UDim2.new(0, 8, 0, 186), UDim2.new(1, -16, 0, 82))
-	UI.bulkUsernameBox.TextSize = 11
-	placeBotControl(UI.btnSpawnAll, botLeftPanel, UDim2.new(0, 8, 0, 276), UDim2.new(0.5, -12, 0, 36))
-	placeBotControl(UI.btnDespawnAll, botLeftPanel, UDim2.new(0.5, 4, 0, 276), UDim2.new(0.5, -12, 0, 36))
+	placeBotControl(UI.bulkUsernameBox, botLeftPanel, UDim2.new(0, 8, 0, 154), UDim2.new(1, -16, 0, 58))
+	UI.bulkUsernameBox.TextSize = 10
+	placeBotControl(UI.btnSpawnAll, botLeftPanel, UDim2.new(0, 8, 0, 220), UDim2.new(0.5, -12, 0, 30))
+	placeBotControl(UI.btnDespawnAll, botLeftPanel, UDim2.new(0.5, 4, 0, 220), UDim2.new(0.5, -12, 0, 30))
 	for i, button in ipairs({UI.btnQueuePause, UI.btnQueueResume, UI.btnQueueCancel, UI.btnQueueRetry}) do
 		local col = (i - 1) % 2
 		local row = math.floor((i - 1) / 2)
-		placeBotControl(button, botLeftPanel, UDim2.new(col * 0.5, col == 0 and 8 or 4, 0, 322 + row * 40), UDim2.new(0.5, -12, 0, 34))
-		button.TextSize = 9
+		placeBotControl(button, botLeftPanel, UDim2.new(col * 0.5, col == 0 and 8 or 4, 0, 258 + row * 34), UDim2.new(0.5, -12, 0, 28))
+		button.TextSize = 8
 	end
 
 	-- RIGHT: tabs, search/filter controls, summary, and a large independent scroll area.
@@ -3335,4 +3335,4 @@ do
 		_G.ZEYKUN_EARLY_BOOTSTRAP = nil
 	end
 end
-print("[ZEYKUN HUB V23.5.8] Early GUI bootstrap + redesigned purple sidebar initialized.")
+print("[ZEYKUN HUB V23.5.9] Early GUI bootstrap + redesigned purple sidebar initialized.")
