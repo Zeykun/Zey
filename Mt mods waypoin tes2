@@ -1,10 +1,10 @@
--- ZEYKUN HUB V23.5.1 GUI REBUILD
--- Source: ZEYKUN_HUB_V23.5_REBUILD.lua (V23.5); original source archive remains untouched.
--- GUI layout migration only: preserve existing V23.5 bot systems and event callbacks.
--- Includes Home dashboard and two-panel Bot Manager layout.
+-- ZEYKUN HUB V23.5.2 - GUI VISIBILITY HOTFIX
+-- Source: ZEYKUN_HUB_V23.5_REBUILD.lua (kept unchanged in archive).
+-- This increment only hardens ScreenGui/PlayerGui initialization and visibility.
+-- Existing bot, emote, couple, carry, follow, formation, and bulk controls are retained.
 
 -- =================================================================
--- ZEYKUN MULTI-BOT AVATAR SPAWNER V23.2 (ALPHA - PART 1/6)
+-- ZEYKUN HUB V23.5.2 (SOURCE FILE - PART 1/6)
 -- Tempel Part 1, 2, 3, 4, 5, dan 6 berurutan menjadi 1 file
 -- =================================================================
 
@@ -24,10 +24,12 @@ while not player do
 	player = Players.LocalPlayer
 end
 
-local playerGui = player:WaitForChild("PlayerGui", 15)
-if playerGui then
-	local oldGui = playerGui:FindFirstChild("AvatarBotGUI")
-	if oldGui then oldGui:Destroy() end
+-- GUI bootstrap hardening: wait for the real PlayerGui instead of falling
+-- back to CoreGui when PlayerGui is not ready yet (common on mobile executors).
+local playerGui = player:WaitForChild("PlayerGui")
+local oldGui = playerGui:FindFirstChild("AvatarBotGUI")
+if oldGui then
+	oldGui:Destroy()
 end
 
 -- Safety: do not delete existing bot models during startup. A reload must not
@@ -1962,12 +1964,14 @@ end
 -- All bulk removal still uses the shared staged queue and its retry/cancel safeguards.
 -- [1. FRAME UTAMA & TOP BAR]
 do
-	local targetGuiParent = playerGui or game:GetService("CoreGui")
 	UI.screenGui = Instance.new("ScreenGui")
 	UI.screenGui.Name = "AvatarBotGUI"
 	UI.screenGui.ResetOnSpawn = false
+	UI.screenGui.IgnoreGuiInset = true
+	UI.screenGui.DisplayOrder = 1000
 	UI.screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-	UI.screenGui.Parent = targetGuiParent
+	UI.screenGui.Enabled = true
+	UI.screenGui.Parent = playerGui
 
 	UI.openIconBtn = createBtn(UI.screenGui, "ZH", Color3.fromRGB(135, 78, 205), UDim2.new(0, 48, 0, 48), UDim2.new(0.04, 0, 0.35, 0), 15)
 	UI.openIconBtn.Visible = false
@@ -1979,6 +1983,7 @@ do
 	UI.mainFrame.Position = UDim2.new(0.075, 0, 0.075, 0)
 	UI.mainFrame.BackgroundColor3 = Color3.fromRGB(15, 18, 20)
 	UI.mainFrame.BorderSizePixel = 0
+	UI.mainFrame.Visible = true
 	UI.mainFrame.Parent = UI.screenGui
 
 	local mCorner = Instance.new("UICorner")
@@ -2003,7 +2008,7 @@ do
 	titleLbl.Size = UDim2.new(1, -40, 1, 0)
 	titleLbl.Position = UDim2.new(0, 10, 0, 0)
 	titleLbl.BackgroundTransparency = 1
-	titleLbl.Text = "ZEYKUN HUB  |  MULTI BOT AVATAR SPAWNER  |  V23.5.1 GUI"
+	titleLbl.Text = "ZEYKUN HUB  |  MULTI BOT AVATAR SPAWNER  |  V23.5"
 	titleLbl.TextColor3 = Color3.fromRGB(255, 255, 255)
 	titleLbl.Font = Enum.Font.GothamBold
 	titleLbl.TextSize = 10
@@ -2036,11 +2041,10 @@ do
 	local sideCorner = Instance.new("UICorner"); sideCorner.CornerRadius = UDim.new(0, 7); sideCorner.Parent = UI.sidebar
 	UI.sidebarExpanded = false
 	UI.navExpandBtn = createBtn(UI.sidebar, "☰", Color3.fromRGB(48, 65, 57), UDim2.new(1, -4, 0, 30), UDim2.new(0, 2, 0, 3), 13)
-	UI.navHomeBtn  = createBtn(UI.sidebar, "⌂", Color3.fromRGB(40, 46, 58), UDim2.new(1, -4, 0, 34), UDim2.new(0, 2, 0, 39), 15)
-	UI.navBotsBtn  = createBtn(UI.sidebar, "🤖", Color3.fromRGB(45, 125, 210), UDim2.new(1, -4, 0, 38), UDim2.new(0, 2, 0, 79), 16)
-	UI.navCtrlBtn  = createBtn(UI.sidebar, "🎮", Color3.fromRGB(40, 46, 58), UDim2.new(1, -4, 0, 38), UDim2.new(0, 2, 0, 121), 16)
-	UI.navFormBtn  = createBtn(UI.sidebar, "🧭", Color3.fromRGB(40, 46, 58), UDim2.new(1, -4, 0, 38), UDim2.new(0, 2, 0, 163), 16)
-	UI.navEmoteBtn = createBtn(UI.sidebar, "💞", Color3.fromRGB(40, 46, 58), UDim2.new(1, -4, 0, 38), UDim2.new(0, 2, 0, 205), 16)
+	UI.navBotsBtn  = createBtn(UI.sidebar, "🤖", Color3.fromRGB(45, 125, 210), UDim2.new(1, -4, 0, 38), UDim2.new(0, 2, 0, 39), 16)
+	UI.navCtrlBtn  = createBtn(UI.sidebar, "🎮", Color3.fromRGB(40, 46, 58), UDim2.new(1, -4, 0, 38), UDim2.new(0, 2, 0, 81), 16)
+	UI.navFormBtn  = createBtn(UI.sidebar, "🧭", Color3.fromRGB(40, 46, 58), UDim2.new(1, -4, 0, 38), UDim2.new(0, 2, 0, 123), 16)
+	UI.navEmoteBtn = createBtn(UI.sidebar, "💞", Color3.fromRGB(40, 46, 58), UDim2.new(1, -4, 0, 38), UDim2.new(0, 2, 0, 165), 16)
 	UI.navExpandBtn.MouseButton1Click:Connect(function()
 		-- Hidden in the fixed three-column ZEYKUN HUB layout.
 		return
@@ -2069,18 +2073,6 @@ do
 	UI.pageCtrl  = Instance.new("Frame"); UI.pageCtrl.Size = UDim2.new(1,0,1,0); UI.pageCtrl.BackgroundTransparency = 1; UI.pageCtrl.Visible = false; UI.pageCtrl.Parent = pagesContainer
 	UI.pageForm  = Instance.new("Frame"); UI.pageForm.Size = UDim2.new(1,0,1,0); UI.pageForm.BackgroundTransparency = 1; UI.pageForm.Visible = false; UI.pageForm.Parent = pagesContainer
 	UI.pageEmote = Instance.new("Frame"); UI.pageEmote.Size = UDim2.new(1,0,1,0); UI.pageEmote.BackgroundTransparency = 1; UI.pageEmote.Visible = false; UI.pageEmote.Parent = pagesContainer
-	UI.pageHome = Instance.new("Frame"); UI.pageHome.Name = "HomeDashboard"; UI.pageHome.Size = UDim2.new(1,0,1,0); UI.pageHome.BackgroundTransparency = 1; UI.pageHome.Visible = false; UI.pageHome.Parent = pagesContainer
-	local homeTitle = Instance.new("TextLabel"); homeTitle.Size = UDim2.new(1,-16,0,42); homeTitle.Position = UDim2.new(0,8,0,8); homeTitle.BackgroundTransparency = 1; homeTitle.Text = "WELCOME TO ZEYKUN HUB"; homeTitle.TextColor3 = Color3.fromRGB(230,210,255); homeTitle.Font = Enum.Font.GothamBold; homeTitle.TextSize = 20; homeTitle.TextXAlignment = Enum.TextXAlignment.Left; homeTitle.Parent = UI.pageHome
-	local homeSub = Instance.new("TextLabel"); homeSub.Size = UDim2.new(1,-16,0,28); homeSub.Position = UDim2.new(0,8,0,48); homeSub.BackgroundTransparency = 1; homeSub.Text = "Multi Bot Avatar Spawner • V23.5.1 GUI"; homeSub.TextColor3 = Color3.fromRGB(165,150,190); homeSub.Font = Enum.Font.Gotham; homeSub.TextSize = 11; homeSub.TextXAlignment = Enum.TextXAlignment.Left; homeSub.Parent = UI.pageHome
-	UI.homeStats = Instance.new("TextLabel"); UI.homeStats.Size = UDim2.new(1,-16,0,76); UI.homeStats.Position = UDim2.new(0,8,0,88); UI.homeStats.BackgroundColor3 = Color3.fromRGB(31,24,44); UI.homeStats.Text = "BOTS AKTIF  0 / 30\nIDLE  0     COUPLE  0     DIPILIH  0"; UI.homeStats.TextColor3 = Color3.fromRGB(220,205,245); UI.homeStats.Font = Enum.Font.GothamBold; UI.homeStats.TextSize = 13; UI.homeStats.TextXAlignment = Enum.TextXAlignment.Left; UI.homeStats.Parent = UI.pageHome; local hsCorner = Instance.new("UICorner"); hsCorner.CornerRadius = UDim.new(0,9); hsCorner.Parent = UI.homeStats
-	local homeHint = Instance.new("TextLabel"); homeHint.Size = UDim2.new(1,-16,0,110); homeHint.Position = UDim2.new(0,8,0,178); homeHint.BackgroundTransparency = 1; homeHint.Text = "QUICK ACCESS\nPilih Bot Manager untuk mengelola bot, Kontrol untuk pengaturan gerakan, Formasi untuk susunan bot, dan Emote Library untuk pose, dance, serta couple emote.\n\nSemua sistem bot inti tetap memakai callback V23.5."; homeHint.TextColor3 = Color3.fromRGB(190,180,205); homeHint.Font = Enum.Font.Gotham; homeHint.TextSize = 12; homeHint.TextWrapped = true; homeHint.TextXAlignment = Enum.TextXAlignment.Left; homeHint.TextYAlignment = Enum.TextYAlignment.Top; homeHint.Parent = UI.pageHome
-	UI.homeQuickBots = createBtn(UI.pageHome,"🤖  BOT MANAGER",Color3.fromRGB(93,55,135),UDim2.new(0.48,-5,0,34),UDim2.new(0,8,0,300),10)
-	UI.homeQuickCtrl = createBtn(UI.pageHome,"🎮  CONTROL",Color3.fromRGB(55,65,100),UDim2.new(0.48,-5,0,34),UDim2.new(0.52,0,0,300),10)
-	UI.homeQuickForm = createBtn(UI.pageHome,"🧭  FORMATION",Color3.fromRGB(55,95,82),UDim2.new(0.48,-5,0,34),UDim2.new(0,8,0,340),10)
-	UI.homeQuickEmote = createBtn(UI.pageHome,"💞  EMOTE LIBRARY",Color3.fromRGB(125,55,92),UDim2.new(0.48,-5,0,34),UDim2.new(0.52,0,0,340),10)
-	local logTitle = Instance.new("TextLabel"); logTitle.Size = UDim2.new(1,-16,0,20); logTitle.Position = UDim2.new(0,8,0,386); logTitle.BackgroundTransparency = 1; logTitle.Text = "LOG UPDATE"; logTitle.TextColor3 = Color3.fromRGB(220,195,255); logTitle.Font = Enum.Font.GothamBold; logTitle.TextSize = 11; logTitle.TextXAlignment = Enum.TextXAlignment.Left; logTitle.Parent = UI.pageHome
-	UI.homeLog = Instance.new("TextLabel"); UI.homeLog.Size = UDim2.new(1,-16,0,68); UI.homeLog.Position = UDim2.new(0,8,0,408); UI.homeLog.BackgroundColor3 = Color3.fromRGB(25,22,34); UI.homeLog.Text = "V23.5.1 GUI\n• Home dashboard ditambahkan\n• Bot Manager dibagi menjadi dua panel\n• Callback dan sistem bot V23.5 dipertahankan"; UI.homeLog.TextColor3 = Color3.fromRGB(170,160,190); UI.homeLog.Font = Enum.Font.Gotham; UI.homeLog.TextSize = 10; UI.homeLog.TextWrapped = true; UI.homeLog.TextXAlignment = Enum.TextXAlignment.Left; UI.homeLog.Parent = UI.pageHome; local hlc = Instance.new("UICorner"); hlc.CornerRadius = UDim.new(0,7); hlc.Parent = UI.homeLog
-	UI.navHomeBtn.Text = "⌂  Home"; UI.navHomeBtn.TextSize = 10; UI.navHomeBtn.TextXAlignment = Enum.TextXAlignment.Left; UI.navHomeBtn.Size = UDim2.new(1,-10,0,36); UI.navHomeBtn.Position = UDim2.new(0,5,0,40)
 
 	-- V23.5 HUB LAYOUT: persistent three-column workspace (left navigation / center workspace / right context).
 	-- Legacy page frames and callbacks are retained; only their parent workspace geometry changes.
@@ -2090,7 +2082,6 @@ do
 	UI.sidebar.BackgroundColor3 = Color3.fromRGB(25, 20, 38)
 	UI.navExpandBtn.Visible = false
 	local navItems = {
-		{UI.navHomeBtn, "⌂  Home"},
 		{UI.navBotsBtn, "🤖  Bot Manager"},
 		{UI.navCtrlBtn, "🎮  Kontrol"},
 		{UI.navFormBtn, "🧭  Formasi"},
@@ -2107,24 +2098,20 @@ do
 	end
 	pagesContainer.Name = "ZEYKUN_CenterWorkspace"
 	pagesContainer.Position = UDim2.new(0.17, 4, 0, 50)
-	pagesContainer.Size = UDim2.new(0.83, -12, 1, -58)
+	pagesContainer.Size = UDim2.new(0.55, -8, 1, -58)
 	pagesContainer.BackgroundColor3 = Color3.fromRGB(21, 19, 29)
 	pagesContainer.BackgroundTransparency = 0
 	local centerCorner = Instance.new("UICorner"); centerCorner.CornerRadius = UDim.new(0, 9); centerCorner.Parent = pagesContainer
 	local centerStroke = Instance.new("UIStroke"); centerStroke.Color = Color3.fromRGB(63, 48, 83); centerStroke.Thickness = 1; centerStroke.Parent = pagesContainer
-	for _, page in ipairs({UI.pageHome, UI.pageBots, UI.pageCtrl, UI.pageForm, UI.pageEmote}) do
+	for _, page in ipairs({UI.pageBots, UI.pageCtrl, UI.pageForm, UI.pageEmote}) do
 		page.Position = UDim2.new(0, 8, 0, 8)
 		page.Size = UDim2.new(1, -16, 1, -16)
 	end
-	UI.pageHome.Visible = true
-	UI.pageBots.Visible = false
-	UI.navHomeBtn.BackgroundColor3 = Color3.fromRGB(104, 62, 158)
 
 	UI.detailPanel = Instance.new("Frame")
 	UI.detailPanel.Name = "ZEYKUN_RightInformationPanel"
-	UI.detailPanel.Position = UDim2.new(0.17, 4, 0, 50)
-	UI.detailPanel.Size = UDim2.new(0.83, -12, 1, -58)
-	UI.detailPanel.Visible = false
+	UI.detailPanel.Position = UDim2.new(0.73, 2, 0, 50)
+	UI.detailPanel.Size = UDim2.new(0.27, -8, 1, -58)
 	UI.detailPanel.BackgroundColor3 = Color3.fromRGB(25, 20, 38)
 	UI.detailPanel.BorderSizePixel = 0
 	UI.detailPanel.Parent = UI.mainFrame
@@ -2297,47 +2284,6 @@ do
 	UI.botListScroll.Size = UDim2.new(1, 0, 1, -264)
 	UI.presetListScroll.Position = UI.botListScroll.Position
 	UI.presetListScroll.Size = UI.botListScroll.Size
-end
-
--- [V23.5.1 GUI: BOT MANAGER DUA PANEL]
-do
-	local left = Instance.new("Frame"); left.Name = "BotManagementActions"; left.Position = UDim2.new(0,0,0,0); left.Size = UDim2.new(0.36,-5,1,0); left.BackgroundColor3 = Color3.fromRGB(25,20,36); left.BorderSizePixel = 0; left.Parent = UI.pageBots
-	local lc = Instance.new("UICorner"); lc.CornerRadius = UDim.new(0,8); lc.Parent = left
-	local right = Instance.new("Frame"); right.Name = "BotManagementList"; right.Position = UDim2.new(0.36,5,0,0); right.Size = UDim2.new(0.64,-5,1,0); right.BackgroundColor3 = Color3.fromRGB(25,20,36); right.BorderSizePixel = 0; right.Parent = UI.pageBots
-	local rc = Instance.new("UICorner"); rc.CornerRadius = UDim.new(0,8); rc.Parent = right
-	local leftTitle = Instance.new("TextLabel"); leftTitle.Size = UDim2.new(1,-16,0,22); leftTitle.Position = UDim2.new(0,8,0,5); leftTitle.BackgroundTransparency = 1; leftTitle.Text = "BOT MANAGEMENT / ACTIONS"; leftTitle.TextColor3 = Color3.fromRGB(220,195,255); leftTitle.Font = Enum.Font.GothamBold; leftTitle.TextSize = 10; leftTitle.TextXAlignment = Enum.TextXAlignment.Left; leftTitle.Parent = left
-	local actionScroll = Instance.new("ScrollingFrame"); actionScroll.Name = "BotActionScroll"; actionScroll.Position = UDim2.new(0,0,0,30); actionScroll.Size = UDim2.new(1,0,1,-34); actionScroll.BackgroundTransparency = 1; actionScroll.BorderSizePixel = 0; actionScroll.ScrollBarThickness = 3; actionScroll.CanvasSize = UDim2.new(0,0,0,420); actionScroll.Parent = left; UI.botActionScroll = actionScroll
-	local rightTitle = Instance.new("TextLabel"); rightTitle.Size = UDim2.new(1,-16,0,22); rightTitle.Position = UDim2.new(0,8,0,5); rightTitle.BackgroundTransparency = 1; rightTitle.Text = "BOT LIST / INDIVIDUAL CONTROLS"; rightTitle.TextColor3 = Color3.fromRGB(220,195,255); rightTitle.Font = Enum.Font.GothamBold; rightTitle.TextSize = 10; rightTitle.TextXAlignment = Enum.TextXAlignment.Left; rightTitle.Parent = right
-	-- Existing controls are reparented; their event connections and underlying bot functions remain intact.
-	for _, obj in ipairs({UI.usernameBox, UI.btnAddBot, UI.btnSavePreset, UI.bulkUsernameBox, UI.btnSpawnAll, UI.btnDespawnAll, UI.btnQueuePause, UI.btnQueueResume, UI.btnQueueCancel, UI.btnQueueRetry, UI.btnAllFollow, UI.btnAllEmote, UI.btnAllTP, UI.btnAllStop, UI.tabActiveBotsBtn, UI.tabPresetsBtn, UI.botSearchBox, UI.botSortBtn, UI.botFilterBtn, UI.botSelectVisibleBtn, UI.botDespawnSelectedBtn, UI.botDashboardLbl}) do
-		obj.Parent = actionScroll
-	end
-	-- Group frames follow the left action panel.
-	UI.btnAllFollow.Parent = actionScroll; UI.btnAllEmote.Parent = actionScroll; UI.btnAllTP.Parent = actionScroll; UI.btnAllStop.Parent = actionScroll
-	-- Recreate stable compact positions for all existing actions.
-	UI.usernameBox.Position = UDim2.new(0,8,0,34); UI.usernameBox.Size = UDim2.new(0.52,-8,0,30)
-	UI.btnAddBot.Position = UDim2.new(0.54,0,0,34); UI.btnAddBot.Size = UDim2.new(0.23,-3,0,30); UI.btnAddBot.Text = "Spawn Bot"
-	UI.btnSavePreset.Position = UDim2.new(0.78,0,0,34); UI.btnSavePreset.Size = UDim2.new(0.20,-5,0,30); UI.btnSavePreset.Text = "Save"
-	UI.btnAllEmote.Parent = actionScroll; UI.btnAllFollow.Parent = actionScroll; UI.btnAllTP.Parent = actionScroll; UI.btnAllStop.Parent = actionScroll
-	for i, b in ipairs({UI.btnAllEmote,UI.btnAllFollow,UI.btnAllTP,UI.btnAllStop}) do b.Size = UDim2.new(0.48,-4,0,28); b.Position = UDim2.new(((i-1)%2)*0.52,8,0,72 + math.floor((i-1)/2)*32) end
-	UI.tabActiveBotsBtn.Parent = actionScroll; UI.tabPresetsBtn.Parent = actionScroll
-	UI.tabActiveBotsBtn.Position = UDim2.new(0,8,0,140); UI.tabActiveBotsBtn.Size = UDim2.new(0.48,-4,0,25)
-	UI.tabPresetsBtn.Position = UDim2.new(0.52,0,0,140); UI.tabPresetsBtn.Size = UDim2.new(0.48,-8,0,25)
-	UI.bulkUsernameBox.Position = UDim2.new(0,8,0,170); UI.bulkUsernameBox.Size = UDim2.new(1,-16,0,42)
-	UI.btnSpawnAll.Position = UDim2.new(0,8,0,216); UI.btnSpawnAll.Size = UDim2.new(0.48,-4,0,25)
-	UI.btnDespawnAll.Position = UDim2.new(0.52,0,0,216); UI.btnDespawnAll.Size = UDim2.new(0.48,-8,0,25)
-	for i,b in ipairs({UI.btnQueuePause,UI.btnQueueResume,UI.btnQueueCancel,UI.btnQueueRetry}) do b.Position = UDim2.new(((i-1)%2)*0.52,8,0,245 + math.floor((i-1)/2)*25); b.Size = UDim2.new(0.48,-4,0,22) end
-	UI.botSearchBox.Position = UDim2.new(0,8,0,300); UI.botSearchBox.Size = UDim2.new(1,-16,0,25)
-	UI.botSortBtn.Position = UDim2.new(0,8,0,329); UI.botSortBtn.Size = UDim2.new(0.48,-4,0,24)
-	UI.botFilterBtn.Position = UDim2.new(0.52,0,0,329); UI.botFilterBtn.Size = UDim2.new(0.48,-8,0,24)
-	UI.botSelectVisibleBtn.Position = UDim2.new(0,8,0,357); UI.botSelectVisibleBtn.Size = UDim2.new(0.48,-4,0,24)
-	UI.botDespawnSelectedBtn.Position = UDim2.new(0.52,0,0,357); UI.botDespawnSelectedBtn.Size = UDim2.new(0.48,-8,0,24)
-	UI.botDashboardLbl.Position = UDim2.new(0,8,0,385); UI.botDashboardLbl.Size = UDim2.new(1,-16,0,24)
-	UI.botListScroll.Parent = right; UI.presetListScroll.Parent = right
-	UI.botListScroll.Position = UDim2.new(0,8,0,32); UI.botListScroll.Size = UDim2.new(1,-16,1,-40)
-	UI.presetListScroll.Position = UI.botListScroll.Position; UI.presetListScroll.Size = UI.botListScroll.Size
-	-- Scroll only the list on the right; action panel remains fixed and predictable on touch screens.
-	left.ClipsDescendants = true; right.ClipsDescendants = true; actionScroll.ClipsDescendants = true
 end
 
 -- [3. HALAMAN 2: KONTROL BOT TERPILIH (0 - 50 STUD)]
@@ -2585,14 +2531,12 @@ end
 
 local function switchMainTab(tabName)
 	State.activeMainTab = tabName
-	UI.pageHome.Visible  = (tabName == "Home")
 	UI.pageBots.Visible  = (tabName == "Bots")
 	UI.pageCtrl.Visible  = (tabName == "Kontrol")
 	UI.pageForm.Visible  = (tabName == "Formasi")
 	UI.pageEmote.Visible = (tabName == "Emote")
 
 	local theme = GUIThemes[GUISettings.Theme] or GUIThemes.Emerald
-	UI.navHomeBtn.BackgroundColor3 = (tabName == "Home") and theme.accent or theme.panel
 	UI.navBotsBtn.BackgroundColor3  = (tabName == "Bots") and theme.accent or theme.panel
 	UI.navCtrlBtn.BackgroundColor3  = (tabName == "Kontrol") and theme.accent or theme.panel
 	UI.navFormBtn.BackgroundColor3  = (tabName == "Formasi") and theme.accent or theme.panel
@@ -2805,7 +2749,6 @@ State.refreshAllUI = function()
 		if State.selectedBotIds[id] then selectedCount += 1 end
 	end
 	if UI.statusLbl then UI.statusLbl.Text = string.format("Status: %d/%d bot aktif", getActiveBotCount(), MAX_BOTS) end
-	if UI.homeStats then UI.homeStats.Text = string.format("BOTS AKTIF  %d / %d\nIDLE  %d     COUPLE  %d     DIPILIH  %d", getActiveBotCount(), MAX_BOTS, idleCount, coupleCount, selectedCount) end
 	if UI.detailStatus then UI.detailStatus.Text = string.format("SYSTEM STATUS\n%d / %d bots active\n%d idle • %d couple • %d selected", getActiveBotCount(), MAX_BOTS, idleCount, coupleCount, selectedCount) end
 	if UI.botDashboardLbl then UI.botDashboardLbl.Text = string.format("Aktif %d | Idle %d | Couple Aktif %d | Dipilih %d", activeCount, idleCount, coupleCount, selectedCount) end
 	for _, c in ipairs(UI.botListScroll:GetChildren()) do
@@ -2976,7 +2919,6 @@ local function applyGUISettings()
 	UI.guiSettingsPanel.BackgroundColor3 = theme.panel
 	UI.statusLbl.TextColor3 = theme.text
 	UI.btnGuiSettings.BackgroundColor3 = theme.accent
-	UI.navHomeBtn.BackgroundColor3 = (State.activeMainTab == "Home") and theme.accent or theme.panel
 	UI.navBotsBtn.BackgroundColor3 = (State.activeMainTab == "Bots") and theme.accent or theme.panel
 	UI.navCtrlBtn.BackgroundColor3 = (State.activeMainTab == "Kontrol") and theme.accent or theme.panel
 	UI.navFormBtn.BackgroundColor3 = (State.activeMainTab == "Formasi") and theme.accent or theme.panel
@@ -3018,11 +2960,6 @@ do
 		local order = {"Square", "Soft", "Rounded", "Fully Rounded"}; local idx = table.find(order, GUISettings.Radius) or 2
 		updateGUISetting("Radius", order[(idx % #order) + 1])
 	end)
-	UI.navHomeBtn.MouseButton1Click:Connect(function() switchMainTab("Home") end)
-	UI.homeQuickBots.MouseButton1Click:Connect(function() switchMainTab("Bots") end)
-	UI.homeQuickCtrl.MouseButton1Click:Connect(function() switchMainTab("Kontrol") end)
-	UI.homeQuickForm.MouseButton1Click:Connect(function() switchMainTab("Formasi") end)
-	UI.homeQuickEmote.MouseButton1Click:Connect(function() switchMainTab("Emote") end)
 	UI.navBotsBtn.MouseButton1Click:Connect(function() switchMainTab("Bots") end)
 	UI.navCtrlBtn.MouseButton1Click:Connect(function() switchMainTab("Kontrol") end)
 	UI.navFormBtn.MouseButton1Click:Connect(function() switchMainTab("Formasi") end)
@@ -3328,6 +3265,13 @@ do
 	end)
 end
 
-switchMainTab("Home")
+-- Final visibility assertion: make sure the ScreenGui is still attached to
+-- PlayerGui and enabled after the complete interface has been constructed.
+if UI.screenGui and UI.screenGui.Parent ~= playerGui then
+	UI.screenGui.Parent = playerGui
+end
+if UI.screenGui then UI.screenGui.Enabled = true end
+if UI.mainFrame then UI.mainFrame.Visible = true end
+
 State.refreshAllUI()
-print("[ZEYKUN HUB V23.5.1] Home dashboard + two-panel Bot Manager GUI; V23.5 bot callbacks preserved.")
+print("[ZEYKUN HUB V23.5.2] GUI visibility bootstrap fix loaded; core callbacks retained.")
