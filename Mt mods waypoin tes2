@@ -1,5 +1,5 @@
 -- =================================================================
--- MULTI-BOT AVATAR SPAWNER V22.3 (FIXED - PART 1/6)
+-- MULTI-BOT AVATAR SPAWNER V22.4 (FIXED - PART 1/6)
 -- Tempel Part 1, 2, 3, 4, 5, dan 6 berurutan menjadi 1 file
 -- =================================================================
 
@@ -41,6 +41,8 @@ local State = {
 	currentPlayerEmoteTrack = nil,
 	currentPlayerEmoteId = "",
 	resolvedAnimCache = {},
+	playerGhostParts = {},
+	playerGhostActive = false,
 	selectedPresetNames = {},
 	spawnAllRunning = false,
 	activeCouplePreset = nil,
@@ -217,6 +219,56 @@ local CoupleEmoteDatabase = {
 		DefaultDist = 2.7,
 		DefaultY = 0,
 		DefaultYaw = 180
+	},
+	-- New matching duo catalog pairs. Catalog presence does not guarantee in-game permission.
+	{
+		Name = "11. Sweet Hug (Hug 1 & 2)", PlayerCatalogId = "100520939312983", BotCatalogId = "138152564692510",
+		DefaultPos = "Depan", DefaultDist = 1.6, DefaultY = 0, DefaultYaw = 180
+	},
+	{
+		Name = "12. Be Held / Hold Up",
+		PlayerCatalogId = "77471103218450", BotCatalogId = "88218391669557",
+		DefaultPos = "Depan", DefaultDist = 1.5, DefaultY = 0.2, DefaultYaw = 180
+	},
+	{
+		Name = "13. Matching Hug",
+		PlayerCatalogId = "83878498166514", BotCatalogId = "74526858335866",
+		DefaultPos = "Depan", DefaultDist = 1.6, DefaultY = 0, DefaultYaw = 180
+	},
+	{
+		Name = "14. Cute Hugging Duo",
+		PlayerCatalogId = "113620451845823", BotCatalogId = "127277575294636",
+		DefaultPos = "Depan", DefaultDist = 1.5, DefaultY = 0, DefaultYaw = 180
+	},
+	{
+		Name = "15. Side Lay / Petting Sit",
+		PlayerCatalogId = "104198764250976", BotCatalogId = "128366785402382",
+		DefaultPos = "Kiri", DefaultDist = 1.4, DefaultY = 0, DefaultYaw = 90
+	},
+	{
+		Name = "16. Side Hug Sit",
+		PlayerCatalogId = "105924535818386", BotCatalogId = "94003618808439",
+		DefaultPos = "Kiri", DefaultDist = 1.5, DefaultY = 0, DefaultYaw = 90
+	},
+	{
+		Name = "17. Duo Hug (Player 1 & 2)",
+		PlayerCatalogId = "121966388920366", BotCatalogId = "117809766156557",
+		DefaultPos = "Depan", DefaultDist = 1.6, DefaultY = 0, DefaultYaw = 180
+	},
+	{
+		Name = "18. Human Chair Duo",
+		PlayerCatalogId = "106335782099463", BotCatalogId = "127468226923482",
+		DefaultPos = "Depan", DefaultDist = 1.1, DefaultY = 0.3, DefaultYaw = 180
+	},
+	{
+		Name = "19. Matching Carried Duo",
+		PlayerCatalogId = "87974533604178", BotCatalogId = "110404011929013",
+		DefaultPos = "Depan", DefaultDist = 1.4, DefaultY = 0.4, DefaultYaw = 180
+	},
+	{
+		Name = "20. Spin Around With A Friend (Viral Matching)",
+		PlayerCatalogId = "70617440339521", BotCatalogId = "70617440339521",
+		DefaultPos = "Kanan", DefaultDist = 2.0, DefaultY = 0, DefaultYaw = 0
 	}
 }
 
@@ -256,14 +308,21 @@ local EmoteDatabase = {
 		{ Name = "✌️ Peace Sign Pose", Id = "rbxassetid://4841405708" },
 		{ Name = "🙌 Hands Up Pose", Id = "rbxassetid://4841407203" },
 		{ Name = "🛡️ Guard Stance", Id = "rbxassetid://656117400" },
-		{ Name = "✨ Idol Pose", Id = "rbxassetid://4049037604" }
+		{ Name = "✨ Idol Pose", Id = "rbxassetid://4049037604" },
+		-- Additional documented R15-migrated social emotes / pose actions.
+		{ Name = "👋 Wave (R15)", Id = "rbxassetid://12521004586" },
+		{ Name = "👉 Point (R15)", Id = "rbxassetid://12521007694" },
+		{ Name = "😂 Laugh (R15)", Id = "rbxassetid://12521018724" },
+		{ Name = "🎉 Cheer (R15)", Id = "rbxassetid://12521021991" },
+		{ Name = "🪑 Sit (R15)", Id = "rbxassetid://12520993168" },
+		{ Name = "🕺 Dance Idle (R15)", Id = "rbxassetid://12521009666" }
 	},
 	Dance = {},
 	Scanned = {}
 }
 
 -- =================================================================
--- MULTI-BOT AVATAR SPAWNER V22.3 (FIXED - PART 2/6)
+-- MULTI-BOT AVATAR SPAWNER V22.4 (FIXED - PART 2/6)
 -- Tempel langsung di bawah baris terakhir Part 1/6
 -- =================================================================
 
@@ -305,17 +364,11 @@ EmoteDatabase.Dance = {
 	{ Name = "🔥 Electro Shuffle", Id = "rbxassetid://13001889394" },
 	{ Name = "🔥 Victory Dance", Id = "rbxassetid://14352343065" },
 	{ Name = "🔥 Freestyle Flow", Id = "rbxassetid://14548619594" },
-	{ Name = "🔥 Beat Drop", Id = "rbxassetid://15609995579" },
-	{ Name = "🔥 Chill Sway", Id = "rbxassetid://16553163212" },
-	{ Name = "🔥 Finale Dance", Id = "rbxassetid://17360699557" },
 	-- UGC catalog emote IDs: catalog-listed; playback still depends on game/executor permissions.
 	{ Name = "🧸 Low Cortisol Pookie Bear", Id = "rbxassetid://126680028271116" },
 	{ Name = "🌿 Low Cortisol Normal", Id = "rbxassetid://74477507917814" },
 	{ Name = "💃 Shuffling", Id = "rbxassetid://115925652377890" },
 	-- Additional distinct classic emote animations (publicly documented IDs).
-	{ Name = "🪩 Old Town Road", Id = "rbxassetid://5937560570" },
-	{ Name = "🪨 Top Rock", Id = "rbxassetid://3361276673" },
-	{ Name = "🎶 Saturday Dance", Id = "rbxassetid://7422807549" }
 }
 
 -- [7 PRESET FORMASI FOLLOW & EMOTE]
@@ -599,8 +652,33 @@ local function setBotGroundCollision(botData)
 	end
 end
 
+-- Couple Ghost: temporarily disable collisions on the local character and restore exact prior values.
+local function setPlayerCoupleGhost(enable)
+	local char = player.Character
+	if enable then
+		if State.playerGhostActive then return end
+		State.playerGhostActive = true
+		table.clear(State.playerGhostParts)
+		if char then
+			for _, obj in ipairs(char:GetDescendants()) do
+				if obj:IsA("BasePart") then
+					State.playerGhostParts[obj] = obj.CanCollide
+					obj.CanCollide = false
+				end
+			end
+		end
+	else
+		for part, oldValue in pairs(State.playerGhostParts) do
+			if part and part.Parent then part.CanCollide = oldValue end
+		end
+		table.clear(State.playerGhostParts)
+		State.playerGhostActive = false
+	end
+end
+
+
 -- =================================================================
--- MULTI-BOT AVATAR SPAWNER V22.3 (FIXED - PART 3/6)
+-- MULTI-BOT AVATAR SPAWNER V22.4 (FIXED - PART 3/6)
 -- Tempel langsung di bawah baris terakhir Part 2/6
 -- =================================================================
 
@@ -681,7 +759,7 @@ local function playPlayerEmote(animId, statusCallback)
 		end
 	else
 		if statusCallback then
-			statusCallback("Animasi dibatasi map ini, coba yang lain / Scan Map", Color3.fromRGB(255, 110, 110))
+			statusCallback("Gagal memuat ID animasi / izin map membatasi. Coba ID lain atau Scan Map.", Color3.fromRGB(255, 110, 110))
 		end
 	end
 end
@@ -900,7 +978,7 @@ local function updateBotLocomotionAnim(botData, horizSpeed, vertVel, inAir)
 	end
 end
 -- =================================================================
--- MULTI-BOT AVATAR SPAWNER V22.3 (FIXED - PART 4/6)
+-- MULTI-BOT AVATAR SPAWNER V22.4 (FIXED - PART 4/6)
 -- Tempel langsung di bawah baris terakhir Part 3/6
 -- =================================================================
 
@@ -930,6 +1008,8 @@ local function stopBotModes(botData)
 
 	if State.activeCoupleBotId == botData.Id then
 		State.activeCoupleBotId = nil
+		State.activeCouplePreset = nil
+		setPlayerCoupleGhost(false)
 	end
 
 	if botData.Model and botData.Model.Parent then
@@ -1122,6 +1202,10 @@ local function playCoupleEmoteWithBot(couplePreset, targetBot, statusCallback)
 		local botAnimId = resolveEmoteAnimationId(couplePreset.BotCatalogId)
 
 		State.groupCarryActive = false
+		if State.activeCoupleBotId and State.activeCoupleBotId ~= targetBot.Id then
+			local previousCoupleBot = State.Bots[State.activeCoupleBotId]
+			if previousCoupleBot then stopBotModes(previousCoupleBot) end
+		end
 		stopBotModes(targetBot)
 		targetBot.Mode = "SoloEmote"
 		targetBot.SoloEmoteId = botAnimId
@@ -1136,7 +1220,8 @@ local function playCoupleEmoteWithBot(couplePreset, targetBot, statusCallback)
 
 		local botRoot = targetBot.Model:FindFirstChild("HumanoidRootPart")
 		local botHum = targetBot.Model:FindFirstChildOfClass("Humanoid")
-		setBotGroundCollision(targetBot)
+		setBotNoCollision(targetBot)
+		setPlayerCoupleGhost(true)
 		if botRoot then
 			botRoot.Anchored = false
 			botRoot.AssemblyLinearVelocity = Vector3.zero
@@ -1751,7 +1836,7 @@ player.CharacterAdded:Connect(function(newChar)
 end)
 
 -- =================================================================
--- MULTI-BOT AVATAR SPAWNER V22.3 (FIXED - PART 5/6)
+-- MULTI-BOT AVATAR SPAWNER V22.4 (FIXED - PART 5/6)
 -- Tempel langsung di bawah baris terakhir Part 4/6
 -- =================================================================
 
@@ -1851,7 +1936,7 @@ do
 	titleLbl.Size = UDim2.new(1, -40, 1, 0)
 	titleLbl.Position = UDim2.new(0, 10, 0, 0)
 	titleLbl.BackgroundTransparency = 1
-	titleLbl.Text = "Multi-Bot V22.2 (Couple Pro)"
+	titleLbl.Text = "Multi-Bot V22.4 (Couple Ghost)"
 	titleLbl.TextColor3 = Color3.fromRGB(255, 255, 255)
 	titleLbl.Font = Enum.Font.GothamBold
 	titleLbl.TextSize = 12
@@ -2080,9 +2165,9 @@ do
 	UI.eTabBar.BackgroundTransparency = 1
 	UI.eTabBar.Parent = UI.pageEmote
 
-	UI.tabCoupleBtn = createBtn(UI.eTabBar, "💑 Couple", Color3.fromRGB(210, 75, 135), UDim2.new(0.24, 0, 1, 0), UDim2.new(0, 0, 0, 0), 9)
-	UI.tabPoseBtn   = createBtn(UI.eTabBar, "Pose", Color3.fromRGB(48, 54, 68), UDim2.new(0.24, 0, 1, 0), UDim2.new(0.253, 0, 0, 0), 9)
-	UI.tabDanceBtn  = createBtn(UI.eTabBar, "Dance", Color3.fromRGB(48, 54, 68), UDim2.new(0.24, 0, 1, 0), UDim2.new(0.506, 0, 0, 0), 9)
+	UI.tabCoupleBtn = createBtn(UI.eTabBar, "💑 Couple (20)", Color3.fromRGB(210, 75, 135), UDim2.new(0.24, 0, 1, 0), UDim2.new(0, 0, 0, 0), 9)
+	UI.tabPoseBtn   = createBtn(UI.eTabBar, "Pose (40)", Color3.fromRGB(48, 54, 68), UDim2.new(0.24, 0, 1, 0), UDim2.new(0.253, 0, 0, 0), 9)
+	UI.tabDanceBtn  = createBtn(UI.eTabBar, "Dance (40)", Color3.fromRGB(48, 54, 68), UDim2.new(0.24, 0, 1, 0), UDim2.new(0.506, 0, 0, 0), 9)
 	UI.tabScanBtn   = createBtn(UI.eTabBar, "🔍 Scan", Color3.fromRGB(48, 54, 68), UDim2.new(0.24, 0, 1, 0), UDim2.new(0.76, 0, 0, 0), 9)
 
 	UI.coupleAdjustPanel = Instance.new("Frame")
@@ -2206,7 +2291,7 @@ do
 end
 
 -- =================================================================
--- MULTI-BOT AVATAR SPAWNER V22.3 (FIXED - PART 6/6 - PENUTUP)
+-- MULTI-BOT AVATAR SPAWNER V22.4 (FIXED - PART 6/6 - PENUTUP)
 -- Tempel langsung di bawah baris terakhir Part 5/6
 -- =================================================================
 
@@ -2335,13 +2420,13 @@ local function refreshEmoteList()
 		btn.TextXAlignment = Enum.TextXAlignment.Left
 		btn.MouseButton1Click:Connect(function()
 			if State.emoteTargetMode == "Self" then
-				playPlayerEmote(item.Id, setStatus)
+				playPlayerEmote(resolveEmoteAnimationId(item.Id), setStatus)
 			else
 				if not selBot or not selBot.Model or not selBot.Model.Parent then
 					setStatus("Pilih & Spawn bot dulu di tab Bots!", Color3.fromRGB(255, 110, 110))
 					return
 				end
-				setBotSoloEmote(selBot, item.Id, item.Name, setStatus)
+				setBotSoloEmote(selBot, resolveEmoteAnimationId(item.Id), item.Name, setStatus)
 			end
 			refreshEmoteList()
 		end)
@@ -2748,7 +2833,9 @@ do
 	UI.btnStopEmote.MouseButton1Click:Connect(function()
 		if State.activeEmoteTab == "Couple" then
 			stopPlayerEmote()
+			setPlayerCoupleGhost(false)
 			State.activeCouplePreset = nil
+			State.activeCoupleBotId = nil
 			for _, b in pairs(State.Bots) do
 				if b.Mode == "SoloEmote" then
 					stopBotModes(b)
