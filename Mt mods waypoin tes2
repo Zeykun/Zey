@@ -69,7 +69,7 @@ do
 		label.Size = UDim2.new(1, -16, 1, -8)
 		label.Position = UDim2.new(0, 8, 0, 4)
 		label.Font = Enum.Font.GothamBold
-		label.Text = "ZEYKUN HUB V23.5.6\nMemuat antarmuka..."
+		label.Text = "ZEYKUN HUB V23.5.7\nMemuat antarmuka..."
 		label.TextColor3 = Color3.fromRGB(245, 235, 255)
 		label.TextSize = 13
 		label.TextWrapped = true
@@ -2029,9 +2029,10 @@ do
 
 	UI.mainFrame = Instance.new("Frame")
 	UI.mainFrame.Name = "ZEYKUN_HUB_MainWindow"
-	UI.mainFrame.Size = UDim2.new(0.85, 0, 0.85, 0)
-	UI.mainFrame.Position = UDim2.new(0.075, 0, 0.075, 0)
-	UI.mainFrame.BackgroundColor3 = Color3.fromRGB(15, 18, 20)
+	-- V23.5.7 visual shell: wider desktop-like layout, compact height, purple neon palette.
+	UI.mainFrame.Size = UDim2.new(0.90, 0, 0.86, 0)
+	UI.mainFrame.Position = UDim2.new(0.05, 0, 0.07, 0)
+	UI.mainFrame.BackgroundColor3 = Color3.fromRGB(12, 13, 19)
 	UI.mainFrame.BorderSizePixel = 0
 	UI.mainFrame.Parent = UI.screenGui
 
@@ -2040,13 +2041,13 @@ do
 	mCorner.Parent = UI.mainFrame
 
 	local mStroke = Instance.new("UIStroke")
-	mStroke.Color = Color3.fromRGB(133, 83, 190)
+	mStroke.Color = Color3.fromRGB(145, 86, 225)
 	mStroke.Thickness = 1.5
 	mStroke.Parent = UI.mainFrame
 
 	local topBar = Instance.new("Frame")
-	topBar.Size = UDim2.new(1, 0, 0, 30)
-	topBar.BackgroundColor3 = Color3.fromRGB(39, 25, 57)
+	topBar.Size = UDim2.new(1, 0, 0, 40)
+	topBar.BackgroundColor3 = Color3.fromRGB(35, 20, 55)
 	topBar.BorderSizePixel = 0
 	topBar.Parent = UI.mainFrame
 	local tCorner = Instance.new("UICorner")
@@ -2060,17 +2061,17 @@ do
 	titleLbl.Text = "ZEYKUN HUB  |  MULTI BOT AVATAR SPAWNER  |  V23.5"
 	titleLbl.TextColor3 = Color3.fromRGB(255, 255, 255)
 	titleLbl.Font = Enum.Font.GothamBold
-	titleLbl.TextSize = 10
+	titleLbl.TextSize = 12
 	titleLbl.TextXAlignment = Enum.TextXAlignment.Left
 	titleLbl.Parent = topBar
 
-	UI.btnClose = createBtn(topBar, "X", Color3.fromRGB(190, 55, 55), UDim2.new(0, 24, 0, 22), UDim2.new(1, -28, 0, 4), 11)
-	UI.btnGuiSettings = createBtn(topBar, "⚙", Color3.fromRGB(45, 145, 95), UDim2.new(0, 24, 0, 22), UDim2.new(1, -56, 0, 4), 12)
+	UI.btnClose = createBtn(topBar, "X", Color3.fromRGB(190, 55, 55), UDim2.new(0, 30, 0, 30), UDim2.new(1, -36, 0, 5), 12)
+	UI.btnGuiSettings = createBtn(topBar, "⚙", Color3.fromRGB(45, 145, 95), UDim2.new(0, 30, 0, 30), UDim2.new(1, -72, 0, 5), 14)
 	makeDraggable(UI.mainFrame, topBar)
 
 	UI.statusLbl = Instance.new("TextLabel")
 	UI.statusLbl.Size = UDim2.new(1, -16, 0, 16)
-	UI.statusLbl.Position = UDim2.new(0, 8, 0, 32)
+	UI.statusLbl.Position = UDim2.new(0, 150, 0, 43)
 	UI.statusLbl.BackgroundTransparency = 1
 	UI.statusLbl.Text = "Status: Siap | 0/30 bot"
 	UI.statusLbl.TextColor3 = Color3.fromRGB(165, 185, 210)
@@ -2079,39 +2080,41 @@ do
 	UI.statusLbl.TextXAlignment = Enum.TextXAlignment.Left
 	UI.statusLbl.Parent = UI.mainFrame
 
-	-- V23 compact Android sidebar. Existing page callbacks remain unchanged.
+	-- V23.5.7 expanded sidebar. Existing callbacks and page widgets are preserved.
 	UI.sidebar = Instance.new("Frame")
 	UI.sidebar.Name = "NavigationSidebar"
-	UI.sidebar.Size = UDim2.new(0, 38, 1, -58)
-	UI.sidebar.Position = UDim2.new(0, 6, 0, 50)
-	UI.sidebar.BackgroundColor3 = Color3.fromRGB(22, 29, 27)
+	UI.sidebar.Size = UDim2.new(0, 132, 1, -70)
+	UI.sidebar.Position = UDim2.new(0, 8, 0, 62)
+	UI.sidebar.BackgroundColor3 = Color3.fromRGB(22, 19, 31)
 	UI.sidebar.BorderSizePixel = 0
 	UI.sidebar.Parent = UI.mainFrame
-	local sideCorner = Instance.new("UICorner"); sideCorner.CornerRadius = UDim.new(0, 7); sideCorner.Parent = UI.sidebar
-	UI.sidebarExpanded = false
-	UI.navExpandBtn = createBtn(UI.sidebar, "☰", Color3.fromRGB(48, 65, 57), UDim2.new(1, -4, 0, 30), UDim2.new(0, 2, 0, 3), 13)
-	UI.navBotsBtn  = createBtn(UI.sidebar, "🤖", Color3.fromRGB(45, 125, 210), UDim2.new(1, -4, 0, 38), UDim2.new(0, 2, 0, 39), 16)
-	UI.navCtrlBtn  = createBtn(UI.sidebar, "🎮", Color3.fromRGB(40, 46, 58), UDim2.new(1, -4, 0, 38), UDim2.new(0, 2, 0, 81), 16)
-	UI.navFormBtn  = createBtn(UI.sidebar, "🧭", Color3.fromRGB(40, 46, 58), UDim2.new(1, -4, 0, 38), UDim2.new(0, 2, 0, 123), 16)
-	UI.navEmoteBtn = createBtn(UI.sidebar, "💞", Color3.fromRGB(40, 46, 58), UDim2.new(1, -4, 0, 38), UDim2.new(0, 2, 0, 165), 16)
+	local sideCorner = Instance.new("UICorner"); sideCorner.CornerRadius = UDim.new(0, 10); sideCorner.Parent = UI.sidebar
+	local sideStroke = Instance.new("UIStroke"); sideStroke.Color = Color3.fromRGB(65, 43, 91); sideStroke.Thickness = 1; sideStroke.Parent = UI.sidebar
+	UI.sidebarExpanded = true
+	UI.navExpandBtn = createBtn(UI.sidebar, "☰  NAVIGASI", Color3.fromRGB(48, 35, 68), UDim2.new(1, -12, 0, 34), UDim2.new(0, 6, 0, 7), 10)
+	UI.navBotsBtn  = createBtn(UI.sidebar, "🤖  Bot Manager", Color3.fromRGB(112, 67, 178), UDim2.new(1, -12, 0, 42), UDim2.new(0, 6, 0, 49), 11)
+	UI.navCtrlBtn  = createBtn(UI.sidebar, "🎮  Control", Color3.fromRGB(39, 36, 51), UDim2.new(1, -12, 0, 42), UDim2.new(0, 6, 0, 96), 11)
+	UI.navFormBtn  = createBtn(UI.sidebar, "🧭  Formation", Color3.fromRGB(39, 36, 51), UDim2.new(1, -12, 0, 42), UDim2.new(0, 6, 0, 143), 11)
+	UI.navEmoteBtn = createBtn(UI.sidebar, "💞  Emote Library", Color3.fromRGB(39, 36, 51), UDim2.new(1, -12, 0, 42), UDim2.new(0, 6, 0, 190), 11)
 	UI.navExpandBtn.MouseButton1Click:Connect(function()
 		UI.sidebarExpanded = not UI.sidebarExpanded
-		local width = UI.sidebarExpanded and 94 or 38
-		UI.sidebar.Size = UDim2.new(0, width, 1, -58)
-		UI.navBotsBtn.Text = UI.sidebarExpanded and "🤖 Bot Manager" or "🤖"
-		UI.navCtrlBtn.Text = UI.sidebarExpanded and "🎮 Kontrol" or "🎮"
-		UI.navFormBtn.Text = UI.sidebarExpanded and "🧭 Formasi" or "🧭"
-		UI.navEmoteBtn.Text = UI.sidebarExpanded and "💞 Emote" or "💞"
-		for _, b in ipairs({UI.navBotsBtn, UI.navCtrlBtn, UI.navFormBtn, UI.navEmoteBtn}) do b.TextSize = UI.sidebarExpanded and 10 or 16 end
+		local width = UI.sidebarExpanded and 132 or 48
+		UI.sidebar.Size = UDim2.new(0, width, 1, -70)
+		UI.navExpandBtn.Text = UI.sidebarExpanded and "☰  NAVIGASI" or "☰"
+		UI.navBotsBtn.Text = UI.sidebarExpanded and "🤖  Bot Manager" or "🤖"
+		UI.navCtrlBtn.Text = UI.sidebarExpanded and "🎮  Control" or "🎮"
+		UI.navFormBtn.Text = UI.sidebarExpanded and "🧭  Formation" or "🧭"
+		UI.navEmoteBtn.Text = UI.sidebarExpanded and "💞  Emote Library" or "💞"
+		for _, b in ipairs({UI.navExpandBtn, UI.navBotsBtn, UI.navCtrlBtn, UI.navFormBtn, UI.navEmoteBtn}) do b.TextSize = UI.sidebarExpanded and 10 or 16 end
 		if UI.pagesContainer then
-			UI.pagesContainer.Position = UDim2.new(0, width + 12, 0, 50)
-			UI.pagesContainer.Size = UDim2.new(1, -(width + 19), 1, -58)
+			UI.pagesContainer.Position = UDim2.new(0, width + 16, 0, 62)
+			UI.pagesContainer.Size = UDim2.new(1, -(width + 24), 1, -70)
 		end
 	end)
 
 	local pagesContainer = Instance.new("Frame")
-	pagesContainer.Size = UDim2.new(1, -57, 1, -58)
-	pagesContainer.Position = UDim2.new(0, 50, 0, 50)
+	pagesContainer.Size = UDim2.new(1, -156, 1, -70)
+	pagesContainer.Position = UDim2.new(0, 148, 0, 62)
 	pagesContainer.BackgroundTransparency = 1
 	pagesContainer.Parent = UI.mainFrame
 	UI.pagesContainer = pagesContainer
@@ -3255,4 +3258,4 @@ do
 		_G.ZEYKUN_EARLY_BOOTSTRAP = nil
 	end
 end
-print("[ZEYKUN HUB V23.5.6] Early GUI bootstrap + original V23.5 interface initialized.")
+print("[ZEYKUN HUB V23.5.7] Early GUI bootstrap + redesigned purple sidebar initialized.")
