@@ -1,5 +1,5 @@
 -- =================================================================
--- MULTI-BOT AVATAR SPAWNER V22.4 (FIXED - PART 1/6)
+-- MULTI-BOT AVATAR SPAWNER V22.5 (COUPLE FRONT/BACK + FOLLOW LOCK - PART 1/6)
 -- Tempel Part 1, 2, 3, 4, 5, dan 6 berurutan menjadi 1 file
 -- =================================================================
 
@@ -322,7 +322,7 @@ local EmoteDatabase = {
 }
 
 -- =================================================================
--- MULTI-BOT AVATAR SPAWNER V22.4 (FIXED - PART 2/6)
+-- MULTI-BOT AVATAR SPAWNER V22.5 (COUPLE FRONT/BACK + FOLLOW LOCK - PART 2/6)
 -- Tempel langsung di bawah baris terakhir Part 1/6
 -- =================================================================
 
@@ -678,7 +678,7 @@ end
 
 
 -- =================================================================
--- MULTI-BOT AVATAR SPAWNER V22.4 (FIXED - PART 3/6)
+-- MULTI-BOT AVATAR SPAWNER V22.5 (COUPLE FRONT/BACK + FOLLOW LOCK - PART 3/6)
 -- Tempel langsung di bawah baris terakhir Part 2/6
 -- =================================================================
 
@@ -978,7 +978,7 @@ local function updateBotLocomotionAnim(botData, horizSpeed, vertVel, inAir)
 	end
 end
 -- =================================================================
--- MULTI-BOT AVATAR SPAWNER V22.4 (FIXED - PART 4/6)
+-- MULTI-BOT AVATAR SPAWNER V22.5 (COUPLE FRONT/BACK + FOLLOW LOCK - PART 4/6)
 -- Tempel langsung di bawah baris terakhir Part 3/6
 -- =================================================================
 
@@ -1017,8 +1017,9 @@ local function stopBotModes(botData)
 		local botHum = botData.Model:FindFirstChildOfClass("Humanoid")
 		setBotGroundCollision(botData)
 		if botRoot then
-			botRoot.Anchored = false
+			botRoot.Anchored = true
 			botRoot.AssemblyLinearVelocity = Vector3.zero
+			botRoot.AssemblyAngularVelocity = Vector3.zero
 		end
 		if botHum then
 			botHum.Sit = false
@@ -1132,25 +1133,35 @@ local function setGroupCarryMode(enable, statusCallback)
 	end
 end
 
-local function computeCoupleOffsetCFrame()
+-- Build the target in WORLD space from the player's flattened forward/right axes.
+-- Front and Back therefore stay on the same line even when the player turns or walks.
+local function computeCoupleTargetRootCFrame(playerRoot)
+	if not playerRoot then return nil end
 	local d = math.clamp(State.coupleDistStud or 2.5, 0.0, 10.0)
 	local posType = State.couplePosMode
 	if posType == "Default" then
 		posType = (State.activeCouplePreset and State.activeCouplePreset.DefaultPos) or "Depan"
 	end
 
-	local yOff = State.coupleHeightY or 0
-	local yawDeg = State.coupleYawDeg or 0
-
+	local look = playerRoot.CFrame.LookVector
+	local forward = Vector3.new(look.X, 0, look.Z)
+	if forward.Magnitude < 0.001 then forward = Vector3.new(0, 0, -1) else forward = forward.Unit end
+	local right = Vector3.new(-forward.Z, 0, forward.X)
+	local offset
 	if posType == "Kiri" then
-		return CFrame.new(-d, yOff, 0) * CFrame.Angles(0, math.rad(yawDeg), 0)
+		offset = -right * d
 	elseif posType == "Kanan" then
-		return CFrame.new(d, yOff, 0) * CFrame.Angles(0, math.rad(yawDeg), 0)
+		offset = right * d
 	elseif posType == "Belakang" then
-		return CFrame.new(0, yOff, d) * CFrame.Angles(0, math.rad(yawDeg), 0)
-	else
-		return CFrame.new(0, yOff, -d) * CFrame.Angles(0, math.rad(yawDeg), 0)
+		offset = forward * d
+	else -- Depan
+		offset = -forward * d
 	end
+
+	local targetPos = playerRoot.Position + offset + Vector3.new(0, State.coupleHeightY or 0, 0)
+	local yawDeg = State.coupleYawDeg or 0
+	local base = CFrame.lookAt(targetPos, targetPos + forward)
+	return base * CFrame.Angles(0, math.rad(yawDeg), 0)
 end
 
 -- Place the bot by its HumanoidRootPart, not by the model pivot.
@@ -1159,7 +1170,8 @@ local function pivotCoupleBotAtRoot(botData, playerRoot)
 	if not botData or not botData.Model or not playerRoot then return false end
 	local botRoot = botData.Model:FindFirstChild("HumanoidRootPart")
 	if not botRoot then return false end
-	local targetRootCFrame = playerRoot.CFrame * computeCoupleOffsetCFrame()
+	local targetRootCFrame = computeCoupleTargetRootCFrame(playerRoot)
+	if not targetRootCFrame then return false end
 	local modelPivot = botData.Model:GetPivot()
 	local rootLocalCFrame = modelPivot:ToObjectSpace(botRoot.CFrame)
 	botData.Model:PivotTo(targetRootCFrame * rootLocalCFrame:Inverse())
@@ -1223,8 +1235,9 @@ local function playCoupleEmoteWithBot(couplePreset, targetBot, statusCallback)
 		setBotNoCollision(targetBot)
 		setPlayerCoupleGhost(true)
 		if botRoot then
-			botRoot.Anchored = false
+			botRoot.Anchored = true
 			botRoot.AssemblyLinearVelocity = Vector3.zero
+			botRoot.AssemblyAngularVelocity = Vector3.zero
 		end
 		if botHum then
 			botHum.Sit = false
@@ -1673,7 +1686,9 @@ RunService.RenderStepped:Connect(function(dt)
 	if not myRoot or not myHum then return end
 
 	if State.currentPlayerEmoteTrack and State.currentPlayerEmoteTrack.IsPlaying then
-		if myHum.MoveDirection.Magnitude > 0.1 or myHum.FloorMaterial == Enum.Material.Air then
+		-- Couple emote must remain active while the player walks/jumps to adjust position.
+		local coupleIsActive = State.activeCoupleBotId ~= nil and State.activeCouplePreset ~= nil
+		if not coupleIsActive and (myHum.MoveDirection.Magnitude > 0.1 or myHum.FloorMaterial == Enum.Material.Air) then
 			stopPlayerEmote()
 		end
 	end
@@ -1710,7 +1725,18 @@ RunService.RenderStepped:Connect(function(dt)
 				local slot = getBotFormationSlot(botData)
 				local targetSpeed = botData.SyncPlayerSpeed and myHum.WalkSpeed or botData.CustomWalkSpeed
 
-				if botData.Mode == "SoloEmote" and botData.SoloEmoteId ~= "" then
+				if State.activeCoupleBotId == botData.Id and State.activeCouplePreset then
+					-- Couple behaves like Carry: lock the bot root to the selected relative position
+					-- every frame while leaving both emote tracks untouched.
+					botRoot.Anchored = true
+					pivotCoupleBotAtRoot(botData, myRoot)
+					local coupleAnimId = botData.SoloEmoteId
+					local coupleTrack = coupleAnimId ~= "" and botData.SyncedTracks[coupleAnimId] or nil
+					if coupleAnimId ~= "" and (botData.CurrentSyncedId ~= coupleAnimId or not coupleTrack or not coupleTrack.IsPlaying) then
+						playSyncedEmoteById(botData, coupleAnimId, 1, nil, true)
+					end
+
+				elseif botData.Mode == "SoloEmote" and botData.SoloEmoteId ~= "" then
 					local activeTrack = botData.SyncedTracks[botData.SoloEmoteId]
 					if botData.CurrentSyncedId ~= botData.SoloEmoteId or not activeTrack or not activeTrack.IsPlaying then
 						playSyncedEmoteById(botData, botData.SoloEmoteId, 1, nil, true)
@@ -1836,7 +1862,7 @@ player.CharacterAdded:Connect(function(newChar)
 end)
 
 -- =================================================================
--- MULTI-BOT AVATAR SPAWNER V22.4 (FIXED - PART 5/6)
+-- MULTI-BOT AVATAR SPAWNER V22.5 (COUPLE FRONT/BACK + FOLLOW LOCK - PART 5/6)
 -- Tempel langsung di bawah baris terakhir Part 4/6
 -- =================================================================
 
@@ -1936,7 +1962,7 @@ do
 	titleLbl.Size = UDim2.new(1, -40, 1, 0)
 	titleLbl.Position = UDim2.new(0, 10, 0, 0)
 	titleLbl.BackgroundTransparency = 1
-	titleLbl.Text = "Multi-Bot V22.4 (Couple Ghost)"
+	titleLbl.Text = "Multi-Bot V22.5 (Couple Lock)"
 	titleLbl.TextColor3 = Color3.fromRGB(255, 255, 255)
 	titleLbl.Font = Enum.Font.GothamBold
 	titleLbl.TextSize = 12
@@ -2291,7 +2317,7 @@ do
 end
 
 -- =================================================================
--- MULTI-BOT AVATAR SPAWNER V22.4 (FIXED - PART 6/6 - PENUTUP)
+-- MULTI-BOT AVATAR SPAWNER V22.5 (COUPLE FRONT/BACK + FOLLOW LOCK - PART 6/6 - PENUTUP)
 -- Tempel langsung di bawah baris terakhir Part 5/6
 -- =================================================================
 
