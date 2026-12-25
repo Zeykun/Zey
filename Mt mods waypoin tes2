@@ -1,107 +1,131 @@
 
---==================================================
--- ZEYKUN CINEMATIC V1.0
--- Standalone Cinematic Prototype
--- R6 / R15 | Procedural Animation
---==================================================
+--========================================================
+-- ZEYKUN CINEMATIC V1.1
+-- LA LA LA / PI PI PI TREND
+-- Standalone Local Cinematic
+-- R6 + R15 | Android Friendly
+--========================================================
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local CoreGui = game:GetService("CoreGui")
+local TweenService = game:GetService("TweenService")
 
 local Player = Players.LocalPlayer
 local Camera = workspace.CurrentCamera
 
-local VERSION = "1.0"
-
---==================================================
--- CONFIGURATION
---==================================================
-
+local VERSION = "1.1"
 local DURATION = 16.5
-local ORIGINAL_FOV = Camera.FieldOfView
+local RENDER_NAME = "ZEYKUN_CINEMATIC_RENDER"
 
--- Isi dengan Roblox Audio ID jika sudah tersedia.
-local MUSIC_ID = ""
+--========================================================
+-- STATE
+--========================================================
 
-local running = false
-local renderConnection
-local startTime = 0
+local Running = false
+local Character
+local Humanoid
+local Root
+local Head
 
-local oldCameraType
-local oldCameraSubject
-local oldFOV
+local Joints = {}
+local TextObjects = {}
+local FiredEvents = {}
 
-local character
-local humanoid
-local root
-local head
+local StartTime = 0
+local LastCameraCF
 
-local jointData = {}
-local activeTexts = {}
-local firedEvents = {}
+local OldCameraType
+local OldCameraSubject
+local OldFOV
 
-local gui
+local GUI
+local MainFrame
+local StatusLabel
 
---==================================================
--- GUI
---==================================================
+--========================================================
+-- GUI CLEANUP
+--========================================================
 
-pcall(function()
-    local old = (gethui and gethui() or CoreGui)
-        :FindFirstChild("ZEYKUN_CINEMATIC_V1")
-
-    if old then old:Destroy() end
-end)
-
-local guiParent = CoreGui
+local GUIParent = CoreGui
 
 pcall(function()
     if gethui then
-        guiParent = gethui()
+        GUIParent = gethui()
     end
 end)
 
-gui = Instance.new("ScreenGui")
-gui.Name = "ZEYKUN_CINEMATIC_V1"
-gui.ResetOnSpawn = false
-gui.Parent = guiParent
+pcall(function()
+    local old = GUIParent:FindFirstChild(
+        "ZEYKUN_CINEMATIC_V1"
+    )
 
-local panel = Instance.new("Frame")
-panel.Size = UDim2.fromOffset(245, 105)
-panel.Position = UDim2.new(0.5, -122, 0.82, 0)
-panel.BackgroundColor3 = Color3.fromRGB(13, 11, 20)
-panel.BorderSizePixel = 0
-panel.Parent = gui
+    if old then
+        old:Destroy()
+    end
+end)
 
-Instance.new("UICorner", panel).CornerRadius =
-    UDim.new(0, 12)
+--========================================================
+-- GUI CREATION
+--========================================================
 
-local stroke = Instance.new("UIStroke")
-stroke.Color = Color3.fromRGB(170, 85, 255)
-stroke.Thickness = 1.5
-stroke.Parent = panel
+GUI = Instance.new("ScreenGui")
+GUI.Name = "ZEYKUN_CINEMATIC_V1"
+GUI.ResetOnSpawn = false
+GUI.IgnoreGuiInset = true
+GUI.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+GUI.Parent = GUIParent
 
-local title = Instance.new("TextLabel")
-title.Size = UDim2.new(1, 0, 0, 35)
-title.BackgroundTransparency = 1
-title.Text = "ZEYKUN CINEMATIC V" .. VERSION
-title.TextColor3 = Color3.fromRGB(210, 175, 255)
-title.Font = Enum.Font.GothamBold
-title.TextSize = 13
-title.Parent = panel
+MainFrame = Instance.new("Frame")
+MainFrame.Name = "Main"
+MainFrame.Size = UDim2.fromOffset(238, 104)
+MainFrame.AnchorPoint = Vector2.new(0.5, 1)
+MainFrame.Position = UDim2.new(0.5, 0, 0.88, 0)
+MainFrame.BackgroundColor3 = Color3.fromRGB(13, 11, 19)
+MainFrame.BorderSizePixel = 0
+MainFrame.Parent = GUI
 
-local function makeButton(name, position, color)
+Instance.new("UICorner", MainFrame).CornerRadius =
+    UDim.new(0, 13)
+
+local FrameStroke = Instance.new("UIStroke")
+FrameStroke.Color = Color3.fromRGB(155, 80, 255)
+FrameStroke.Thickness = 1.7
+FrameStroke.Parent = MainFrame
+
+local Title = Instance.new("TextLabel")
+Title.Size = UDim2.new(1, 0, 0, 30)
+Title.Position = UDim2.fromOffset(0, 5)
+Title.BackgroundTransparency = 1
+Title.Text = "ZEYKUN CINEMATIC V" .. VERSION
+Title.TextColor3 = Color3.fromRGB(220, 190, 255)
+Title.Font = Enum.Font.GothamBold
+Title.TextSize = 13
+Title.Parent = MainFrame
+
+StatusLabel = Instance.new("TextLabel")
+StatusLabel.Size = UDim2.new(1, 0, 0, 15)
+StatusLabel.Position = UDim2.fromOffset(0, 30)
+StatusLabel.BackgroundTransparency = 1
+StatusLabel.Text = "READY"
+StatusLabel.TextColor3 = Color3.fromRGB(150, 145, 165)
+StatusLabel.Font = Enum.Font.Gotham
+StatusLabel.TextSize = 10
+StatusLabel.Parent = MainFrame
+
+local function CreateButton(name, position, color)
+
     local button = Instance.new("TextButton")
-    button.Size = UDim2.fromOffset(105, 42)
+    button.Size = UDim2.fromOffset(102, 39)
     button.Position = position
     button.BackgroundColor3 = color
+    button.BorderSizePixel = 0
     button.Text = name
     button.TextColor3 = Color3.new(1, 1, 1)
-    button.TextSize = 14
     button.Font = Enum.Font.GothamBold
-    button.BorderSizePixel = 0
-    button.Parent = panel
+    button.TextSize = 13
+    button.AutoButtonColor = true
+    button.Parent = MainFrame
 
     Instance.new("UICorner", button).CornerRadius =
         UDim.new(0, 8)
@@ -109,396 +133,578 @@ local function makeButton(name, position, color)
     return button
 end
 
-local playButton = makeButton(
-    "PLAY",
-    UDim2.fromOffset(12, 50),
-    Color3.fromRGB(105, 45, 175)
+local PlayButton = CreateButton(
+    "▶ PLAY",
+    UDim2.fromOffset(13, 55),
+    Color3.fromRGB(105, 48, 180)
 )
 
-local stopButton = makeButton(
-    "STOP",
-    UDim2.fromOffset(128, 50),
-    Color3.fromRGB(65, 40, 65)
+local StopButton = CreateButton(
+    "■ STOP",
+    UDim2.fromOffset(123, 55),
+    Color3.fromRGB(65, 38, 72)
 )
 
---==================================================
--- CHARACTER / JOINT SETUP
---==================================================
+--========================================================
+-- CHARACTER SETUP
+--========================================================
 
-local function setupCharacter()
-    character = Player.Character or Player.CharacterAdded:Wait()
+local function FindJoint(names)
 
-    humanoid = character:WaitForChild("Humanoid")
-    root = character:WaitForChild("HumanoidRootPart")
-    head = character:WaitForChild("Head")
+    for _, obj in ipairs(Character:GetDescendants()) do
 
-    jointData = {}
+        if obj:IsA("Motor6D") then
 
-    local wanted = {
-        ["RootJoint"] = true,
-        ["Waist"] = true,
-        ["Neck"] = true,
-        ["Left Shoulder"] = true,
-        ["Right Shoulder"] = true,
-        ["LeftShoulder"] = true,
-        ["RightShoulder"] = true,
-        ["Left Hip"] = true,
-        ["Right Hip"] = true,
-        ["LeftHip"] = true,
-        ["RightHip"] = true,
-    }
+            for _, name in ipairs(names) do
 
-    for _, obj in ipairs(character:GetDescendants()) do
-        if obj:IsA("Motor6D") and wanted[obj.Name] then
-            jointData[obj.Name] = {
-                joint = obj,
-                original = obj.Transform
-            }
+                if obj.Name == name then
+                    return obj
+                end
+
+            end
+
         end
+
     end
+
+    return nil
 end
 
-local function setPose(name, x, y, z)
-    local data = jointData[name]
-    if not data or not data.joint.Parent then return end
+local function SetupCharacter()
 
-    data.joint.Transform =
-        data.original * CFrame.Angles(x, y, z)
-end
+    Character = Player.Character or
+        Player.CharacterAdded:Wait()
 
-local function resetPose()
-    for _, data in pairs(jointData) do
-        if data.joint.Parent then
-            data.joint.Transform = data.original
-        end
+    Humanoid = Character:WaitForChild("Humanoid")
+    Root = Character:WaitForChild("HumanoidRootPart")
+    Head = Character:WaitForChild("Head")
+
+    Joints = {}
+
+    Joints.Root = FindJoint({"RootJoint"})
+    Joints.Waist = FindJoint({"Waist"})
+    Joints.Neck = FindJoint({"Neck"})
+
+    Joints.LeftArm = FindJoint({
+        "Left Shoulder",
+        "LeftShoulder"
+    })
+
+    Joints.RightArm = FindJoint({
+        "Right Shoulder",
+        "RightShoulder"
+    })
+
+    Joints.LeftHip = FindJoint({
+        "Left Hip",
+        "LeftHip"
+    })
+
+    Joints.RightHip = FindJoint({
+        "Right Hip",
+        "RightHip"
+    })
+
+    if not Joints.Root then
+        error("RootJoint tidak ditemukan")
     end
+
 end
 
---==================================================
--- 3D TEXT SYSTEM
---==================================================
+--========================================================
+-- PROCEDURAL DANCE ENGINE
+--========================================================
 
-local function createText(text, color, offset, rotation, duration)
-    if not head or not head.Parent then return end
+local function RotateJoint(name, x, y, z)
+
+    local joint = Joints[name]
+
+    if not joint or not joint.Parent then
+        return
+    end
+
+    local offset = CFrame.Angles(
+        math.rad(x),
+        math.rad(y),
+        math.rad(z)
+    )
+
+    -- Animator sudah memperbarui Transform
+    -- sebelum RenderPriority.Character + 1.
+    joint.Transform = joint.Transform * offset
+
+end
+
+local function AnimateDance(t)
+
+    local beat = math.sin(t * 5.3)
+    local slow = math.sin(t * 2.65)
+    local fast = math.sin(t * 8.0)
+
+    local bounce = math.abs(math.sin(t * 5.3))
+
+    -- BODY
+    RotateJoint(
+        "Root",
+        3 * beat,
+        5 * slow,
+        8 * slow
+    )
+
+    RotateJoint(
+        "Waist",
+        4 * beat,
+        6 * slow,
+        9 * slow
+    )
+
+    -- HEAD
+    RotateJoint(
+        "Neck",
+        5 * fast,
+        12 * slow,
+        11 * beat
+    )
+
+    -- LEFT ARM
+    RotateJoint(
+        "LeftArm",
+        20 * beat,
+        0,
+        -25 + 20 * slow
+    )
+
+    -- RIGHT ARM
+    RotateJoint(
+        "RightArm",
+        -20 * beat,
+        0,
+        25 - 20 * slow
+    )
+
+    -- LEGS
+    RotateJoint(
+        "LeftHip",
+        9 * beat + bounce * 3,
+        0,
+        5 * slow
+    )
+
+    RotateJoint(
+        "RightHip",
+        -9 * beat - bounce * 3,
+        0,
+        -5 * slow
+    )
+
+end
+
+--========================================================
+-- TEXT / EMOJI CREATION
+--========================================================
+
+local function CreateText(
+    text,
+    color,
+    angle,
+    height,
+    duration,
+    size
+)
+
+    if not Head or not Head.Parent then
+        return
+    end
 
     local billboard = Instance.new("BillboardGui")
+
     billboard.Name = "ZEYKUN_CINE_TEXT"
-    billboard.Adornee = head
-    billboard.Size = UDim2.fromOffset(170, 75)
-    billboard.StudsOffsetWorldSpace = offset
+    billboard.Adornee = Head
+    billboard.Size = UDim2.fromOffset(size or 145, 65)
     billboard.AlwaysOnTop = true
-    billboard.Parent = gui
+    billboard.LightInfluence = 0
+    billboard.Parent = GUIParent
 
     local label = Instance.new("TextLabel")
+
     label.Size = UDim2.fromScale(1, 1)
     label.BackgroundTransparency = 1
     label.Text = text
     label.TextColor3 = color
     label.TextStrokeColor3 = Color3.fromRGB(35, 20, 45)
     label.TextStrokeTransparency = 0.1
-    label.Font = Enum.Font.FredokaOne
+    label.TextTransparency = 1
+    label.Font = Enum.Font.GothamBlack
     label.TextScaled = true
-    label.Rotation = rotation
+    label.Rotation = math.random(-12, 12)
     label.Parent = billboard
 
     local scale = Instance.new("UIScale")
     scale.Scale = 0.05
     scale.Parent = label
 
-    table.insert(activeTexts, {
+    local item = {
         gui = billboard,
         label = label,
         scale = scale,
-        baseOffset = offset,
-        start = os.clock(),
+        angle = angle,
+        height = height,
         duration = duration,
-        rotation = rotation
-    })
+        start = os.clock(),
+        size = size or 145
+    }
+
+    table.insert(TextObjects, item)
+
 end
 
-local function clearTexts()
-    for _, item in ipairs(activeTexts) do
-        if item.gui then
-            item.gui:Destroy()
-        end
-    end
-
-    activeTexts = {}
-end
+--========================================================
+-- TEXT COLORS
+--========================================================
 
 local PINK = Color3.fromRGB(255, 105, 190)
-local BLUE = Color3.fromRGB(70, 175, 255)
-local ORANGE = Color3.fromRGB(255, 155, 45)
-local YELLOW = Color3.fromRGB(255, 220, 60)
+local BLUE = Color3.fromRGB(65, 175, 255)
+local ORANGE = Color3.fromRGB(255, 155, 50)
+local YELLOW = Color3.fromRGB(255, 225, 60)
 local RED = Color3.fromRGB(255, 65, 65)
 
---==================================================
+--========================================================
 -- CINEMATIC TIMELINE
---==================================================
+--========================================================
 
-local events = {
-    {0.3, "💛", YELLOW, Vector3.new(-3, 2.5, 0), -15, 2.0},
+local Timeline = {
 
-    {3.0, "💢", RED, Vector3.new(-2.8, 2.2, 0), -15, 1.5},
-    {3.0, "LA", PINK, Vector3.new(3, 2, 0), 12, 1.5},
+    {0.3, "💛", YELLOW, 220, 2.2},
+    {1.5, "LA", PINK, 30, 1.5},
 
-    {4.5, "LA", PINK, Vector3.new(3.2, 1.5, 0), 8, 1.5},
-    {6.0, "LA", PINK, Vector3.new(-2.8, 1.3, 0), -12, 1.5},
-    {7.5, "LA", PINK, Vector3.new(3, 2.5, 0), 15, 1.5},
-    {9.0, "LA", PINK, Vector3.new(-3, 1.5, 0), -10, 1.3},
+    {3.0, "💢", RED, 300, 1.5},
+    {3.0, "LA", PINK, 90, 1.6},
 
-    {10.2, "💧", BLUE, Vector3.new(-3, 2.5, 0), -10, 2.0},
-    {10.5, "PI", BLUE, Vector3.new(2.8, 2.5, 0), 10, 1.5},
-    {11.8, "PI", BLUE, Vector3.new(3, 1.5, 0), -8, 1.5},
+    {4.5, "LA", PINK, 210, 1.5},
+    {6.0, "LA", PINK, 330, 1.5},
 
-    {13.0, "💛", YELLOW, Vector3.new(-3, 2.4, 0), -12, 2.0},
-    {13.2, "LA", ORANGE, Vector3.new(3, 2.5, 0), 12, 1.5},
-    {14.2, "LA", ORANGE, Vector3.new(-3, 1.5, 0), -10, 1.5},
-    {15.2, "LA", ORANGE, Vector3.new(3, 1.5, 0), 8, 1.2},
+    {7.5, "LA", PINK, 150, 1.5},
+    {9.0, "LA", PINK, 270, 1.5},
+
+    {10.0, "💧", BLUE, 180, 2.0},
+    {10.3, "PI", BLUE, 30, 1.5},
+    {11.7, "PI", BLUE, 250, 1.5},
+
+    {13.0, "💛", YELLOW, 180, 2.0},
+    {13.2, "LA", ORANGE, 60, 1.5},
+
+    {14.2, "LA", ORANGE, 240, 1.5},
+    {15.2, "LA", ORANGE, 120, 1.2},
+
 }
 
-local function processTimeline(t)
-    for index, event in ipairs(events) do
-        if t >= event[1] and not firedEvents[index] then
-            firedEvents[index] = true
+local function ProcessTimeline(t)
 
-            createText(
+    for index, event in ipairs(Timeline) do
+
+        if t >= event[1] and not FiredEvents[index] then
+
+            FiredEvents[index] = true
+
+            local angle = math.rad(event[4])
+
+            CreateText(
                 event[2],
                 event[3],
-                event[4],
+                angle,
+                2.3,
                 event[5],
-                event[6]
+                event[2] == "LA" or event[2] == "PI"
+                    and 140 or 100
             )
+
         end
+
     end
+
 end
 
---==================================================
--- PROCEDURAL CHARACTER ANIMATION
---==================================================
+--========================================================
+-- ORBIT TEXT ANIMATION
+--========================================================
 
-local function animateCharacter(t)
-    local beat = math.sin(t * 5.2)
-    local slow = math.sin(t * 2.6)
-    local fast = math.sin(t * 7.0)
+local function UpdateTexts()
 
-    -- Body sway
-    setPose("RootJoint",
-        math.rad(2 * beat),
-        math.rad(3 * slow),
-        math.rad(5 * slow)
-    )
-
-    setPose("Waist",
-        math.rad(3 * beat),
-        math.rad(4 * slow),
-        math.rad(6 * slow)
-    )
-
-    -- Head movement
-    setPose("Neck",
-        math.rad(3 * fast),
-        math.rad(8 * slow),
-        math.rad(9 * beat)
-    )
-
-    -- Arm movement
-    setPose("Left Shoulder",
-        math.rad(12 * beat),
-        0,
-        math.rad(-12 + 9 * slow)
-    )
-
-    setPose("Right Shoulder",
-        math.rad(-12 * beat),
-        0,
-        math.rad(12 - 9 * slow)
-    )
-
-    setPose("LeftShoulder",
-        math.rad(12 * beat),
-        0,
-        math.rad(-12 + 9 * slow)
-    )
-
-    setPose("RightShoulder",
-        math.rad(-12 * beat),
-        0,
-        math.rad(12 - 9 * slow)
-    )
-
-    -- Legs
-    setPose("Left Hip",
-        math.rad(3 * beat), 0, math.rad(2 * slow)
-    )
-
-    setPose("Right Hip",
-        math.rad(-3 * beat), 0, math.rad(-2 * slow)
-    )
-
-    setPose("LeftHip",
-        math.rad(3 * beat), 0, math.rad(2 * slow)
-    )
-
-    setPose("RightHip",
-        math.rad(-3 * beat), 0, math.rad(-2 * slow)
-    )
-end
-
---==================================================
--- TEXT ANIMATION UPDATE
---==================================================
-
-local function updateTexts()
     local now = os.clock()
 
-    for i = #activeTexts, 1, -1 do
-        local item = activeTexts[i]
+    for i = #TextObjects, 1, -1 do
+
+        local item = TextObjects[i]
+
         local age = now - item.start
         local progress = age / item.duration
 
         if progress >= 1 or not item.gui.Parent then
-            if item.gui then item.gui:Destroy() end
-            table.remove(activeTexts, i)
-        else
-            local popIn = math.clamp(age / 0.2, 0, 1)
-            local popOut = math.clamp((1 - progress) / 0.2, 0, 1)
 
-            item.scale.Scale =
-                math.min(1.2, popIn * 1.2) * popOut
+            item.gui:Destroy()
+            table.remove(TextObjects, i)
+
+        else
+
+            local fadeIn = math.clamp(age / 0.22, 0, 1)
+            local fadeOut = math.clamp(
+                (1 - progress) / 0.22,
+                0,
+                1
+            )
+
+            local scale = math.min(
+                1.15,
+                fadeIn * 1.15
+            ) * fadeOut
+
+            item.scale.Scale = scale
 
             item.label.TextTransparency =
-                1 - popOut
+                1 - fadeOut
 
             item.label.TextStrokeTransparency =
-                0.1 + (1 - popOut) * 0.9
+                0.1 + (1 - fadeOut) * 0.9
 
-            local bob = math.sin(age * 4) * 0.15
+            local orbitAngle =
+                item.angle + age * 1.15
 
-            item.gui.StudsOffsetWorldSpace =
-                item.baseOffset + Vector3.new(0, bob, 0)
+            local radius = 3.0
+
+            local localOffset = Vector3.new(
+                math.cos(orbitAngle) * radius,
+                item.height + math.sin(age * 4) * 0.25,
+                math.sin(orbitAngle) * radius
+            )
+
+            if Root and Root.Parent then
+
+                item.gui.StudsOffsetWorldSpace =
+                    Root.CFrame:VectorToWorldSpace(localOffset)
+
+            end
 
             item.label.Rotation =
-                item.rotation + math.sin(age * 3) * 5
+                math.sin(age * 3) * 9
+
         end
+
     end
+
 end
 
---==================================================
--- CAMERA SYSTEM
---==================================================
+--========================================================
+-- CINEMATIC CAMERA
+--========================================================
 
-local function updateCamera(t)
-    if not root or not root.Parent then return end
+local function UpdateCamera(t)
 
-    -- High-angle cinematic framing
-    local orbit = math.sin(t * 0.35) * 0.7
-    local zoom = math.sin(t * 0.8) * 0.4
+    if not Root or not Root.Parent then
+        return
+    end
 
-    local target = root.Position + Vector3.new(0, 2.5, 0)
+    local sway = math.sin(t * 0.45) * 0.65
+    local zoom = math.sin(t * 0.7) * 0.35
 
-    local offset = Vector3.new(
-        orbit,
-        10.5 + zoom,
-        14
+    local target =
+        Root.Position + Vector3.new(0, 2.4, 0)
+
+    local localCameraOffset = Vector3.new(
+        sway,
+        4.8 + zoom,
+        10.5
     )
 
-    local cameraPosition = root.Position + offset
+    local cameraPosition =
+        Root.CFrame:PointToWorldSpace(localCameraOffset)
 
-    Camera.CFrame = CFrame.lookAt(
+    local desired = CFrame.lookAt(
         cameraPosition,
         target
     )
 
-    Camera.FieldOfView =
-        48 + math.sin(t * 0.6) * 1.5
-end
-
---==================================================
--- STOP / CLEANUP
---==================================================
-
-local function stopCinematic()
-    running = false
-
-    if renderConnection then
-        renderConnection:Disconnect()
-        renderConnection = nil
+    if not LastCameraCF then
+        LastCameraCF = desired
     end
 
-    clearTexts()
-    resetPose()
+    LastCameraCF = LastCameraCF:Lerp(
+        desired,
+        0.09
+    )
+
+    Camera.CFrame = LastCameraCF
+    Camera.FieldOfView =
+        48 + math.sin(t * 0.65) * 1.5
+
+end
+
+--========================================================
+-- CLEANUP
+--========================================================
+
+local function ClearTexts()
+
+    for _, item in ipairs(TextObjects) do
+
+        if item.gui then
+            item.gui:Destroy()
+        end
+
+    end
+
+    TextObjects = {}
+
+end
+
+local function StopCinematic()
+
+    if not Running then
+        return
+    end
+
+    Running = false
+
+    pcall(function()
+
+        RunService:UnbindFromRenderStep(
+            RENDER_NAME
+        )
+
+    end)
+
+    ClearTexts()
 
     if Camera then
+
         Camera.CameraType =
-            oldCameraType or Enum.CameraType.Custom
+            OldCameraType or Enum.CameraType.Custom
 
         Camera.CameraSubject =
-            oldCameraSubject or humanoid
+            OldCameraSubject or Humanoid
 
         Camera.FieldOfView =
-            oldFOV or ORIGINAL_FOV
+            OldFOV or 70
+
     end
 
-    title.Text = "ZEYKUN CINEMATIC V" .. VERSION
+    LastCameraCF = nil
+    FiredEvents = {}
+
+    StatusLabel.Text = "READY"
+    StatusLabel.TextColor3 =
+        Color3.fromRGB(150, 145, 165)
+
 end
 
---==================================================
--- PLAY
---==================================================
+--========================================================
+-- PLAY CINEMATIC
+--========================================================
 
-local function playCinematic()
-    if running then return end
+local function PlayCinematic()
+
+    if Running then
+        return
+    end
 
     local success, err = pcall(function()
-        setupCharacter()
 
-        oldCameraType = Camera.CameraType
-        oldCameraSubject = Camera.CameraSubject
-        oldFOV = Camera.FieldOfView
+        SetupCharacter()
 
-        clearTexts()
-        firedEvents = {}
+        OldCameraType = Camera.CameraType
+        OldCameraSubject = Camera.CameraSubject
+        OldFOV = Camera.FieldOfView
 
-        running = true
-        startTime = os.clock()
+        ClearTexts()
 
-        Camera.CameraType = Enum.CameraType.Scriptable
+        FiredEvents = {}
+        LastCameraCF = nil
 
-        title.Text = "CINEMATIC PLAYING"
+        Running = true
+        StartTime = os.clock()
 
-        renderConnection = RunService.RenderStepped:Connect(function()
-            if not running then return end
+        Camera.CameraType =
+            Enum.CameraType.Scriptable
 
-            local t = os.clock() - startTime
+        StatusLabel.Text = "CINEMATIC PLAYING"
+        StatusLabel.TextColor3 =
+            Color3.fromRGB(170, 110, 255)
 
-            if t >= DURATION then
-                stopCinematic()
-                return
+        RunService:BindToRenderStep(
+            RENDER_NAME,
+            Enum.RenderPriority.Character.Value + 1,
+            function()
+
+                if not Running then
+                    return
+                end
+
+                local t = os.clock() - StartTime
+
+                if t >= DURATION then
+                    StopCinematic()
+                    return
+                end
+
+                if not Character or not Character.Parent
+                    or not Root or not Root.Parent then
+
+                    StopCinematic()
+                    return
+
+                end
+
+                AnimateDance(t)
+                UpdateCamera(t)
+                ProcessTimeline(t)
+                UpdateTexts()
+
             end
+        )
 
-            animateCharacter(t)
-            updateCamera(t)
-            processTimeline(t)
-            updateTexts()
-        end)
     end)
 
     if not success then
-        warn("[ZEYKUN CINEMATIC] " .. tostring(err))
-        stopCinematic()
+
+        warn(
+            "[ZEYKUN CINEMATIC ERROR] ",
+            tostring(err)
+        )
+
+        StopCinematic()
+
+        StatusLabel.Text = "ERROR - CHECK OUTPUT"
+        StatusLabel.TextColor3 = Color3.fromRGB(255, 80, 80)
+
     end
+
 end
 
---==================================================
--- BUTTON CONNECTIONS
---==================================================
+--========================================================
+-- BUTTONS
+--========================================================
 
-playButton.MouseButton1Click:Connect(playCinematic)
-stopButton.MouseButton1Click:Connect(stopCinematic)
+PlayButton.MouseButton1Click:Connect(
+    PlayCinematic
+)
 
---==================================================
--- END
---==================================================
+StopButton.MouseButton1Click:Connect(
+    StopCinematic
+)
 
-print("ZEYKUN CINEMATIC V" .. VERSION .. " Loaded")
+--========================================================
+-- RESPAWN PROTECTION
+--========================================================
+
+Player.CharacterAdded:Connect(function()
+
+    if Running then
+        StopCinematic()
+    end
+
+end)
+
+print("================================")
+print(" ZEYKUN CINEMATIC V" .. VERSION)
+print(" Standalone System Loaded")
+print(" R6 / R15")
+print("================================")
