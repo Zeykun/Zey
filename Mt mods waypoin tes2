@@ -1,4 +1,4 @@
--- ZEYKUN HUB V23.5.5 - GUI BASELINE RESTORE
+-- ZEYKUN MULTI-BOT AVATAR SPAWNER V23.2 - BOT MANAGER ADVANCED
 -- Baseline: ALPHA2_GUI (user-tested and confirmed working).
 -- Preserves the user-tested ALPHA2 core, Stage 2 Smart Ghost Mode, and Carry-Lock.
 -- V23.2 adds Bot Manager Dashboard counters, status filters, multi-select, and safe staged Despawn Selected.
@@ -28,6 +28,60 @@ local playerGui = player:WaitForChild("PlayerGui", 15)
 if playerGui then
 	local oldGui = playerGui:FindFirstChild("AvatarBotGUI")
 	if oldGui then oldGui:Destroy() end
+end
+
+-- [V23.5.6 EARLY GUI BOOTSTRAP]
+-- Dibuat lebih awal dan terisolasi agar kegagalan inisialisasi fitur berikutnya
+-- tidak mencegah indikator GUI tampil. GUI utama tetap dibuat oleh kode V23.5 asli.
+do
+	local bootstrapOk, bootstrapResult = pcall(function()
+		local bootstrapParent = playerGui
+		if not bootstrapParent and type(gethui) == "function" then
+			bootstrapParent = gethui()
+		end
+		if not bootstrapParent then
+			bootstrapParent = game:GetService("CoreGui")
+		end
+		local bootstrapGui = Instance.new("ScreenGui")
+		bootstrapGui.Name = "ZEYKUN_EARLY_BOOTSTRAP"
+		bootstrapGui.ResetOnSpawn = false
+		bootstrapGui.IgnoreGuiInset = true
+		bootstrapGui.DisplayOrder = 999999
+		bootstrapGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+		local panel = Instance.new("Frame")
+		panel.Name = "LoadingPanel"
+		panel.AnchorPoint = Vector2.new(0.5, 0.5)
+		panel.Position = UDim2.fromScale(0.5, 0.5)
+		panel.Size = UDim2.new(0, 260, 0, 64)
+		panel.BackgroundColor3 = Color3.fromRGB(20, 14, 30)
+		panel.BorderSizePixel = 0
+		panel.Parent = bootstrapGui
+		local corner = Instance.new("UICorner")
+		corner.CornerRadius = UDim.new(0, 10)
+		corner.Parent = panel
+		local stroke = Instance.new("UIStroke")
+		stroke.Color = Color3.fromRGB(166, 104, 235)
+		stroke.Thickness = 1.5
+		stroke.Parent = panel
+		local label = Instance.new("TextLabel")
+		label.Name = "LoadingText"
+		label.BackgroundTransparency = 1
+		label.Size = UDim2.new(1, -16, 1, -8)
+		label.Position = UDim2.new(0, 8, 0, 4)
+		label.Font = Enum.Font.GothamBold
+		label.Text = "ZEYKUN HUB V23.5.6\nMemuat antarmuka..."
+		label.TextColor3 = Color3.fromRGB(245, 235, 255)
+		label.TextSize = 13
+		label.TextWrapped = true
+		label.Parent = panel
+		bootstrapGui.Parent = bootstrapParent
+		return bootstrapGui
+	end)
+	if bootstrapOk then
+		_G.ZEYKUN_EARLY_BOOTSTRAP = bootstrapResult
+	else
+		warn("[ZEYKUN] Early GUI bootstrap failed: " .. tostring(bootstrapResult))
+	end
 end
 
 -- Safety: do not delete existing bot models during startup. A reload must not
@@ -2003,7 +2057,7 @@ do
 	titleLbl.Size = UDim2.new(1, -40, 1, 0)
 	titleLbl.Position = UDim2.new(0, 10, 0, 0)
 	titleLbl.BackgroundTransparency = 1
-	titleLbl.Text = "ZEYKUN HUB  |  MULTI BOT AVATAR SPAWNER  |  V23.5.5"
+	titleLbl.Text = "ZEYKUN HUB  |  MULTI BOT AVATAR SPAWNER  |  V23.5"
 	titleLbl.TextColor3 = Color3.fromRGB(255, 255, 255)
 	titleLbl.Font = Enum.Font.GothamBold
 	titleLbl.TextSize = 10
@@ -3194,4 +3248,11 @@ do
 end
 
 State.refreshAllUI()
-print("[ZEYKUN HUB V23.5.5] Known-working V23.5 GUI baseline restored; no layout/bootstrap changes.")
+do
+	local bootstrapGui = rawget(_G, "ZEYKUN_EARLY_BOOTSTRAP")
+	if bootstrapGui then
+		pcall(function() bootstrapGui:Destroy() end)
+		_G.ZEYKUN_EARLY_BOOTSTRAP = nil
+	end
+end
+print("[ZEYKUN HUB V23.5.6] Early GUI bootstrap + original V23.5 interface initialized.")
