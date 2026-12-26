@@ -1,8 +1,8 @@
 
 --========================================================
--- AVA FREE V1.3.1
--- FULL STANDALONE REBUILD
--- Roblox LocalScript
+-- AVA FREE V1.4 FULL
+-- Standalone LocalScript
+-- Baseline: V1.3.1
 --========================================================
 
 local Players = game:GetService("Players")
@@ -12,7 +12,7 @@ local HttpService = game:GetService("HttpService")
 local Player = Players.LocalPlayer
 local PlayerGui = Player:WaitForChild("PlayerGui")
 
-local OLD = PlayerGui:FindFirstChild("AvaFreeV131")
+local OLD = PlayerGui:FindFirstChild("AvaFreeV140")
 if OLD then OLD:Destroy() end
 
 --========================================================
@@ -37,62 +37,45 @@ local C = {
 
 local Categories = {
     Normal = {
-        "Blocky Streetwear",
-        "Dark Outfit",
-        "Casual Fit",
-        "Anime Style",
-        "Royal Fit",
-        "Black Hoodie",
-        "White Streetwear",
-        "Classic Cool",
-        "Urban Style",
-        "Cool Boy",
-        "Cool Girl",
-        "Elegant Fit"
+        "Blocky Streetwear","Dark Outfit","Casual Fit",
+        "Anime Style","Royal Fit","Black Hoodie",
+        "White Streetwear","Classic Cool","Urban Style",
+        "Cool Boy","Cool Girl","Elegant Fit"
     },
-
     Chibi = {
-        "Cute Chibi",
-        "Mini Hoodie",
-        "Pastel Style",
-        "Little Star",
-        "Kawaii",
-        "Tiny Angel"
+        "Cute Chibi","Mini Hoodie","Pastel Style",
+        "Little Star","Kawaii","Tiny Angel"
     },
-
     Zepeto = {
-        "Aesthetic Fit",
-        "Soft Fashion",
-        "Urban Fashion",
-        "Elegant Look",
-        "Daily Style"
+        "Aesthetic Fit","Soft Fashion","Urban Fashion",
+        "Elegant Look","Daily Style"
     },
-
     Couple = {
-        "Couple Black",
-        "Couple White",
-        "Matching Casual",
-        "Matching Dark",
-        "Cute Couple",
-        "Street Couple"
+        "Couple Black","Couple White","Matching Casual",
+        "Matching Dark","Cute Couple","Street Couple"
     }
 }
 
 local CustomItems = {}
 local Favorites = {}
+local History = {}
 
 local SelectedItem = nil
+local SelectedDescription = nil
+local OriginalDescription = nil
+
 local ActiveCategory = "Normal"
 local SearchText = ""
 local CurrentPage = "Library"
+local Busy = false
 
 --========================================================
--- GUI HELPERS
+-- HELPERS
 --========================================================
 
-local function Corner(obj, radius)
+local function Corner(obj,r)
     local x = Instance.new("UICorner")
-    x.CornerRadius = UDim.new(0,radius)
+    x.CornerRadius = UDim.new(0,r)
     x.Parent = obj
 end
 
@@ -135,7 +118,7 @@ local function Button(parent,text,pos,dim,filled,color)
     return x
 end
 
-local function TextBox(parent,placeholder,pos,dim,multiline)
+local function TextBox(parent,placeholder,pos,dim,multi)
     local x = Instance.new("TextBox")
     x.PlaceholderText = placeholder
     x.PlaceholderColor3 = C.MUTED
@@ -147,10 +130,10 @@ local function TextBox(parent,placeholder,pos,dim,multiline)
     x.Position = pos
     x.Size = dim
     x.ClearTextOnFocus = false
-    x.MultiLine = multiline or false
-    x.TextWrapped = multiline or false
+    x.MultiLine = multi or false
+    x.TextWrapped = multi or false
     x.TextXAlignment = Enum.TextXAlignment.Left
-    x.TextYAlignment = multiline and Enum.TextYAlignment.Top
+    x.TextYAlignment = multi and Enum.TextYAlignment.Top
         or Enum.TextYAlignment.Center
     x.Parent = parent
     Corner(x,9)
@@ -158,25 +141,41 @@ local function TextBox(parent,placeholder,pos,dim,multiline)
     return x
 end
 
+local function SetStatus(message)
+    Status.Text = tostring(message)
+end
+
+local function ClearFrames(list)
+    for _,v in ipairs(list:GetChildren()) do
+        if v.Name == "AvatarCard" then
+            v:Destroy()
+        end
+    end
+end
+
+local function SafeCall(fn)
+    local ok,result = pcall(fn)
+    if not ok then
+        warn("[AVA FREE]",result)
+    end
+    return ok,result
+end
+
 --========================================================
--- ROOT
+-- GUI ROOT
 --========================================================
 
 local Gui = Instance.new("ScreenGui")
-Gui.Name = "AvaFreeV131"
+Gui.Name = "AvaFreeV140"
 Gui.ResetOnSpawn = false
 Gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 Gui.Parent = PlayerGui
-
---========================================================
--- MAIN WINDOW
---========================================================
 
 local Main = Instance.new("Frame")
 Main.Name = "MainPanel"
 Main.AnchorPoint = Vector2.new(0.5,0.5)
 Main.Position = UDim2.fromScale(0.5,0.5)
-Main.Size = UDim2.fromScale(0.90,0.82)
+Main.Size = UDim2.fromScale(0.90,0.84)
 Main.BackgroundColor3 = C.BG
 Main.ClipsDescendants = true
 Main.Parent = Gui
@@ -184,8 +183,8 @@ Corner(Main,14)
 Stroke(Main,C.PURPLE,2)
 
 local SizeLimit = Instance.new("UISizeConstraint")
-SizeLimit.MinSize = Vector2.new(300,350)
-SizeLimit.MaxSize = Vector2.new(1000,720)
+SizeLimit.MinSize = Vector2.new(300,370)
+SizeLimit.MaxSize = Vector2.new(1000,760)
 SizeLimit.Parent = Main
 
 --========================================================
@@ -197,25 +196,19 @@ Header.Size = UDim2.new(1,0,0,55)
 Header.BackgroundColor3 = C.PANEL
 Header.Parent = Main
 
-Label(Header,"AVA FREE",22,
+Label(Header,"AVA FREE V1.4",22,
     UDim2.fromOffset(15,3),
     UDim2.new(0.6,0,0,28),C.WHITE,true)
 
-Label(Header,"STANDALONE TEST • V1.3.1",9,
+Label(Header,"AVATAR PREVIEW SYSTEM",9,
     UDim2.fromOffset(16,30),
     UDim2.new(0.7,0,0,15),C.MUTED)
 
 local Hide = Button(Header,"—",
-    UDim2.new(1,-83,0,10),
-    UDim2.fromOffset(32,32))
+    UDim2.new(1,-83,0,10),UDim2.fromOffset(32,32))
 
 local Close = Button(Header,"×",
-    UDim2.new(1,-43,0,10),
-    UDim2.fromOffset(32,32))
-
---========================================================
--- FLOATING ICON
---========================================================
+    UDim2.new(1,-43,0,10),UDim2.fromOffset(32,32))
 
 local Float = Instance.new("TextButton")
 Float.Name = "FloatingIcon"
@@ -256,7 +249,6 @@ local startPosition
 Header.InputBegan:Connect(function(input)
     if input.UserInputType == Enum.UserInputType.MouseButton1
     or input.UserInputType == Enum.UserInputType.Touch then
-
         dragging = true
         dragStart = input.Position
         startPosition = Main.Position
@@ -274,9 +266,7 @@ UIS.InputChanged:Connect(function(input)
         input.UserInputType == Enum.UserInputType.MouseMovement
         or input.UserInputType == Enum.UserInputType.Touch
     ) then
-
         local delta = input.Position - dragStart
-
         Main.Position = UDim2.new(
             startPosition.X.Scale,
             startPosition.X.Offset + delta.X,
@@ -298,25 +288,19 @@ Navigation.Parent = Main
 
 local NavLayout = Instance.new("UIListLayout")
 NavLayout.FillDirection = Enum.FillDirection.Horizontal
-NavLayout.Padding = UDim.new(0,6)
+NavLayout.Padding = UDim.new(0,5)
 NavLayout.Parent = Navigation
 
 local NavButtons = {}
 
 local NavNames = {
-    "Library",
-    "Favorites",
-    "Collection",
-    "Backup"
+    "Library","Favorites","Collection",
+    "Preview","History","Backup"
 }
-
---========================================================
--- PAGE CONTAINER
---========================================================
 
 local Pages = Instance.new("Frame")
 Pages.Position = UDim2.fromOffset(10,105)
-Pages.Size = UDim2.new(1,-20,1,-115)
+Pages.Size = UDim2.new(1,-20,1,-130)
 Pages.BackgroundTransparency = 1
 Pages.Parent = Main
 
@@ -333,6 +317,8 @@ end
 local LibraryPage = CreatePage("Library")
 local FavoritesPage = CreatePage("Favorites")
 local CollectionPage = CreatePage("Collection")
+local PreviewPage = CreatePage("Preview")
+local HistoryPage = CreatePage("History")
 local BackupPage = CreatePage("Backup")
 
 local function SetPage(name)
@@ -350,42 +336,67 @@ end
 
 for _,name in ipairs(NavNames) do
     local button = Button(
-        Navigation,
-        name,
-        UDim2.new(),
-        UDim2.new(0.25,-5,1,0),
-        false
+        Navigation,name,UDim2.new(),
+        UDim2.new(1/6,-5,1,0),false
     )
-
-    button.TextSize = 10
+    button.TextSize = 9
     NavButtons[name] = button
-
     button.MouseButton1Click:Connect(function()
         SetPage(name)
     end)
 end
 
---========================================================
--- STATUS
---========================================================
-
 local Status = Label(Main,
     "AVA FREE siap digunakan.",
     10,
-    UDim2.new(0,13,1,-14),
-    UDim2.new(1,-26,0,12),
+    UDim2.new(0,13,1,-17),
+    UDim2.new(1,-26,0,14),
     C.MUTED)
 
-local function SetStatus(message)
-    Status.Text = message
+--========================================================
+-- GRID SYSTEM
+--========================================================
+
+local function CreateGrid(parent,top)
+    local list = Instance.new("ScrollingFrame")
+    list.Position = UDim2.fromOffset(0,top)
+    list.Size = UDim2.new(1,0,1,-top)
+    list.BackgroundTransparency = 1
+    list.BorderSizePixel = 0
+    list.ScrollBarThickness = 4
+    list.ScrollBarImageColor3 = C.PURPLE
+    list.AutomaticCanvasSize = Enum.AutomaticSize.Y
+    list.CanvasSize = UDim2.new()
+    list.Parent = parent
+
+    local grid = Instance.new("UIGridLayout")
+    grid.CellPadding = UDim2.fromOffset(8,8)
+    grid.Parent = list
+
+    local function update()
+        local width = list.AbsoluteSize.X
+        local columns = width < 390 and 2
+            or width < 620 and 3 or 4
+
+        local cell = math.floor(
+            (width-(columns-1)*8-8)/columns
+        )
+
+        grid.FillDirectionMaxCells = columns
+        grid.CellSize = UDim2.fromOffset(cell,108)
+    end
+
+    list:GetPropertyChangedSignal("AbsoluteSize"):Connect(update)
+    task.defer(update)
+
+    return list,grid
 end
 
 --========================================================
--- CATEGORY TABS
+-- LIBRARY
 --========================================================
 
 local CategoriesFrame = Instance.new("ScrollingFrame")
-CategoriesFrame.Position = UDim2.fromOffset(0,0)
 CategoriesFrame.Size = UDim2.new(1,0,0,34)
 CategoriesFrame.BackgroundTransparency = 1
 CategoriesFrame.BorderSizePixel = 0
@@ -400,68 +411,34 @@ CategoryLayout.FillDirection = Enum.FillDirection.Horizontal
 CategoryLayout.Padding = UDim.new(0,5)
 CategoryLayout.Parent = CategoriesFrame
 
-local CategoryButtons = {}
-local ActiveCategory = "Normal"
-
 local CategoryNames = {
-    "Normal",
-    "Chibi",
-    "Zepeto",
-    "Couple",
-    "My Collection"
+    "Normal","Chibi","Zepeto","Couple","My Collection"
 }
 
---========================================================
--- SEARCH
---========================================================
+local CategoryButtons = {}
 
 local Search = TextBox(
-    LibraryPage,
-    "Cari nama avatar atau kode CAC...",
+    LibraryPage,"Cari nama atau kode CAC...",
     UDim2.fromOffset(0,42),
     UDim2.new(1,0,0,34)
 )
 
---========================================================
--- LIBRARY LIST
---========================================================
-
-local LibraryList = Instance.new("ScrollingFrame")
-LibraryList.Position = UDim2.fromOffset(0,84)
-LibraryList.Size = UDim2.new(1,0,1,-125)
-LibraryList.BackgroundTransparency = 1
-LibraryList.BorderSizePixel = 0
-LibraryList.ScrollBarThickness = 4
-LibraryList.ScrollBarImageColor3 = C.PURPLE
-LibraryList.AutomaticCanvasSize = Enum.AutomaticSize.Y
-LibraryList.CanvasSize = UDim2.new()
-LibraryList.Parent = LibraryPage
-
-local LibraryGrid = Instance.new("UIGridLayout")
-LibraryGrid.CellPadding = UDim2.fromOffset(8,8)
-LibraryGrid.Parent = LibraryList
-
---========================================================
--- CAC INPUT
---========================================================
+local LibraryList,LibraryGrid = CreateGrid(LibraryPage,84)
 
 local IDBox = TextBox(
-    LibraryPage,
-    "Masukkan kode Catalog Avatar Creator...",
-    UDim2.new(0,0,1,-36),
+    LibraryPage,"Masukkan kode CAC...",
+    UDim2.new(0,0,1,-37),
     UDim2.new(1,-91,0,34)
 )
 
 local AddButton = Button(
-    LibraryPage,
-    "ADD",
-    UDim2.new(1,-85,1,-36),
-    UDim2.fromOffset(85,34),
-    true
+    LibraryPage,"ADD",
+    UDim2.new(1,-85,1,-37),
+    UDim2.fromOffset(85,34),true
 )
 
 --========================================================
--- DETAIL PAGE
+-- COLLECTION DETAIL
 --========================================================
 
 Label(CollectionPage,"AVATAR DETAIL",17,
@@ -477,44 +454,117 @@ Corner(DetailCard,12)
 Stroke(DetailCard,C.PURPLE,1)
 
 local DetailName = Label(DetailCard,
-    "Belum ada avatar dipilih",
-    15,
+    "Belum ada avatar dipilih",15,
     UDim2.fromOffset(12,12),
     UDim2.new(1,-24,0,28),C.WHITE,true)
 
-local DetailCode = Label(DetailCard,
-    "Kode: -",
-    11,
+local DetailCode = Label(DetailCard,"Kode: -",11,
     UDim2.fromOffset(12,48),
     UDim2.new(1,-24,0,22),C.MUTED)
 
-local DetailType = Label(DetailCard,
-    "Kategori: -",
-    11,
+local DetailType = Label(DetailCard,"Kategori: -",11,
     UDim2.fromOffset(12,75),
     UDim2.new(1,-24,0,22),C.MUTED)
 
 local DetailInfo = Label(DetailCard,
-    "Preview outfit asli belum tersedia.",
-    10,
+    "Pilih avatar untuk melihat detail.",10,
     UDim2.fromOffset(12,108),
     UDim2.new(1,-24,0,35),C.MUTED)
 
 local DeleteButton = Button(
-    CollectionPage,
-    "HAPUS DARI KOLEKSI",
+    CollectionPage,"HAPUS",
     UDim2.new(0,5,0,208),
-    UDim2.new(0.5,-8,0,38),
-    false,
-    C.RED
+    UDim2.new(0.5,-8,0,38),false,C.RED
 )
 
 local DetailFavorite = Button(
-    CollectionPage,
-    "FAVORIT",
+    CollectionPage,"FAVORIT",
     UDim2.new(0.5,3,0,208),
-    UDim2.new(0.5,-8,0,38),
-    true
+    UDim2.new(0.5,-8,0,38),true
+)
+
+--========================================================
+-- FAVORITES
+--========================================================
+
+Label(FavoritesPage,"FAVORITE AVATARS",16,
+    UDim2.fromOffset(5,3),
+    UDim2.new(1,-10,0,25),C.WHITE,true)
+
+local FavoriteList,FavoriteGrid =
+    CreateGrid(FavoritesPage,34)
+
+--========================================================
+-- PREVIEW PAGE
+--========================================================
+
+Label(PreviewPage,"AVATAR PREVIEW",17,
+    UDim2.fromOffset(5,2),
+    UDim2.new(1,-10,0,25),C.WHITE,true)
+
+local UserIdBox = TextBox(
+    PreviewPage,"Masukkan Roblox User ID...",
+    UDim2.fromOffset(5,32),
+    UDim2.new(1,-100,0,35)
+)
+
+local LoadButton = Button(
+    PreviewPage,"LOAD",
+    UDim2.new(1,-90,0,32),
+    UDim2.fromOffset(85,35),true
+)
+
+local Viewport = Instance.new("ViewportFrame")
+Viewport.Position = UDim2.fromOffset(5,75)
+Viewport.Size = UDim2.new(1,-10,0.58,-5)
+Viewport.BackgroundColor3 = C.CARD
+Viewport.Parent = PreviewPage
+Corner(Viewport,12)
+Stroke(Viewport,C.PURPLE,1)
+
+local PreviewInfo = Label(
+    PreviewPage,
+    "Masukkan User ID untuk mengambil avatar.",
+    10,
+    UDim2.new(0,5,0.58,78),
+    UDim2.new(1,-10,0,35),
+    C.MUTED
+)
+
+local ApplyButton = Button(
+    PreviewPage,"APPLY TO PLAYER",
+    UDim2.new(0,5,1,-43),
+    UDim2.new(0.5,-8,0,37),true
+)
+
+local RestoreButton = Button(
+    PreviewPage,"RESTORE AVATAR",
+    UDim2.new(0.5,3,1,-43),
+    UDim2.new(0.5,-8,0,37),false
+)
+
+local PreviewWorld = Instance.new("WorldModel")
+PreviewWorld.Parent = Viewport
+
+local PreviewCamera = Instance.new("Camera")
+PreviewCamera.Parent = Viewport
+Viewport.CurrentCamera = PreviewCamera
+
+--========================================================
+-- HISTORY PAGE
+--========================================================
+
+Label(HistoryPage,"OUTFIT HISTORY",17,
+    UDim2.fromOffset(5,3),
+    UDim2.new(1,-10,0,25),C.WHITE,true)
+
+local HistoryList,HistoryGrid =
+    CreateGrid(HistoryPage,34)
+
+local ClearHistoryButton = Button(
+    HistoryPage,"CLEAR HISTORY",
+    UDim2.new(1,-125,0,2),
+    UDim2.fromOffset(120,27),false,C.RED
 )
 
 --========================================================
@@ -526,79 +576,46 @@ Label(BackupPage,"COLLECTION BACKUP",17,
     UDim2.new(1,-10,0,25),C.WHITE,true)
 
 Label(BackupPage,
-    "Ekspor koleksi menjadi JSON atau tempel backup untuk memulihkan data.",
+    "Export, Import, atau Merge data backup.",
     10,
     UDim2.fromOffset(5,31),
-    UDim2.new(1,-10,0,32),C.MUTED)
+    UDim2.new(1,-10,0,25),C.MUTED)
 
 local BackupBox = TextBox(
     BackupPage,
-    "Backup JSON akan muncul di sini. Untuk restore, tempel JSON di sini...",
-    UDim2.fromOffset(5,68),
-    UDim2.new(1,-10,1,-125),
-    true
+    "JSON backup...",
+    UDim2.fromOffset(5,62),
+    UDim2.new(1,-10,1,-120),true
 )
 
 BackupBox.TextYAlignment = Enum.TextYAlignment.Top
-BackupBox.TextXAlignment = Enum.TextXAlignment.Left
 
 local ExportButton = Button(
-    BackupPage,
-    "EXPORT",
+    BackupPage,"EXPORT",
     UDim2.new(0,5,1,-48),
-    UDim2.new(0.5,-8,0,38),
-    true
+    UDim2.new(1/3,-7,0,38),true
 )
 
 local ImportButton = Button(
-    BackupPage,
-    "IMPORT",
-    UDim2.new(0.5,3,1,-48),
-    UDim2.new(0.5,-8,0,38),
-    false
+    BackupPage,"REPLACE",
+    UDim2.new(1/3,2,1,-48),
+    UDim2.new(1/3,-7,0,38),false
 )
 
---========================================================
--- FAVORITES PAGE
---========================================================
-
-Label(FavoritesPage,"FAVORITE AVATARS",16,
-    UDim2.fromOffset(5,3),
-    UDim2.new(1,-10,0,25),C.WHITE,true)
-
-local FavoriteList = Instance.new("ScrollingFrame")
-FavoriteList.Position = UDim2.fromOffset(0,34)
-FavoriteList.Size = UDim2.new(1,0,1,-39)
-FavoriteList.BackgroundTransparency = 1
-FavoriteList.BorderSizePixel = 0
-FavoriteList.ScrollBarThickness = 4
-FavoriteList.ScrollBarImageColor3 = C.PURPLE
-FavoriteList.AutomaticCanvasSize = Enum.AutomaticSize.Y
-FavoriteList.CanvasSize = UDim2.new()
-FavoriteList.Parent = FavoritesPage
-
-local FavoriteGrid = Instance.new("UIGridLayout")
-FavoriteGrid.CellPadding = UDim2.fromOffset(8,8)
-FavoriteGrid.Parent = FavoriteList
+local MergeButton = Button(
+    BackupPage,"MERGE",
+    UDim2.new(2/3,1,1,-48),
+    UDim2.new(1/3,-7,0,38),false
+)
 
 --========================================================
 -- ITEM FUNCTIONS
 --========================================================
 
-local function GetItemCategory(item)
-    if item.custom then
-        return "My Collection"
-    end
+local function GetCategory(item)
+    if item.custom then return "My Collection" end
 
-    for category,names in pairs(Categories) do
-        for i,name in ipairs(names) do
-            if item.key == category.."_"..i then
-                return category
-            end
-        end
-    end
-
-    return "Unknown"
+    return item.category or "Unknown"
 end
 
 local function GetAllItems()
@@ -621,53 +638,41 @@ local function GetAllItems()
     return result
 end
 
-local function ClearList(list)
-    for _,child in ipairs(list:GetChildren()) do
-        if child.Name == "AvatarCard" then
-            child:Destroy()
+local RenderLibrary
+local RenderFavorites
+local RenderHistory
+
+--========================================================
+-- HISTORY
+--========================================================
+
+local function AddHistory(userId,name)
+    for i = #History,1,-1 do
+        if tostring(History[i].userId) == tostring(userId) then
+            table.remove(History,i)
         end
     end
-end
 
---========================================================
--- RESPONSIVE GRID
---========================================================
+    table.insert(History,1,{
+        userId = tostring(userId),
+        name = name or ("User "..tostring(userId)),
+        time = os.time()
+    })
 
-local function UpdateGrid(list,grid)
-    local width = list.AbsoluteSize.X
-    local columns
-
-    if width < 390 then
-        columns = 2
-    elseif width < 620 then
-        columns = 3
-    else
-        columns = 4
+    while #History > 50 do
+        table.remove(History)
     end
 
-    local spacing = 8
-    local cellWidth = math.floor(
-        (width - (columns-1)*spacing - 8) / columns
-    )
-
-    grid.FillDirectionMaxCells = columns
-    grid.CellSize = UDim2.fromOffset(cellWidth,108)
+    if RenderHistory then
+        RenderHistory()
+    end
 end
-
-LibraryList:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
-    UpdateGrid(LibraryList,LibraryGrid)
-end)
-
-FavoriteList:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
-    UpdateGrid(FavoriteList,FavoriteGrid)
-end)
 
 --========================================================
 -- CARD CREATOR
 --========================================================
 
 local function CreateCard(list,item)
-
     local Card = Instance.new("Frame")
     Card.Name = "AvatarCard"
     Card.BackgroundColor3 = C.CARD
@@ -684,24 +689,18 @@ local function CreateCard(list,item)
 
     Icon.TextXAlignment = Enum.TextXAlignment.Center
 
-    local Name = Label(Card,
-        item.name,
-        10,
+    local Name = Label(Card,item.name,10,
         UDim2.new(0,5,0,34),
-        UDim2.new(1,-10,0,26),
-        C.WHITE,true)
+        UDim2.new(1,-10,0,26),C.WHITE,true)
 
     Name.TextXAlignment = Enum.TextXAlignment.Center
     Name.TextTruncate = Enum.TextTruncate.AtEnd
 
     local Select = Button(
-        Card,
-        "DETAIL",
+        Card,"DETAIL",
         UDim2.new(0,5,1,-30),
         UDim2.new(1,-44,0,25)
     )
-
-    Select.TextSize = 9
 
     local Fav = Button(
         Card,
@@ -714,15 +713,20 @@ local function CreateCard(list,item)
 
     Select.MouseButton1Click:Connect(function()
         SelectedItem = item
+
         DetailName.Text = item.name
         DetailCode.Text = "Kode: "..tostring(item.id or "-")
-        DetailType.Text = "Kategori: "..GetItemCategory(item)
+        DetailType.Text = "Kategori: "..GetCategory(item)
+
         DetailInfo.Text = item.custom
-            and "Kode CAC tersimpan. Preview asli belum tersedia."
-            or "Preset contoh. Outfit asli belum terhubung."
+            and "Kode CAC tersimpan. Data outfit belum diambil."
+            or "Preset nama contoh, belum memiliki data outfit."
+
+        DetailFavorite.Text =
+            Favorites[item.key] and "★ FAVORITED" or "FAVORIT"
 
         SetPage("Collection")
-        SetStatus("Detail avatar: "..item.name)
+        SetStatus("Detail: "..item.name)
     end)
 
     Fav.MouseButton1Click:Connect(function()
@@ -731,16 +735,12 @@ local function CreateCard(list,item)
         Fav.Text = Favorites[item.key] and "★" or "☆"
 
         if CurrentPage == "Favorites" then
-            task.defer(function()
-                RenderFavorites()
-            end)
+            RenderFavorites()
         end
 
-        SetStatus(
-            Favorites[item.key]
+        SetStatus(Favorites[item.key]
             and "Ditambahkan ke Favorites."
-            or "Dihapus dari Favorites."
-        )
+            or "Dihapus dari Favorites.")
     end)
 end
 
@@ -748,9 +748,8 @@ end
 -- RENDER LIBRARY
 --========================================================
 
-local function RenderLibrary()
-
-    ClearList(LibraryList)
+RenderLibrary = function()
+    ClearFrames(LibraryList)
 
     local items = {}
 
@@ -773,13 +772,11 @@ local function RenderLibrary()
 
     for _,item in ipairs(items) do
         local nameMatch = string.find(
-            string.lower(item.name),
-            query,1,true
+            string.lower(item.name),query,1,true
         )
 
         local idMatch = item.id and string.find(
-            string.lower(item.id),
-            query,1,true
+            string.lower(item.id),query,1,true
         )
 
         if query == "" or nameMatch or idMatch then
@@ -793,24 +790,15 @@ local function RenderLibrary()
             name == ActiveCategory and C.DARK or C.CARD
     end
 
-    if shown == 0 then
-        SetStatus("Tidak ada avatar yang cocok.")
-    else
-        SetStatus("Menampilkan "..shown.." avatar.")
-    end
-
-    task.defer(function()
-        UpdateGrid(LibraryList,LibraryGrid)
-    end)
+    SetStatus("Library: "..shown.." avatar.")
 end
 
 --========================================================
 -- RENDER FAVORITES
 --========================================================
 
-function RenderFavorites()
-
-    ClearList(FavoriteList)
+RenderFavorites = function()
+    ClearFrames(FavoriteList)
 
     local shown = 0
 
@@ -821,15 +809,50 @@ function RenderFavorites()
         end
     end
 
-    if shown == 0 then
-        SetStatus("Belum ada avatar favorit.")
-    else
-        SetStatus("Favorite: "..shown.." avatar.")
-    end
+    SetStatus("Favorites: "..shown)
+end
 
-    task.defer(function()
-        UpdateGrid(FavoriteList,FavoriteGrid)
-    end)
+--========================================================
+-- RENDER HISTORY
+--========================================================
+
+RenderHistory = function()
+    ClearFrames(HistoryList)
+
+    for _,entry in ipairs(History) do
+        local item = {
+            key = "history_"..entry.userId,
+            name = entry.name.." • "..entry.userId
+        }
+
+        local Card = Instance.new("Frame")
+        Card.Name = "AvatarCard"
+        Card.BackgroundColor3 = C.CARD
+        Card.Parent = HistoryList
+        Corner(Card,10)
+        Stroke(Card,C.PURPLE,1)
+
+        Label(Card,entry.name,11,
+            UDim2.fromOffset(7,8),
+            UDim2.new(1,-14,0,25),C.WHITE,true)
+
+        Label(Card,"User ID: "..entry.userId,9,
+            UDim2.fromOffset(7,35),
+            UDim2.new(1,-14,0,20),C.MUTED)
+
+        local Quick = Button(
+            Card,"QUICK LOAD",
+            UDim2.new(0,5,1,-30),
+            UDim2.new(1,-10,0,25),true
+        )
+
+        Quick.MouseButton1Click:Connect(function()
+            UserIdBox.Text = entry.userId
+            SetPage("Preview")
+            LoadButton:Activate()
+            SetStatus("Gunakan LOAD untuk mengambil avatar.")
+        end)
+    end
 end
 
 --========================================================
@@ -837,12 +860,9 @@ end
 --========================================================
 
 for _,category in ipairs(CategoryNames) do
-
     local Tab = Button(
-        CategoriesFrame,
-        category,
-        UDim2.new(),
-        UDim2.fromOffset(108,34)
+        CategoriesFrame,category,
+        UDim2.new(),UDim2.fromOffset(108,34)
     )
 
     Tab.TextSize = 10
@@ -854,10 +874,6 @@ for _,category in ipairs(CategoryNames) do
     end)
 end
 
---========================================================
--- SEARCH
---========================================================
-
 Search:GetPropertyChangedSignal("Text"):Connect(function()
     SearchText = Search.Text
     RenderLibrary()
@@ -868,24 +884,23 @@ end)
 --========================================================
 
 AddButton.MouseButton1Click:Connect(function()
-
     local id = IDBox.Text:match("^%s*(.-)%s*$")
 
     if id == "" then
-        SetStatus("Masukkan kode CAC terlebih dahulu.")
+        SetStatus("Masukkan kode CAC.")
         return
     end
 
     if not id:match("^[%w%-_]+$") then
-        SetStatus("Format kode hanya boleh huruf dan angka.")
+        SetStatus("Format kode tidak valid.")
         return
     end
 
     local normalized = string.upper(id)
 
     for _,item in ipairs(CustomItems) do
-        if string.upper(item.id) == normalized then
-            SetStatus("Kode sudah ada di koleksi.")
+        if item.id == normalized then
+            SetStatus("Kode sudah tersimpan.")
             return
         end
     end
@@ -903,15 +918,14 @@ AddButton.MouseButton1Click:Connect(function()
     ActiveCategory = "My Collection"
 
     RenderLibrary()
-    SetStatus("Kode "..normalized.." berhasil ditambahkan.")
+    SetStatus("Kode CAC berhasil disimpan.")
 end)
 
 --========================================================
--- DELETE SELECTED
+-- DELETE COLLECTION ITEM
 --========================================================
 
 DeleteButton.MouseButton1Click:Connect(function()
-
     if not SelectedItem then
         SetStatus("Pilih avatar terlebih dahulu.")
         return
@@ -937,20 +951,15 @@ DeleteButton.MouseButton1Click:Connect(function()
     DetailName.Text = "Belum ada avatar dipilih"
     DetailCode.Text = "Kode: -"
     DetailType.Text = "Kategori: -"
-    DetailInfo.Text = "Preview outfit asli belum tersedia."
+    DetailInfo.Text = "Pilih avatar untuk melihat detail."
 
     RenderLibrary()
     RenderFavorites()
 
-    SetStatus("Avatar berhasil dihapus dari koleksi.")
+    SetStatus("Avatar berhasil dihapus.")
 end)
 
---========================================================
--- DETAIL FAVORITE
---========================================================
-
 DetailFavorite.MouseButton1Click:Connect(function()
-
     if not SelectedItem then
         SetStatus("Pilih avatar terlebih dahulu.")
         return
@@ -963,24 +972,256 @@ DetailFavorite.MouseButton1Click:Connect(function()
         Favorites[key] and "★ FAVORITED" or "FAVORIT"
 
     RenderFavorites()
-
-    SetStatus(
-        Favorites[key]
-        and "Avatar masuk Favorites."
-        or "Avatar keluar dari Favorites."
-    )
 end)
 
 --========================================================
--- EXPORT COLLECTION
+-- AVATAR PREVIEW
 --========================================================
 
-ExportButton.MouseButton1Click:Connect(function()
+local function ClearPreview()
+    for _,v in ipairs(PreviewWorld:GetChildren()) do
+        v:Destroy()
+    end
+end
 
+local function LoadAvatar()
+    if Busy then return end
+    Busy = true
+
+    local idText = UserIdBox.Text:match("^%s*(.-)%s*$")
+
+    if not idText:match("^%d+$") then
+        SetStatus("User ID harus berupa angka.")
+        Busy = false
+        return
+    end
+
+    local userId = tonumber(idText)
+
+    if not userId or userId <= 0 then
+        SetStatus("User ID tidak valid.")
+        Busy = false
+        return
+    end
+
+    LoadButton.Text = "LOADING"
+    SetStatus("Mengambil data avatar...")
+
+    task.spawn(function()
+        local ok,description = pcall(function()
+            return Players:GetHumanoidDescriptionFromUserIdAsync(userId)
+        end)
+
+        if not ok or not description then
+            SetStatus("Gagal mengambil avatar. Coba lagi.")
+            LoadButton.Text = "LOAD"
+            Busy = false
+            return
+        end
+
+        local rig = Enum.HumanoidRigType.R15
+
+        local modelOK,model = pcall(function()
+            return Players:CreateHumanoidModelFromDescriptionAsync(
+                description,rig
+            )
+        end)
+
+        if not modelOK or not model then
+            description:Destroy()
+            SetStatus("Gagal membuat model preview.")
+            LoadButton.Text = "LOAD"
+            Busy = false
+            return
+        end
+
+        ClearPreview()
+
+        model.Parent = PreviewWorld
+
+        local root = model:FindFirstChild("HumanoidRootPart")
+        local humanoid = model:FindFirstChildOfClass("Humanoid")
+
+        if root then
+            root.Anchored = true
+            model:PivotTo(CFrame.new(0,0,0))
+        end
+
+        if humanoid then
+            humanoid.DisplayDistanceType =
+                Enum.HumanoidDisplayDistanceType.None
+        end
+
+        PreviewCamera.CFrame = CFrame.lookAt(
+            Vector3.new(0,2,8),
+            Vector3.new(0,2,0)
+        )
+
+        if SelectedDescription then
+            SelectedDescription:Destroy()
+        end
+
+        SelectedDescription = description
+
+        local username = "User "..tostring(userId)
+
+        pcall(function()
+            username = Players:GetNameFromUserIdAsync(userId)
+        end)
+
+        PreviewInfo.Text =
+            username.." • ID: "..tostring(userId)
+
+        AddHistory(userId,username)
+
+        SetStatus("Preview berhasil dimuat.")
+        LoadButton.Text = "LOAD"
+        Busy = false
+    end)
+end
+
+LoadButton.MouseButton1Click:Connect(LoadAvatar)
+
+--========================================================
+-- SAVE ORIGINAL AVATAR
+--========================================================
+
+local function CaptureOriginal()
+    local character = Player.Character
+    local humanoid = character
+        and character:FindFirstChildOfClass("Humanoid")
+
+    if not humanoid then return false end
+
+    local ok,description = pcall(function()
+        return humanoid:GetAppliedDescription()
+    end)
+
+    if not ok or not description then
+        return false
+    end
+
+    if OriginalDescription then
+        OriginalDescription:Destroy()
+    end
+
+    OriginalDescription = description
+    return true
+end
+
+task.spawn(function()
+    Player.CharacterAdded:Wait()
+    task.wait(2)
+    CaptureOriginal()
+end)
+
+if Player.Character then
+    task.delay(2,CaptureOriginal)
+end
+
+--========================================================
+-- APPLY AVATAR
+--========================================================
+
+ApplyButton.MouseButton1Click:Connect(function()
+    if Busy then return end
+
+    if not SelectedDescription then
+        SetStatus("Load avatar terlebih dahulu.")
+        return
+    end
+
+    local character = Player.Character
+    local humanoid = character
+        and character:FindFirstChildOfClass("Humanoid")
+
+    if not humanoid then
+        SetStatus("Karakter player tidak ditemukan.")
+        return
+    end
+
+    Busy = true
+    ApplyButton.Text = "APPLYING"
+
+    task.spawn(function()
+        local ok,err = pcall(function()
+            humanoid:ApplyDescriptionResetAsync(
+                SelectedDescription,
+                Enum.AssetTypeVerification.Default
+            )
+        end)
+
+        if ok then
+            SetStatus("Apply selesai. Periksa hasil avatar.")
+        else
+            SetStatus("Apply ditolak/gagal: "..tostring(err))
+        end
+
+        ApplyButton.Text = "APPLY TO PLAYER"
+        Busy = false
+    end)
+end)
+
+--========================================================
+-- RESTORE AVATAR
+--========================================================
+
+RestoreButton.MouseButton1Click:Connect(function()
+    if Busy then return end
+
+    if not OriginalDescription then
+        SetStatus("Data avatar awal belum tersimpan.")
+        return
+    end
+
+    local character = Player.Character
+    local humanoid = character
+        and character:FindFirstChildOfClass("Humanoid")
+
+    if not humanoid then
+        SetStatus("Karakter player tidak ditemukan.")
+        return
+    end
+
+    Busy = true
+    RestoreButton.Text = "RESTORING"
+
+    task.spawn(function()
+        local ok,err = pcall(function()
+            humanoid:ApplyDescriptionResetAsync(
+                OriginalDescription,
+                Enum.AssetTypeVerification.Default
+            )
+        end)
+
+        SetStatus(ok and "Avatar awal berhasil dipulihkan."
+            or "Restore gagal: "..tostring(err))
+
+        RestoreButton.Text = "RESTORE AVATAR"
+        Busy = false
+    end)
+end)
+
+--========================================================
+-- CLEAR HISTORY
+--========================================================
+
+ClearHistoryButton.MouseButton1Click:Connect(function()
+    History = {}
+    RenderHistory()
+    SetStatus("Riwayat berhasil dibersihkan.")
+end)
+
+--========================================================
+-- BACKUP EXPORT
+--========================================================
+
+local function MakeBackup()
     local data = {
-        version = "1.3.1",
+        version = "1.4",
         items = {},
-        favorites = {}
+        favorites = {},
+        history = {}
     }
 
     for _,item in ipairs(CustomItems) do
@@ -996,29 +1237,40 @@ ExportButton.MouseButton1Click:Connect(function()
         end
     end
 
-    local success,result = pcall(function()
-        return HttpService:JSONEncode(data)
+    for _,entry in ipairs(History) do
+        table.insert(data.history,{
+            userId = entry.userId,
+            name = entry.name,
+            time = entry.time
+        })
+    end
+
+    return data
+end
+
+ExportButton.MouseButton1Click:Connect(function()
+    local ok,result = pcall(function()
+        return HttpService:JSONEncode(MakeBackup())
     end)
 
-    if success then
+    if ok then
         BackupBox.Text = result
-        SetStatus("Backup berhasil dibuat. Salin teks JSON.")
+        SetStatus("Backup siap disalin.")
     else
         SetStatus("Gagal membuat backup.")
     end
 end)
 
 --========================================================
--- IMPORT COLLECTION
+-- BACKUP IMPORT / MERGE
 --========================================================
 
-ImportButton.MouseButton1Click:Connect(function()
-
-    local success,data = pcall(function()
+local function RestoreBackup(merge)
+    local ok,data = pcall(function()
         return HttpService:JSONDecode(BackupBox.Text)
     end)
 
-    if not success or type(data) ~= "table"
+    if not ok or type(data) ~= "table"
     or type(data.items) ~= "table" then
         SetStatus("Backup JSON tidak valid.")
         return
@@ -1029,48 +1281,84 @@ ImportButton.MouseButton1Click:Connect(function()
         return
     end
 
-    local restored = {}
+    local restored = merge and CustomItems or {}
     local seen = {}
 
-    for _,item in ipairs(data.items) do
+    for _,item in ipairs(restored) do
+        seen[string.upper(item.id)] = true
+    end
 
+    for _,item in ipairs(data.items) do
         if type(item) == "table"
         and type(item.id) == "string"
         and #item.id <= 100
         and item.id:match("^[%w%-_]+$") then
 
-            local normalized = string.upper(item.id)
+            local id = string.upper(item.id)
 
-            if not seen[normalized] then
-                seen[normalized] = true
+            if not seen[id] then
+                seen[id] = true
 
                 table.insert(restored,{
-                    key = "custom_"..normalized,
-                    id = normalized,
+                    key = "custom_"..id,
+                    id = id,
                     name = type(item.name) == "string"
                         and item.name:sub(1,60)
-                        or "CAC Code "..normalized,
+                        or "CAC Code "..id,
                     custom = true
                 })
             end
         end
     end
 
-    local restoredFavorites = {}
+    CustomItems = restored
+
+    if not merge then
+        Favorites = {}
+        History = {}
+    end
 
     if type(data.favorites) == "table" then
         for key,value in pairs(data.favorites) do
             if type(key) == "string"
             and #key <= 100
             and value == true then
-                restoredFavorites[key] = true
+                Favorites[key] = true
             end
         end
     end
 
-    CustomItems = restored
-    Favorites = restoredFavorites
-    SelectedItem = nil
+    if type(data.history) == "table" then
+        local seenHistory = {}
+
+        for _,entry in ipairs(History) do
+            seenHistory[tostring(entry.userId)] = true
+        end
+
+        for _,entry in ipairs(data.history) do
+            if type(entry) == "table"
+            and tostring(entry.userId):match("^%d+$") then
+
+                local id = tostring(entry.userId)
+
+                if not seenHistory[id] then
+                    seenHistory[id] = true
+
+                    table.insert(History,{
+                        userId = id,
+                        name = type(entry.name) == "string"
+                            and entry.name:sub(1,60)
+                            or ("User "..id),
+                        time = tonumber(entry.time) or os.time()
+                    })
+                end
+            end
+        end
+    end
+
+    while #History > 50 do
+        table.remove(History)
+    end
 
     ActiveCategory = "My Collection"
     Search.Text = ""
@@ -1078,9 +1366,21 @@ ImportButton.MouseButton1Click:Connect(function()
 
     RenderLibrary()
     RenderFavorites()
+    RenderHistory()
 
     SetPage("Library")
-    SetStatus("Berhasil memulihkan "..#restored.." avatar.")
+
+    SetStatus(merge
+        and "Backup berhasil digabung."
+        or "Backup berhasil dipulihkan.")
+end
+
+ImportButton.MouseButton1Click:Connect(function()
+    RestoreBackup(false)
+end)
+
+MergeButton.MouseButton1Click:Connect(function()
+    RestoreBackup(true)
 end)
 
 --========================================================
@@ -1092,8 +1392,8 @@ SetPage("Library")
 task.defer(function()
     RenderLibrary()
     RenderFavorites()
-    UpdateGrid(LibraryList,LibraryGrid)
+    RenderHistory()
 end)
 
-print("AVA FREE V1.3.1 LOADED")
-print("Standalone GUI initialized.")
+print("AVA FREE V1.4 FULL LOADED")
+print("Standalone avatar preview initialized.")
