@@ -1,8 +1,8 @@
 --============================================================
--- ZEYKUN HUB V23.5.14
+-- ZEYKUN HUB V23.5.15
 -- MULTI-BOT AVATAR SPAWNER
 --============================================================
--- BASELINE : V23.5.13
+-- BASELINE : V23.5.14
 -- PLATFORM : Roblox / Delta Android
 -- TYPE     : Full Integrated Build
 --
@@ -14,10 +14,12 @@
 -- - Couple Emote R/L Role Selection
 -- - Carry-Lock & Ghost Mode
 --
--- V23.5.14 FIX:
--- - Complete Pose library to 40 unique entries using standard animation IDs.
--- - Add requested Dance entries (catalog IDs are marked unvalidated).
--- - Standardize buttons: black fill + selected theme accent outline.
+-- V23.5.15 FIX:
+-- - Preserve the V23.5.14 Pose/Dance library and black/theme-outline buttons.
+-- - Add Low Cortisol Normal, Low Cortisol Pooki Bear and Shuffling to Pose.
+-- - Route catalog emotes through HumanoidDescription + PlayEmoteAsync.
+-- - Keep standard AnimationId playback unchanged for existing emotes.
+-- - Catalog emote playback path shared by player and spawned bots.
 --============================================================
 
 local Players = game:GetService("Players")
@@ -81,7 +83,7 @@ do
 		label.Size = UDim2.new(1, -16, 1, -8)
 		label.Position = UDim2.new(0, 8, 0, 4)
 		label.Font = Enum.Font.GothamBold
-		label.Text = "ZEYKUN HUB V23.5.14\nMemuat antarmuka..."
+		label.Text = "ZEYKUN HUB V23.5.15\nMemuat antarmuka..."
 		label.TextColor3 = Color3.fromRGB(245, 235, 255)
 		label.TextSize = 13
 		label.TextWrapped = true
@@ -110,7 +112,9 @@ local State = {
 	animTime = 0,
 	jumpConn = nil,
 	currentPlayerEmoteTrack = nil,
+	currentPlayerCatalogTrack = nil,
 	currentPlayerEmoteId = "",
+	currentPlayerCatalogEmote = false,
 	resolvedAnimCache = {},
 	activeCouplePreset = nil,
 	activeCoupleBotId = nil,
@@ -396,7 +400,10 @@ local EmoteDatabase = {
 		{ Name = "🧍 Relaxed Idle 2", Id = "rbxassetid://507766951" },
 		{ Name = "🪑 Classic Sit Pose", Id = "rbxassetid://507768133" },
 		{ Name = "🧍 R15 Idle Variation 1", Id = "rbxassetid://12521158637" },
-		{ Name = "🧍 R15 Idle Variation 2", Id = "rbxassetid://12521162526" }
+		{ Name = "🧍 R15 Idle Variation 2", Id = "rbxassetid://12521162526" },
+		{ Name = "🫧 Low Cortisol Normal [CATALOG - UNTESTED]", Id = "rbxassetid://74477507917814", CatalogOnly = true, Validated = false },
+		{ Name = "🐻 Low Cortisol Pooki Bear [CATALOG - UNTESTED]", Id = "rbxassetid://126680028271116", CatalogOnly = true, Validated = false },
+		{ Name = "🌀 Shuffling [CATALOG - UNTESTED]", Id = "rbxassetid://115925652377890", CatalogOnly = true, Validated = false }
 	},
 	Dance = {},
 	Scanned = {}
@@ -789,23 +796,131 @@ local function cachePlayerDefaultAnims(char)
 	end
 end
 
-local function stopPlayerEmote()
-	if State.currentPlayerEmoteTrack then
-		pcall(function()
-			State.currentPlayerEmoteTrack:Stop(0.2)
-		end)
-		State.currentPlayerEmoteTrack = nil
+-- Catalog Emote IDs are NOT AnimationIds. Register the catalog asset on the
+-- HumanoidDescription, apply that description, then ask the Humanoid to play it.
+-- Standard animation assets continue through Animator:LoadAnimation below.
+local function playCatalogEmote(humanoid, catalogId, displayName)
+	if not humanoid or not humanoid.Parent then
+		return false, nil, "Humanoid tidak ditemukan"
 	end
+
+	local numericId = tonumber(tostring(catalogId or ""):match("%d+"))
+	if not numericId then
+		return false, nil, "ID katalog tidak valid"
+	end
+
+	local emoteKey = "ZEYKUN_" .. tostring(numericId)
+	local okDesc, description = pcall(function()
+		return humanoid:GetAppliedDescription()
+	end)
+	if not okDesc or not description then
+		return false, nil, "HumanoidDescription tidak dapat dibaca"
+	end
+
+	local registered = false
+	local okList, emotes = pcall(function()
+		return description:GetEmotes()
+	end)
+	if okList and type(emotes) == "table" then
+		local idsForKey = emotes[emoteKey]
+		if type(idsForKey) == "table" then
+			for _, existingId in ipairs(idsForKey) do
+				if tonumber(existingId) == numericId then
+					registered = true
+					break
+				end
+			end
+		end
+	end
+
+	if not registered then
+		local okAdd, addErr = pcall(function()
+			description:AddEmote(emoteKey, numericId)
+		end)
+		if not okAdd then
+			return false, nil, "ID ini bukan Emote katalog yang didukung: " .. tostring(addErr)
+		end
+		local okApply, applyErr = pcall(function()
+			humanoid:ApplyDescriptionAsync(description)
+		end)
+		if not okApply then
+			return false, nil, "Gagal menerapkan emote katalog: " .. tostring(applyErr)
+		end
+	end
+
+	local okPlay, played = pcall(function()
+		return humanoid:PlayEmoteAsync(emoteKey)
+	end)
+	if not okPlay then
+		return false, nil, "PlayEmoteAsync ditolak: " .. tostring(played)
+	end
+	if played ~= true then
+		return false, nil, "Roblox tidak berhasil memainkan emote ini"
+	end
+
+	-- PlayEmoteAsync returns a boolean, not an AnimationTrack. Find the
+	-- resulting track so Stop/replace operations can clean it up when possible.
+	task.wait(0.12)
+	local animator = humanoid:FindFirstChildOfClass("Animator")
+	local foundTrack = nil
+	if animator then
+		for _, track in ipairs(animator:GetPlayingAnimationTracks()) do
+			local trackId = ""
+			pcall(function()
+				trackId = track.Animation and track.Animation.AnimationId or ""
+			end)
+			if trackId:match("%d+") == tostring(numericId) then
+				foundTrack = track
+				pcall(function()
+					track.Looped = true
+					track.Priority = Enum.AnimationPriority.Action4
+				end)
+				break
+			end
+		end
+	end
+	return true, foundTrack, nil
+end
+
+local function stopPlayerEmote()
+	local tracks = { State.currentPlayerEmoteTrack, State.currentPlayerCatalogTrack }
+	for _, track in ipairs(tracks) do
+		if track then
+			pcall(function() track:Stop(0.2) end)
+		end
+	end
+	State.currentPlayerEmoteTrack = nil
+	State.currentPlayerCatalogTrack = nil
 	State.currentPlayerEmoteId = ""
 end
 
-local function playPlayerEmote(animId, statusCallback)
+local function playPlayerEmote(animId, statusCallback, catalogOnly, emoteName)
 	local char = player.Character
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
 	local animator = hum and hum:FindFirstChildOfClass("Animator")
-	if not animator then return end
+	if not hum or not animator then
+		if statusCallback then statusCallback("Karakter belum siap untuk emote.", Color3.fromRGB(255, 110, 110)) end
+		return
+	end
 
 	stopPlayerEmote()
+	State.currentPlayerEmoteId = animId
+
+	if catalogOnly then
+		task.spawn(function()
+			local okCatalog, catalogTrack, catalogErr = playCatalogEmote(hum, animId, emoteName)
+			if player.Character ~= char then return end
+			if okCatalog then
+				State.currentPlayerCatalogTrack = catalogTrack
+				if statusCallback then statusCallback("Emote katalog aktif: " .. tostring(emoteName or ""), Color3.fromRGB(180, 130, 255)) end
+			else
+				State.currentPlayerEmoteId = ""
+				if statusCallback then statusCallback("Emote katalog gagal: " .. tostring(catalogErr), Color3.fromRGB(255, 110, 110)) end
+			end
+		end)
+		return
+	end
+
 	local anim = Instance.new("Animation")
 	anim.AnimationId = animId
 	local ok, track = pcall(function()
@@ -816,14 +931,10 @@ local function playPlayerEmote(animId, statusCallback)
 		track.Looped = true
 		track:Play(0.2)
 		State.currentPlayerEmoteTrack = track
-		State.currentPlayerEmoteId = animId
-		if statusCallback then
-			statusCallback("Emote aktif!", Color3.fromRGB(255, 200, 90))
-		end
+		if statusCallback then statusCallback("Emote aktif!", Color3.fromRGB(255, 200, 90)) end
 	else
-		if statusCallback then
-			statusCallback("Animasi dibatasi map ini, coba yang lain / Scan Map", Color3.fromRGB(255, 110, 110))
-		end
+		State.currentPlayerEmoteId = ""
+		if statusCallback then statusCallback("Animasi dibatasi map ini, coba yang lain / Scan Map", Color3.fromRGB(255, 110, 110)) end
 	end
 end
 
@@ -863,6 +974,10 @@ local function stopBotSyncedEmote(botData)
 		end
 	end
 	botData.CurrentSyncedId = ""
+	if botData.CatalogTrack and botData.CatalogTrack.IsPlaying then
+		pcall(function() botData.CatalogTrack:Stop(0.15) end)
+	end
+	botData.CatalogTrack = nil
 end
 
 local function stopAllBotTracks(botData)
@@ -1066,6 +1181,9 @@ local function stopBotModes(botData)
 	botData.Mode = "Idle"
 	botData.ActiveCarry = nil
 	botData.SoloEmoteId = ""
+	botData.SoloEmoteCatalog = false
+	botData.SoloEmoteName = nil
+	botData.CatalogRetryAt = 0
 	table.clear(botData.JumpWaypoints)
 	stopBotSyncedEmote(botData)
 
@@ -1399,12 +1517,15 @@ local function playCoupleEmoteWithBot(couplePreset, targetBot, statusCallback)
 	end)
 end
 
-local function setBotSoloEmote(botData, animId, emoteName, statusCallback)
+local function setBotSoloEmote(botData, animId, emoteName, statusCallback, catalogOnly)
 	if not botData or not botData.Model or not botData.Model.Parent then return end
 	State.groupCarryActive = false
 	stopBotModes(botData)
 	botData.Mode = "SoloEmote"
 	botData.SoloEmoteId = animId
+	botData.SoloEmoteCatalog = catalogOnly == true
+	botData.SoloEmoteName = emoteName
+	botData.CatalogRetryAt = os.clock() + 8
 
 	local botRoot = botData.Model:FindFirstChild("HumanoidRootPart")
 	local botHum = botData.Model:FindFirstChildOfClass("Humanoid")
@@ -1418,9 +1539,26 @@ local function setBotSoloEmote(botData, animId, emoteName, statusCallback)
 		botHum.PlatformStand = false
 	end
 
-	playSyncedEmoteById(botData, animId, 1, 0, true)
-	if statusCallback then
-		statusCallback(botData.Username .. ": Emote " .. (emoteName or ""), Color3.fromRGB(220, 165, 255))
+	if catalogOnly then
+		task.spawn(function()
+			if botData.Mode ~= "SoloEmote" or not botData.SoloEmoteCatalog then return end
+			local okCatalog, catalogTrack, catalogErr = playCatalogEmote(botHum, animId, emoteName)
+			if botData.Mode ~= "SoloEmote" or botData.SoloEmoteId ~= animId then
+				if catalogTrack then pcall(function() catalogTrack:Stop(0.1) end) end
+				return
+			end
+			if okCatalog then
+				botData.CatalogTrack = catalogTrack
+				botData.CatalogRetryAt = catalogTrack and math.huge or (os.clock() + 45)
+				if statusCallback then statusCallback(botData.Username .. ": Emote katalog aktif - " .. tostring(emoteName or ""), Color3.fromRGB(180, 130, 255)) end
+			else
+				botData.CatalogRetryAt = os.clock() + 10
+				if statusCallback then statusCallback(botData.Username .. ": Emote katalog gagal - " .. tostring(catalogErr), Color3.fromRGB(255, 110, 110)) end
+			end
+		end)
+	else
+		playSyncedEmoteById(botData, animId, 1, 0, true)
+		if statusCallback then statusCallback(botData.Username .. ": Emote " .. (emoteName or ""), Color3.fromRGB(220, 165, 255)) end
 	end
 end
 
@@ -1671,6 +1809,10 @@ local function createNewBotSlot(username, autoSpawn, statusCallback)
 		CurrentAnimState = "",
 		CurrentSyncedId = "",
 		SoloEmoteId = "",
+		SoloEmoteCatalog = false,
+		SoloEmoteName = nil,
+		CatalogTrack = nil,
+		CatalogRetryAt = 0,
 		IsRunningAnim = false,
 		IsR6 = false,
 		IsSpawning = false,
@@ -1868,9 +2010,20 @@ RunService.RenderStepped:Connect(function(dt)
 				local targetSpeed = botData.SyncPlayerSpeed and myHum.WalkSpeed or botData.CustomWalkSpeed
 
 				if botData.Mode == "SoloEmote" and botData.SoloEmoteId ~= "" then
-					local activeTrack = botData.SyncedTracks[botData.SoloEmoteId]
-					if botData.CurrentSyncedId ~= botData.SoloEmoteId or not activeTrack or not activeTrack.IsPlaying then
-						playSyncedEmoteById(botData, botData.SoloEmoteId, 1, nil, true)
+					if botData.SoloEmoteCatalog then
+						if (not botData.CatalogTrack or not botData.CatalogTrack.IsPlaying) and os.clock() >= (botData.CatalogRetryAt or 0) then
+							botData.CatalogRetryAt = os.clock() + 3
+							task.spawn(function()
+								if botData.Mode ~= "SoloEmote" or not botData.SoloEmoteCatalog then return end
+								local okCatalog, catalogTrack = playCatalogEmote(botHum, botData.SoloEmoteId, botData.SoloEmoteName)
+								if okCatalog then botData.CatalogTrack = catalogTrack end
+							end)
+						end
+					else
+						local activeTrack = botData.SyncedTracks[botData.SoloEmoteId]
+						if botData.CurrentSyncedId ~= botData.SoloEmoteId or not activeTrack or not activeTrack.IsPlaying then
+							playSyncedEmoteById(botData, botData.SoloEmoteId, 1, nil, true)
+						end
 					end
 
 				elseif botData.Mode == "GroupCarry" then
@@ -2074,7 +2227,7 @@ local function setStatus(txt, col)
 	end
 end
 
--- [V23.5.14 CHANGELOG]
+-- [V23.5.15 CHANGELOG]
 -- Pose library: 40 unique entries; requested dance list added; theme-consistent black buttons.
 -- Adds active/idle/couple dashboard filter, visible multi-select, selected-bot staged despawn, and live counters.
 -- All bulk removal still uses the shared staged queue and its retry/cancel safeguards.
@@ -2122,7 +2275,7 @@ do
 	titleLbl.Size = UDim2.new(1, -40, 1, 0)
 	titleLbl.Position = UDim2.new(0, 10, 0, 0)
 	titleLbl.BackgroundTransparency = 1
-	titleLbl.Text = "ZEYKUN HUB  |  MULTI BOT AVATAR SPAWNER  |  V23.5.14"
+	titleLbl.Text = "ZEYKUN HUB  |  MULTI BOT AVATAR SPAWNER  |  V23.5.15"
 	titleLbl.TextColor3 = Color3.fromRGB(255, 255, 255)
 	titleLbl.Font = Enum.Font.GothamBold
 	titleLbl.TextSize = 12
@@ -2822,13 +2975,13 @@ local function refreshEmoteList()
 		btn.TextXAlignment = Enum.TextXAlignment.Left
 		btn.MouseButton1Click:Connect(function()
 			if State.emoteTargetMode == "Self" then
-				playPlayerEmote(item.Id, setStatus)
+				playPlayerEmote(item.Id, setStatus, item.CatalogOnly == true, item.Name)
 			else
 				if not selBot or not selBot.Model or not selBot.Model.Parent then
 					setStatus("Pilih & Spawn bot dulu di tab Bots!", Color3.fromRGB(255, 110, 110))
 					return
 				end
-				setBotSoloEmote(selBot, item.Id, item.Name, setStatus)
+				setBotSoloEmote(selBot, item.Id, item.Name, setStatus, item.CatalogOnly == true)
 			end
 			refreshEmoteList()
 		end)
@@ -3501,4 +3654,4 @@ do
 		_G.ZEYKUN_EARLY_BOOTSTRAP = nil
 	end
 end
-print("[ZEYKUN HUB V23.5.14] Pose/Dance library and theme button refresh loaded; GUI initialized.")
+print("[ZEYKUN HUB V23.5.15] Catalog emote playback and Pose additions loaded; GUI initialized.")
