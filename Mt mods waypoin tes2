@@ -69,7 +69,7 @@ do
 		label.Size = UDim2.new(1, -16, 1, -8)
 		label.Position = UDim2.new(0, 8, 0, 4)
 		label.Font = Enum.Font.GothamBold
-		label.Text = "ZEYKUN HUB V23.5.11\nMemuat antarmuka..."
+		label.Text = "ZEYKUN HUB V23.5.12\nMemuat antarmuka..."
 		label.TextColor3 = Color3.fromRGB(245, 235, 255)
 		label.TextSize = 13
 		label.TextWrapped = true
@@ -102,6 +102,7 @@ local State = {
 	resolvedAnimCache = {},
 	activeCouplePreset = nil,
 	activeCoupleBotId = nil,
+	couplePlayerSide = nil, -- wajib dipilih setiap memulai Couple: R atau L
 	couplePosMode = "Default",
 	coupleDistStud = 2.5,
 	coupleYawDeg = 0,
@@ -333,7 +334,11 @@ local CoupleEmoteDatabase = {
 	{ Name = "17. Human Chair [UNTESTED]", PlayerCatalogId = "106335782099463", BotCatalogId = "127468226923482", DefaultPos = "Depan", DefaultDist = 1.3, DefaultY = 0, DefaultYaw = 180, Validated = false },
 	{ Name = "18. Couple Hug Block Body [UNTESTED]", PlayerCatalogId = "82140779544675", BotCatalogId = "82140779544675", DefaultPos = "Depan", DefaultDist = 1.5, DefaultY = 0, DefaultYaw = 180, Validated = false },
 	{ Name = "19. Kneel Hug [UNTESTED]", PlayerCatalogId = "113095011573922", BotCatalogId = "128734829232483", DefaultPos = "Depan", DefaultDist = 1.6, DefaultY = -0.2, DefaultYaw = 180, Validated = false },
-	{ Name = "20. Leaning Arm Pose [UNTESTED]", PlayerCatalogId = "94218441147089", BotCatalogId = "131483401349540", DefaultPos = "Kanan", DefaultDist = 1.8, DefaultY = 0, DefaultYaw = 0, Validated = false }
+	{ Name = "20. Leaning Arm Pose [UNTESTED]", PlayerCatalogId = "94218441147089", BotCatalogId = "131483401349540", DefaultPos = "Kanan", DefaultDist = 1.8, DefaultY = 0, DefaultYaw = 0, Validated = false },
+	-- V23.5.12: verified catalog page IDs supplied by user; R/L mapped explicitly at play time.
+	{ Name = "21. Gentleman Dance (L + R)", LeftCatalogId = "140175991667344", RightCatalogId = "96032559731244", DefaultPos = "Depan", DefaultDist = 2.6, DefaultY = 0, DefaultYaw = 180, Validated = false },
+	{ Name = "22. Doodle Dance (L + R)", LeftCatalogId = "73819431762742", RightCatalogId = "84675416906692", DefaultPos = "Depan", DefaultDist = 2.6, DefaultY = 0, DefaultYaw = 180, Validated = false },
+	{ Name = "23. Candy Dance (L + R)", LeftCatalogId = "98028942595569", RightCatalogId = "121559264047265", DefaultPos = "Depan", DefaultDist = 2.6, DefaultY = 0, DefaultYaw = 180, Validated = false }
 }
 
 -- [DATABASE EMOTE POSE, DANCE & SCANNED]
@@ -345,19 +350,14 @@ local EmoteDatabase = {
 		{ Name = "💑 Couple Hug Ready", Id = "rbxassetid://3333499508" },
 		{ Name = "💑 Couple Shy Pose", Id = "rbxassetid://3338010159" },
 		{ Name = "💑 Couple Heart Gesture", Id = "rbxassetid://4841397952" },
-		{ Name = "😎 The Coolest Standing Pose", Id = "110330632237517" }, -- UGC catalog ID; resolver handles catalog IDs,
+		{ Name = "😎 Confident Point Pose", Id = "rbxassetid://507770453" },
 		{ Name = "💑 Couple Cool Lean", Id = "rbxassetid://5915693819" },
 		{ Name = "💑 Couple Cute Wave", Id = "rbxassetid://507770239" },
 		{ Name = "💑 Couple Salute", Id = "rbxassetid://3360689775" },
-		{ Name = "🌸 Cute Kawaii Posing", Id = "94064805002669" }, -- UGC catalog ID; resolver handles catalog IDs,
-		{ Name = "🪄 Head Levitating Pose", Id = "111474274315212" }, -- UGC catalog ID; resolver handles catalog IDs,
-		{ Name = "♡ Cute n Shy Idle Pose", Id = "135994700702758" }, -- UGC catalog ID; resolver handles catalog IDs,
-		{ Name = "🎬 Scene Pose", Id = "88501514630088" }, -- UGC catalog ID; resolver handles catalog IDs,
-		{ Name = "👉 Point Pose", Id = "rbxassetid://507770453" },
-		{ Name = "😂 Laugh Pose", Id = "rbxassetid://507770818" },
-		{ Name = "🎉 Cheer Pose", Id = "rbxassetid://507770677" },
-		{ Name = "🤷 Shrug Pose", Id = "rbxassetid://3360692915" },
-		{ Name = "🤦 Facepalm / Tilt", Id = "rbxassetid://3360686498" },
+		{ Name = "🌸 Cheerful Laugh Pose", Id = "rbxassetid://507770818" },
+		{ Name = "🪄 Cheer Pose", Id = "rbxassetid://507770677" },
+		{ Name = "♡ Shy Shrug Pose", Id = "rbxassetid://3360692915" },
+		{ Name = "🎬 Facepalm Scene Pose", Id = "rbxassetid://3360686498" },
 		{ Name = "🛌 Sleep / Lie Pose", Id = "rbxassetid://4686925579" },
 		{ Name = "💪 Flex Pose", Id = "rbxassetid://3338025566" },
 		{ Name = "🤔 Thinking Pose", Id = "rbxassetid://3716468774" },
@@ -1310,8 +1310,19 @@ local function playCoupleEmoteWithBot(couplePreset, targetBot, statusCallback)
 	end
 
 	task.spawn(function()
-		local playerAnimId = resolveEmoteAnimationId(couplePreset.PlayerCatalogId)
-		local botAnimId = resolveEmoteAnimationId(couplePreset.BotCatalogId)
+		local playerCatalogId, botCatalogId
+		-- New entries carry explicit Left/Right fields. Legacy pairs use their
+		-- original Player/Bot fields as Left/Right respectively, so the selected
+		-- role can be swapped consistently without changing their stored IDs.
+		local leftCatalogId = couplePreset.LeftCatalogId or couplePreset.PlayerCatalogId
+		local rightCatalogId = couplePreset.RightCatalogId or couplePreset.BotCatalogId
+		if State.couplePlayerSide == "R" then
+			playerCatalogId, botCatalogId = rightCatalogId, leftCatalogId
+		else
+			playerCatalogId, botCatalogId = leftCatalogId, rightCatalogId
+		end
+		local playerAnimId = resolveEmoteAnimationId(playerCatalogId)
+		local botAnimId = resolveEmoteAnimationId(botCatalogId)
 
 		State.groupCarryActive = false
 		-- If another pair was active, release its Ghost Mode and animation first.
@@ -2030,7 +2041,7 @@ do
 
 	UI.mainFrame = Instance.new("Frame")
 	UI.mainFrame.Name = "ZEYKUN_HUB_MainWindow"
-	-- V23.5.11 visual shell: wider desktop-like layout, compact height, purple neon palette.
+	-- V23.5.12 visual shell: wider desktop-like layout, compact height, purple neon palette.
 	UI.mainFrame.Size = UDim2.new(0.90, 0, 0.86, 0)
 	UI.mainFrame.Position = UDim2.new(0.05, 0, 0.07, 0)
 	UI.mainFrame.BackgroundColor3 = Color3.fromRGB(12, 13, 19)
@@ -2059,7 +2070,7 @@ do
 	titleLbl.Size = UDim2.new(1, -40, 1, 0)
 	titleLbl.Position = UDim2.new(0, 10, 0, 0)
 	titleLbl.BackgroundTransparency = 1
-	titleLbl.Text = "ZEYKUN HUB  |  MULTI BOT AVATAR SPAWNER  |  V23.5.11"
+	titleLbl.Text = "ZEYKUN HUB  |  MULTI BOT AVATAR SPAWNER  |  V23.5.12"
 	titleLbl.TextColor3 = Color3.fromRGB(255, 255, 255)
 	titleLbl.Font = Enum.Font.GothamBold
 	titleLbl.TextSize = 12
@@ -2274,7 +2285,7 @@ do
 	UI.presetListScroll.Position = UI.botListScroll.Position
 	UI.presetListScroll.Size = UI.botListScroll.Size
 
-	-- [V23.5.11 BOT MANAGER TWO-PANEL TOUCH LAYOUT]
+	-- [V23.5.12 BOT MANAGER TWO-PANEL TOUCH LAYOUT]
 	-- Re-parent existing controls only; all original button callbacks and bot logic remain intact.
 	local botLeftPanel = Instance.new("Frame")
 	botLeftPanel.Name = "BotManagerActionsPanel"
@@ -2574,9 +2585,25 @@ do
 	UI.cpTitle.ZIndex = 11
 	UI.cpTitle.Parent = UI.couplePickerOverlay
 
+	UI.cpRoleHint = Instance.new("TextLabel")
+	UI.cpRoleHint.Size = UDim2.new(1, -16, 0, 20)
+	UI.cpRoleHint.Position = UDim2.new(0, 8, 0, 43)
+	UI.cpRoleHint.BackgroundTransparency = 1
+	UI.cpRoleHint.Text = "Tentukan sisi lu dulu: R atau L"
+	UI.cpRoleHint.TextColor3 = Color3.fromRGB(225, 205, 235)
+	UI.cpRoleHint.Font = Enum.Font.Gotham
+	UI.cpRoleHint.TextSize = 10
+	UI.cpRoleHint.ZIndex = 11
+	UI.cpRoleHint.Parent = UI.couplePickerOverlay
+
+	UI.btnCoupleRoleR = createBtn(UI.couplePickerOverlay, "SAYA = R  |  BOT = L", Color3.fromRGB(115, 65, 165), UDim2.new(0.5, -12, 0, 30), UDim2.new(0, 8, 0, 64), 10)
+	UI.btnCoupleRoleR.ZIndex = 12
+	UI.btnCoupleRoleL = createBtn(UI.couplePickerOverlay, "SAYA = L  |  BOT = R", Color3.fromRGB(65, 95, 155), UDim2.new(0.5, -12, 0, 30), UDim2.new(0.5, 4, 0, 64), 10)
+	UI.btnCoupleRoleL.ZIndex = 12
+
 	UI.cpScroll = Instance.new("ScrollingFrame")
-	UI.cpScroll.Size = UDim2.new(1, -16, 1, -86)
-	UI.cpScroll.Position = UDim2.new(0, 8, 0, 46)
+	UI.cpScroll.Size = UDim2.new(1, -16, 1, -124)
+	UI.cpScroll.Position = UDim2.new(0, 8, 0, 102)
 	UI.cpScroll.BackgroundColor3 = Color3.fromRGB(22, 25, 34)
 	UI.cpScroll.BorderSizePixel = 0
 	UI.cpScroll.ScrollBarThickness = 4
@@ -2584,6 +2611,19 @@ do
 	UI.cpScroll.Parent = UI.couplePickerOverlay
 	local cpsC = Instance.new("UICorner"); cpsC.CornerRadius = UDim.new(0, 6); cpsC.Parent = UI.cpScroll
 	local cpsL = Instance.new("UIListLayout"); cpsL.Padding = UDim.new(0, 5); cpsL.Parent = UI.cpScroll
+
+	UI.btnCoupleRoleR.MouseButton1Click:Connect(function()
+		State.couplePlayerSide = "R"
+		UI.cpRoleHint.Text = "Peran dipilih: lu R, bot L. Sekarang pilih bot."
+		UI.btnCoupleRoleR.BackgroundColor3 = Color3.fromRGB(155, 80, 210)
+		UI.btnCoupleRoleL.BackgroundColor3 = Color3.fromRGB(48, 54, 68)
+	end)
+	UI.btnCoupleRoleL.MouseButton1Click:Connect(function()
+		State.couplePlayerSide = "L"
+		UI.cpRoleHint.Text = "Peran dipilih: lu L, bot R. Sekarang pilih bot."
+		UI.btnCoupleRoleL.BackgroundColor3 = Color3.fromRGB(85, 125, 205)
+		UI.btnCoupleRoleR.BackgroundColor3 = Color3.fromRGB(48, 54, 68)
+	end)
 
 	UI.btnCloseCouplePicker = createBtn(UI.couplePickerOverlay, "Batal", Color3.fromRGB(165, 55, 55), UDim2.new(1, -16, 0, 28), UDim2.new(0, 8, 1, -34), 11)
 	UI.btnCloseCouplePicker.ZIndex = 11
@@ -2632,6 +2672,10 @@ local function openCoupleBotPicker(couplePreset)
 	end
 
 	UI.cpTitle.Text = "Pilih Pasangan untuk:\n" .. couplePreset.Name
+	State.couplePlayerSide = nil
+	UI.cpRoleHint.Text = "Tentukan sisi lu dulu: R atau L"
+	UI.btnCoupleRoleR.BackgroundColor3 = Color3.fromRGB(115, 65, 165)
+	UI.btnCoupleRoleL.BackgroundColor3 = Color3.fromRGB(65, 95, 155)
 	for _, c in ipairs(UI.cpScroll:GetChildren()) do
 		if c:IsA("TextButton") then
 			c:Destroy()
@@ -2642,6 +2686,10 @@ local function openCoupleBotPicker(couplePreset)
 		local pickBtn = createBtn(UI.cpScroll, "💑 " .. b.Username, Color3.fromRGB(195, 70, 125), UDim2.new(1, -6, 0, 30), UDim2.new(0, 0, 0, 0), 11)
 		pickBtn.ZIndex = 12
 		pickBtn.MouseButton1Click:Connect(function()
+			if not State.couplePlayerSide then
+				setStatus("Pilih dulu peran lu: R atau L.", Color3.fromRGB(255, 190, 90))
+				return
+			end
 			UI.couplePickerOverlay.Visible = false
 			State.selectedBotId = b.Id
 			playCoupleEmoteWithBot(couplePreset, b, setStatus)
@@ -3399,4 +3447,4 @@ do
 		_G.ZEYKUN_EARLY_BOOTSTRAP = nil
 	end
 end
-print("[ZEYKUN HUB V23.5.11] Early GUI bootstrap + redesigned purple sidebar initialized.")
+print("[ZEYKUN HUB V23.5.12] Early GUI bootstrap + redesigned purple sidebar initialized.")
