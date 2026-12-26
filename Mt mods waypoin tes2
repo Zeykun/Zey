@@ -1,8 +1,8 @@
 --============================================================
--- ZEYKUN HUB V23.5.16
+-- ZEYKUN HUB V23.5.17
 -- MULTI-BOT AVATAR SPAWNER
 --============================================================
--- BASELINE : V23.5.14
+-- BASELINE : V23.5.16
 -- PLATFORM : Roblox / Delta Android
 -- TYPE     : Full Integrated Build
 --
@@ -14,12 +14,10 @@
 -- - Couple Emote R/L Role Selection
 -- - Carry-Lock & Ghost Mode
 --
--- V23.5.16 FIX:
--- - Preserve the V23.5.14 Pose/Dance library and black/theme-outline buttons.
--- - Add Low Cortisol Normal, Low Cortisol Pooki Bear and Shuffling to Pose.
--- - Route catalog emotes through HumanoidDescription + PlayEmoteAsync.
--- - Keep standard AnimationId playback unchanged for existing emotes.
--- - Catalog emote playback path shared by player and spawned bots.
+-- V23.5.17 FIX:
+-- - Replace the non-working Tomato Dance catalog ID with an alternate R15 Tomato Dance emote asset.
+-- - Preserve the V23.5.16 resolver and all working Pose/Dance/Couple playback paths.
+-- - No other emote IDs or GUI theme behavior changed.
 --============================================================
 
 local Players = game:GetService("Players")
@@ -83,7 +81,7 @@ do
 		label.Size = UDim2.new(1, -16, 1, -8)
 		label.Position = UDim2.new(0, 8, 0, 4)
 		label.Font = Enum.Font.GothamBold
-		label.Text = "ZEYKUN HUB V23.5.16\nMemuat antarmuka..."
+		label.Text = "ZEYKUN HUB V23.5.17\nMemuat antarmuka..."
 		label.TextColor3 = Color3.fromRGB(245, 235, 255)
 		label.TextSize = 13
 		label.TextWrapped = true
@@ -456,7 +454,7 @@ EmoteDatabase.Dance = {
 	{ Name = "🔥 Chill Sway", Id = "rbxassetid://16553163212" },
 	{ Name = "🔥 Finale Dance", Id = "rbxassetid://17360699557" },
 	-- Requested UGC catalog emotes: catalog IDs may be blocked by some maps/resolvers.
-	{ Name = "🍅 Tomato Dance [CATALOG - UNTESTED]", Id = "rbxassetid://136178231049566", CatalogOnly = true, Validated = false },
+	{ Name = "🍅 Tomato Dance [CATALOG - UNTESTED]", Id = "rbxassetid://98735946106272", CatalogOnly = true, Validated = false },
 	{ Name = "💙 Hype Boy - NewJeans [CATALOG - UNTESTED]", Id = "rbxassetid://122829513155529", CatalogOnly = true, Validated = false },
 	{ Name = "⚡ Jumper Dance [CATALOG - UNTESTED]", Id = "rbxassetid://129203220803886", CatalogOnly = true, Validated = false },
 	{ Name = "😇 ReDreaming Angel [CATALOG - UNTESTED]", Id = "rbxassetid://111415667865421", CatalogOnly = true, Validated = false },
@@ -2227,7 +2225,8 @@ local function setStatus(txt, col)
 	end
 end
 
--- [V23.5.16 CHANGELOG]
+-- [V23.5.17 CHANGELOG]
+-- Tomato Dance catalog ID replaced: 136178231049566 -> 98735946106272 (alternate R15 emote listing).
 -- Pose library: 40 unique entries; requested dance list added; theme-consistent black buttons.
 -- Adds active/idle/couple dashboard filter, visible multi-select, selected-bot staged despawn, and live counters.
 -- All bulk removal still uses the shared staged queue and its retry/cancel safeguards.
@@ -2275,7 +2274,7 @@ do
 	titleLbl.Size = UDim2.new(1, -40, 1, 0)
 	titleLbl.Position = UDim2.new(0, 10, 0, 0)
 	titleLbl.BackgroundTransparency = 1
-	titleLbl.Text = "ZEYKUN HUB  |  MULTI BOT AVATAR SPAWNER  |  V23.5.16"
+	titleLbl.Text = "ZEYKUN HUB  |  MULTI BOT AVATAR SPAWNER  |  V23.5.17"
 	titleLbl.TextColor3 = Color3.fromRGB(255, 255, 255)
 	titleLbl.Font = Enum.Font.GothamBold
 	titleLbl.TextSize = 12
@@ -3654,4 +3653,4 @@ do
 		_G.ZEYKUN_EARLY_BOOTSTRAP = nil
 	end
 end
-print("[ZEYKUN HUB V23.5.16] Catalog emote playback and Pose additions loaded; GUI initialized.")
+print("[ZEYKUN HUB V23.5.17] Catalog emote playback and Pose additions loaded; GUI initialized.")
