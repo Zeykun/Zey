@@ -1,5 +1,5 @@
 --============================================================
--- ZEYKUN HUB V23.5.15
+-- ZEYKUN HUB V23.5.16
 -- MULTI-BOT AVATAR SPAWNER
 --============================================================
 -- BASELINE : V23.5.14
@@ -14,7 +14,7 @@
 -- - Couple Emote R/L Role Selection
 -- - Carry-Lock & Ghost Mode
 --
--- V23.5.15 FIX:
+-- V23.5.16 FIX:
 -- - Preserve the V23.5.14 Pose/Dance library and black/theme-outline buttons.
 -- - Add Low Cortisol Normal, Low Cortisol Pooki Bear and Shuffling to Pose.
 -- - Route catalog emotes through HumanoidDescription + PlayEmoteAsync.
@@ -83,7 +83,7 @@ do
 		label.Size = UDim2.new(1, -16, 1, -8)
 		label.Position = UDim2.new(0, 8, 0, 4)
 		label.Font = Enum.Font.GothamBold
-		label.Text = "ZEYKUN HUB V23.5.15\nMemuat antarmuka..."
+		label.Text = "ZEYKUN HUB V23.5.16\nMemuat antarmuka..."
 		label.TextColor3 = Color3.fromRGB(245, 235, 255)
 		label.TextSize = 13
 		label.TextWrapped = true
@@ -2227,7 +2227,7 @@ local function setStatus(txt, col)
 	end
 end
 
--- [V23.5.15 CHANGELOG]
+-- [V23.5.16 CHANGELOG]
 -- Pose library: 40 unique entries; requested dance list added; theme-consistent black buttons.
 -- Adds active/idle/couple dashboard filter, visible multi-select, selected-bot staged despawn, and live counters.
 -- All bulk removal still uses the shared staged queue and its retry/cancel safeguards.
@@ -2275,7 +2275,7 @@ do
 	titleLbl.Size = UDim2.new(1, -40, 1, 0)
 	titleLbl.Position = UDim2.new(0, 10, 0, 0)
 	titleLbl.BackgroundTransparency = 1
-	titleLbl.Text = "ZEYKUN HUB  |  MULTI BOT AVATAR SPAWNER  |  V23.5.15"
+	titleLbl.Text = "ZEYKUN HUB  |  MULTI BOT AVATAR SPAWNER  |  V23.5.16"
 	titleLbl.TextColor3 = Color3.fromRGB(255, 255, 255)
 	titleLbl.Font = Enum.Font.GothamBold
 	titleLbl.TextSize = 12
@@ -2975,13 +2975,13 @@ local function refreshEmoteList()
 		btn.TextXAlignment = Enum.TextXAlignment.Left
 		btn.MouseButton1Click:Connect(function()
 			if State.emoteTargetMode == "Self" then
-				playPlayerEmote(item.Id, setStatus, item.CatalogOnly == true, item.Name)
+				playPlayerEmote(resolveEmoteAnimationId(item.Id), setStatus, false, item.Name)
 			else
 				if not selBot or not selBot.Model or not selBot.Model.Parent then
 					setStatus("Pilih & Spawn bot dulu di tab Bots!", Color3.fromRGB(255, 110, 110))
 					return
 				end
-				setBotSoloEmote(selBot, item.Id, item.Name, setStatus, item.CatalogOnly == true)
+				setBotSoloEmote(selBot, resolveEmoteAnimationId(item.Id), item.Name, setStatus, false)
 			end
 			refreshEmoteList()
 		end)
@@ -3654,4 +3654,4 @@ do
 		_G.ZEYKUN_EARLY_BOOTSTRAP = nil
 	end
 end
-print("[ZEYKUN HUB V23.5.15] Catalog emote playback and Pose additions loaded; GUI initialized.")
+print("[ZEYKUN HUB V23.5.16] Catalog emote playback and Pose additions loaded; GUI initialized.")
