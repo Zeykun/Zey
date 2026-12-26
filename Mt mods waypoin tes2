@@ -1,66 +1,1065 @@
 
--- AVA FREE V1.3
--- COLLECTION BACKUP / RESTORE MODULE
+--========================================================
+-- AVA FREE V1.3.1
+-- FULL STANDALONE REBUILD
+-- Roblox LocalScript
+--========================================================
 
+local Players = game:GetService("Players")
+local UIS = game:GetService("UserInputService")
 local HttpService = game:GetService("HttpService")
 
-local function ExportCollection(customItems, favorites)
+local Player = Players.LocalPlayer
+local PlayerGui = Player:WaitForChild("PlayerGui")
+
+local OLD = PlayerGui:FindFirstChild("AvaFreeV131")
+if OLD then OLD:Destroy() end
+
+--========================================================
+-- THEME
+--========================================================
+
+local C = {
+    BG = Color3.fromRGB(13,11,20),
+    PANEL = Color3.fromRGB(23,19,33),
+    CARD = Color3.fromRGB(34,27,48),
+    PURPLE = Color3.fromRGB(151,75,255),
+    DARK = Color3.fromRGB(80,35,145),
+    WHITE = Color3.fromRGB(245,240,255),
+    MUTED = Color3.fromRGB(165,150,185),
+    RED = Color3.fromRGB(180,55,75),
+    GREEN = Color3.fromRGB(55,150,100)
+}
+
+--========================================================
+-- DATA
+--========================================================
+
+local Categories = {
+    Normal = {
+        "Blocky Streetwear",
+        "Dark Outfit",
+        "Casual Fit",
+        "Anime Style",
+        "Royal Fit",
+        "Black Hoodie",
+        "White Streetwear",
+        "Classic Cool",
+        "Urban Style",
+        "Cool Boy",
+        "Cool Girl",
+        "Elegant Fit"
+    },
+
+    Chibi = {
+        "Cute Chibi",
+        "Mini Hoodie",
+        "Pastel Style",
+        "Little Star",
+        "Kawaii",
+        "Tiny Angel"
+    },
+
+    Zepeto = {
+        "Aesthetic Fit",
+        "Soft Fashion",
+        "Urban Fashion",
+        "Elegant Look",
+        "Daily Style"
+    },
+
+    Couple = {
+        "Couple Black",
+        "Couple White",
+        "Matching Casual",
+        "Matching Dark",
+        "Cute Couple",
+        "Street Couple"
+    }
+}
+
+local CustomItems = {}
+local Favorites = {}
+
+local SelectedItem = nil
+local ActiveCategory = "Normal"
+local SearchText = ""
+local CurrentPage = "Library"
+
+--========================================================
+-- GUI HELPERS
+--========================================================
+
+local function Corner(obj, radius)
+    local x = Instance.new("UICorner")
+    x.CornerRadius = UDim.new(0,radius)
+    x.Parent = obj
+end
+
+local function Stroke(obj,color,thickness)
+    local x = Instance.new("UIStroke")
+    x.Color = color or C.PURPLE
+    x.Thickness = thickness or 1
+    x.Transparency = 0.35
+    x.Parent = obj
+end
+
+local function Label(parent,text,size,pos,dim,color,bold)
+    local x = Instance.new("TextLabel")
+    x.BackgroundTransparency = 1
+    x.Text = text
+    x.TextSize = size
+    x.TextColor3 = color or C.WHITE
+    x.Font = bold and Enum.Font.GothamBold or Enum.Font.Gotham
+    x.TextXAlignment = Enum.TextXAlignment.Left
+    x.TextWrapped = true
+    x.Position = pos
+    x.Size = dim
+    x.Parent = parent
+    return x
+end
+
+local function Button(parent,text,pos,dim,filled,color)
+    local x = Instance.new("TextButton")
+    x.Text = text
+    x.TextSize = 11
+    x.TextColor3 = C.WHITE
+    x.Font = Enum.Font.GothamSemibold
+    x.BackgroundColor3 = color or (filled and C.DARK or C.CARD)
+    x.Position = pos
+    x.Size = dim
+    x.AutoButtonColor = true
+    x.Parent = parent
+    Corner(x,9)
+    Stroke(x,C.PURPLE,1)
+    return x
+end
+
+local function TextBox(parent,placeholder,pos,dim,multiline)
+    local x = Instance.new("TextBox")
+    x.PlaceholderText = placeholder
+    x.PlaceholderColor3 = C.MUTED
+    x.Text = ""
+    x.TextColor3 = C.WHITE
+    x.TextSize = 11
+    x.Font = Enum.Font.Gotham
+    x.BackgroundColor3 = C.CARD
+    x.Position = pos
+    x.Size = dim
+    x.ClearTextOnFocus = false
+    x.MultiLine = multiline or false
+    x.TextWrapped = multiline or false
+    x.TextXAlignment = Enum.TextXAlignment.Left
+    x.TextYAlignment = multiline and Enum.TextYAlignment.Top
+        or Enum.TextYAlignment.Center
+    x.Parent = parent
+    Corner(x,9)
+    Stroke(x,C.PURPLE,1)
+    return x
+end
+
+--========================================================
+-- ROOT
+--========================================================
+
+local Gui = Instance.new("ScreenGui")
+Gui.Name = "AvaFreeV131"
+Gui.ResetOnSpawn = false
+Gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+Gui.Parent = PlayerGui
+
+--========================================================
+-- MAIN WINDOW
+--========================================================
+
+local Main = Instance.new("Frame")
+Main.Name = "MainPanel"
+Main.AnchorPoint = Vector2.new(0.5,0.5)
+Main.Position = UDim2.fromScale(0.5,0.5)
+Main.Size = UDim2.fromScale(0.90,0.82)
+Main.BackgroundColor3 = C.BG
+Main.ClipsDescendants = true
+Main.Parent = Gui
+Corner(Main,14)
+Stroke(Main,C.PURPLE,2)
+
+local SizeLimit = Instance.new("UISizeConstraint")
+SizeLimit.MinSize = Vector2.new(300,350)
+SizeLimit.MaxSize = Vector2.new(1000,720)
+SizeLimit.Parent = Main
+
+--========================================================
+-- HEADER
+--========================================================
+
+local Header = Instance.new("Frame")
+Header.Size = UDim2.new(1,0,0,55)
+Header.BackgroundColor3 = C.PANEL
+Header.Parent = Main
+
+Label(Header,"AVA FREE",22,
+    UDim2.fromOffset(15,3),
+    UDim2.new(0.6,0,0,28),C.WHITE,true)
+
+Label(Header,"STANDALONE TEST • V1.3.1",9,
+    UDim2.fromOffset(16,30),
+    UDim2.new(0.7,0,0,15),C.MUTED)
+
+local Hide = Button(Header,"—",
+    UDim2.new(1,-83,0,10),
+    UDim2.fromOffset(32,32))
+
+local Close = Button(Header,"×",
+    UDim2.new(1,-43,0,10),
+    UDim2.fromOffset(32,32))
+
+--========================================================
+-- FLOATING ICON
+--========================================================
+
+local Float = Instance.new("TextButton")
+Float.Name = "FloatingIcon"
+Float.Size = UDim2.fromOffset(54,54)
+Float.Position = UDim2.new(0,18,0.55,0)
+Float.BackgroundColor3 = C.PANEL
+Float.Text = "衣"
+Float.TextColor3 = C.WHITE
+Float.TextSize = 25
+Float.Font = Enum.Font.GothamBold
+Float.Visible = false
+Float.Parent = Gui
+Corner(Float,15)
+Stroke(Float,C.PURPLE,2)
+
+local function HidePanel()
+    Main.Visible = false
+    Float.Visible = true
+end
+
+local function ShowPanel()
+    Float.Visible = false
+    Main.Visible = true
+end
+
+Hide.MouseButton1Click:Connect(HidePanel)
+Close.MouseButton1Click:Connect(HidePanel)
+Float.MouseButton1Click:Connect(ShowPanel)
+
+--========================================================
+-- DRAG
+--========================================================
+
+local dragging = false
+local dragStart
+local startPosition
+
+Header.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1
+    or input.UserInputType == Enum.UserInputType.Touch then
+
+        dragging = true
+        dragStart = input.Position
+        startPosition = Main.Position
+
+        input.Changed:Connect(function()
+            if input.UserInputState == Enum.UserInputState.End then
+                dragging = false
+            end
+        end)
+    end
+end)
+
+UIS.InputChanged:Connect(function(input)
+    if dragging and (
+        input.UserInputType == Enum.UserInputType.MouseMovement
+        or input.UserInputType == Enum.UserInputType.Touch
+    ) then
+
+        local delta = input.Position - dragStart
+
+        Main.Position = UDim2.new(
+            startPosition.X.Scale,
+            startPosition.X.Offset + delta.X,
+            startPosition.Y.Scale,
+            startPosition.Y.Offset + delta.Y
+        )
+    end
+end)
+
+--========================================================
+-- NAVIGATION
+--========================================================
+
+local Navigation = Instance.new("Frame")
+Navigation.Position = UDim2.fromOffset(10,62)
+Navigation.Size = UDim2.new(1,-20,0,36)
+Navigation.BackgroundTransparency = 1
+Navigation.Parent = Main
+
+local NavLayout = Instance.new("UIListLayout")
+NavLayout.FillDirection = Enum.FillDirection.Horizontal
+NavLayout.Padding = UDim.new(0,6)
+NavLayout.Parent = Navigation
+
+local NavButtons = {}
+
+local NavNames = {
+    "Library",
+    "Favorites",
+    "Collection",
+    "Backup"
+}
+
+--========================================================
+-- PAGE CONTAINER
+--========================================================
+
+local Pages = Instance.new("Frame")
+Pages.Position = UDim2.fromOffset(10,105)
+Pages.Size = UDim2.new(1,-20,1,-115)
+Pages.BackgroundTransparency = 1
+Pages.Parent = Main
+
+local function CreatePage(name)
+    local page = Instance.new("Frame")
+    page.Name = name
+    page.Size = UDim2.fromScale(1,1)
+    page.BackgroundTransparency = 1
+    page.Visible = false
+    page.Parent = Pages
+    return page
+end
+
+local LibraryPage = CreatePage("Library")
+local FavoritesPage = CreatePage("Favorites")
+local CollectionPage = CreatePage("Collection")
+local BackupPage = CreatePage("Backup")
+
+local function SetPage(name)
+    CurrentPage = name
+
+    for _,page in ipairs(Pages:GetChildren()) do
+        page.Visible = page.Name == name
+    end
+
+    for key,button in pairs(NavButtons) do
+        button.BackgroundColor3 =
+            key == name and C.DARK or C.CARD
+    end
+end
+
+for _,name in ipairs(NavNames) do
+    local button = Button(
+        Navigation,
+        name,
+        UDim2.new(),
+        UDim2.new(0.25,-5,1,0),
+        false
+    )
+
+    button.TextSize = 10
+    NavButtons[name] = button
+
+    button.MouseButton1Click:Connect(function()
+        SetPage(name)
+    end)
+end
+
+--========================================================
+-- STATUS
+--========================================================
+
+local Status = Label(Main,
+    "AVA FREE siap digunakan.",
+    10,
+    UDim2.new(0,13,1,-14),
+    UDim2.new(1,-26,0,12),
+    C.MUTED)
+
+local function SetStatus(message)
+    Status.Text = message
+end
+
+--========================================================
+-- CATEGORY TABS
+--========================================================
+
+local CategoriesFrame = Instance.new("ScrollingFrame")
+CategoriesFrame.Position = UDim2.fromOffset(0,0)
+CategoriesFrame.Size = UDim2.new(1,0,0,34)
+CategoriesFrame.BackgroundTransparency = 1
+CategoriesFrame.BorderSizePixel = 0
+CategoriesFrame.ScrollBarThickness = 0
+CategoriesFrame.ScrollingDirection = Enum.ScrollingDirection.X
+CategoriesFrame.AutomaticCanvasSize = Enum.AutomaticSize.X
+CategoriesFrame.CanvasSize = UDim2.new()
+CategoriesFrame.Parent = LibraryPage
+
+local CategoryLayout = Instance.new("UIListLayout")
+CategoryLayout.FillDirection = Enum.FillDirection.Horizontal
+CategoryLayout.Padding = UDim.new(0,5)
+CategoryLayout.Parent = CategoriesFrame
+
+local CategoryButtons = {}
+local ActiveCategory = "Normal"
+
+local CategoryNames = {
+    "Normal",
+    "Chibi",
+    "Zepeto",
+    "Couple",
+    "My Collection"
+}
+
+--========================================================
+-- SEARCH
+--========================================================
+
+local Search = TextBox(
+    LibraryPage,
+    "Cari nama avatar atau kode CAC...",
+    UDim2.fromOffset(0,42),
+    UDim2.new(1,0,0,34)
+)
+
+--========================================================
+-- LIBRARY LIST
+--========================================================
+
+local LibraryList = Instance.new("ScrollingFrame")
+LibraryList.Position = UDim2.fromOffset(0,84)
+LibraryList.Size = UDim2.new(1,0,1,-125)
+LibraryList.BackgroundTransparency = 1
+LibraryList.BorderSizePixel = 0
+LibraryList.ScrollBarThickness = 4
+LibraryList.ScrollBarImageColor3 = C.PURPLE
+LibraryList.AutomaticCanvasSize = Enum.AutomaticSize.Y
+LibraryList.CanvasSize = UDim2.new()
+LibraryList.Parent = LibraryPage
+
+local LibraryGrid = Instance.new("UIGridLayout")
+LibraryGrid.CellPadding = UDim2.fromOffset(8,8)
+LibraryGrid.Parent = LibraryList
+
+--========================================================
+-- CAC INPUT
+--========================================================
+
+local IDBox = TextBox(
+    LibraryPage,
+    "Masukkan kode Catalog Avatar Creator...",
+    UDim2.new(0,0,1,-36),
+    UDim2.new(1,-91,0,34)
+)
+
+local AddButton = Button(
+    LibraryPage,
+    "ADD",
+    UDim2.new(1,-85,1,-36),
+    UDim2.fromOffset(85,34),
+    true
+)
+
+--========================================================
+-- DETAIL PAGE
+--========================================================
+
+Label(CollectionPage,"AVATAR DETAIL",17,
+    UDim2.fromOffset(8,5),
+    UDim2.new(1,-16,0,25),C.WHITE,true)
+
+local DetailCard = Instance.new("Frame")
+DetailCard.Position = UDim2.fromOffset(5,40)
+DetailCard.Size = UDim2.new(1,-10,0,155)
+DetailCard.BackgroundColor3 = C.CARD
+DetailCard.Parent = CollectionPage
+Corner(DetailCard,12)
+Stroke(DetailCard,C.PURPLE,1)
+
+local DetailName = Label(DetailCard,
+    "Belum ada avatar dipilih",
+    15,
+    UDim2.fromOffset(12,12),
+    UDim2.new(1,-24,0,28),C.WHITE,true)
+
+local DetailCode = Label(DetailCard,
+    "Kode: -",
+    11,
+    UDim2.fromOffset(12,48),
+    UDim2.new(1,-24,0,22),C.MUTED)
+
+local DetailType = Label(DetailCard,
+    "Kategori: -",
+    11,
+    UDim2.fromOffset(12,75),
+    UDim2.new(1,-24,0,22),C.MUTED)
+
+local DetailInfo = Label(DetailCard,
+    "Preview outfit asli belum tersedia.",
+    10,
+    UDim2.fromOffset(12,108),
+    UDim2.new(1,-24,0,35),C.MUTED)
+
+local DeleteButton = Button(
+    CollectionPage,
+    "HAPUS DARI KOLEKSI",
+    UDim2.new(0,5,0,208),
+    UDim2.new(0.5,-8,0,38),
+    false,
+    C.RED
+)
+
+local DetailFavorite = Button(
+    CollectionPage,
+    "FAVORIT",
+    UDim2.new(0.5,3,0,208),
+    UDim2.new(0.5,-8,0,38),
+    true
+)
+
+--========================================================
+-- BACKUP PAGE
+--========================================================
+
+Label(BackupPage,"COLLECTION BACKUP",17,
+    UDim2.fromOffset(5,3),
+    UDim2.new(1,-10,0,25),C.WHITE,true)
+
+Label(BackupPage,
+    "Ekspor koleksi menjadi JSON atau tempel backup untuk memulihkan data.",
+    10,
+    UDim2.fromOffset(5,31),
+    UDim2.new(1,-10,0,32),C.MUTED)
+
+local BackupBox = TextBox(
+    BackupPage,
+    "Backup JSON akan muncul di sini. Untuk restore, tempel JSON di sini...",
+    UDim2.fromOffset(5,68),
+    UDim2.new(1,-10,1,-125),
+    true
+)
+
+BackupBox.TextYAlignment = Enum.TextYAlignment.Top
+BackupBox.TextXAlignment = Enum.TextXAlignment.Left
+
+local ExportButton = Button(
+    BackupPage,
+    "EXPORT",
+    UDim2.new(0,5,1,-48),
+    UDim2.new(0.5,-8,0,38),
+    true
+)
+
+local ImportButton = Button(
+    BackupPage,
+    "IMPORT",
+    UDim2.new(0.5,3,1,-48),
+    UDim2.new(0.5,-8,0,38),
+    false
+)
+
+--========================================================
+-- FAVORITES PAGE
+--========================================================
+
+Label(FavoritesPage,"FAVORITE AVATARS",16,
+    UDim2.fromOffset(5,3),
+    UDim2.new(1,-10,0,25),C.WHITE,true)
+
+local FavoriteList = Instance.new("ScrollingFrame")
+FavoriteList.Position = UDim2.fromOffset(0,34)
+FavoriteList.Size = UDim2.new(1,0,1,-39)
+FavoriteList.BackgroundTransparency = 1
+FavoriteList.BorderSizePixel = 0
+FavoriteList.ScrollBarThickness = 4
+FavoriteList.ScrollBarImageColor3 = C.PURPLE
+FavoriteList.AutomaticCanvasSize = Enum.AutomaticSize.Y
+FavoriteList.CanvasSize = UDim2.new()
+FavoriteList.Parent = FavoritesPage
+
+local FavoriteGrid = Instance.new("UIGridLayout")
+FavoriteGrid.CellPadding = UDim2.fromOffset(8,8)
+FavoriteGrid.Parent = FavoriteList
+
+--========================================================
+-- ITEM FUNCTIONS
+--========================================================
+
+local function GetItemCategory(item)
+    if item.custom then
+        return "My Collection"
+    end
+
+    for category,names in pairs(Categories) do
+        for i,name in ipairs(names) do
+            if item.key == category.."_"..i then
+                return category
+            end
+        end
+    end
+
+    return "Unknown"
+end
+
+local function GetAllItems()
+    local result = {}
+
+    for category,names in pairs(Categories) do
+        for i,name in ipairs(names) do
+            table.insert(result,{
+                key = category.."_"..i,
+                name = name,
+                category = category
+            })
+        end
+    end
+
+    for _,item in ipairs(CustomItems) do
+        table.insert(result,item)
+    end
+
+    return result
+end
+
+local function ClearList(list)
+    for _,child in ipairs(list:GetChildren()) do
+        if child.Name == "AvatarCard" then
+            child:Destroy()
+        end
+    end
+end
+
+--========================================================
+-- RESPONSIVE GRID
+--========================================================
+
+local function UpdateGrid(list,grid)
+    local width = list.AbsoluteSize.X
+    local columns
+
+    if width < 390 then
+        columns = 2
+    elseif width < 620 then
+        columns = 3
+    else
+        columns = 4
+    end
+
+    local spacing = 8
+    local cellWidth = math.floor(
+        (width - (columns-1)*spacing - 8) / columns
+    )
+
+    grid.FillDirectionMaxCells = columns
+    grid.CellSize = UDim2.fromOffset(cellWidth,108)
+end
+
+LibraryList:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
+    UpdateGrid(LibraryList,LibraryGrid)
+end)
+
+FavoriteList:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
+    UpdateGrid(FavoriteList,FavoriteGrid)
+end)
+
+--========================================================
+-- CARD CREATOR
+--========================================================
+
+local function CreateCard(list,item)
+
+    local Card = Instance.new("Frame")
+    Card.Name = "AvatarCard"
+    Card.BackgroundColor3 = C.CARD
+    Card.Parent = list
+    Corner(Card,10)
+    Stroke(Card,C.PURPLE,1)
+
+    local Icon = Label(Card,
+        item.custom and "CAC" or "AVA",
+        18,
+        UDim2.new(0,0,0,7),
+        UDim2.new(1,0,0,25),
+        C.PURPLE,true)
+
+    Icon.TextXAlignment = Enum.TextXAlignment.Center
+
+    local Name = Label(Card,
+        item.name,
+        10,
+        UDim2.new(0,5,0,34),
+        UDim2.new(1,-10,0,26),
+        C.WHITE,true)
+
+    Name.TextXAlignment = Enum.TextXAlignment.Center
+    Name.TextTruncate = Enum.TextTruncate.AtEnd
+
+    local Select = Button(
+        Card,
+        "DETAIL",
+        UDim2.new(0,5,1,-30),
+        UDim2.new(1,-44,0,25)
+    )
+
+    Select.TextSize = 9
+
+    local Fav = Button(
+        Card,
+        Favorites[item.key] and "★" or "☆",
+        UDim2.new(1,-34,1,-30),
+        UDim2.fromOffset(29,25)
+    )
+
+    Fav.TextSize = 15
+
+    Select.MouseButton1Click:Connect(function()
+        SelectedItem = item
+        DetailName.Text = item.name
+        DetailCode.Text = "Kode: "..tostring(item.id or "-")
+        DetailType.Text = "Kategori: "..GetItemCategory(item)
+        DetailInfo.Text = item.custom
+            and "Kode CAC tersimpan. Preview asli belum tersedia."
+            or "Preset contoh. Outfit asli belum terhubung."
+
+        SetPage("Collection")
+        SetStatus("Detail avatar: "..item.name)
+    end)
+
+    Fav.MouseButton1Click:Connect(function()
+        Favorites[item.key] = not Favorites[item.key]
+
+        Fav.Text = Favorites[item.key] and "★" or "☆"
+
+        if CurrentPage == "Favorites" then
+            task.defer(function()
+                RenderFavorites()
+            end)
+        end
+
+        SetStatus(
+            Favorites[item.key]
+            and "Ditambahkan ke Favorites."
+            or "Dihapus dari Favorites."
+        )
+    end)
+end
+
+--========================================================
+-- RENDER LIBRARY
+--========================================================
+
+local function RenderLibrary()
+
+    ClearList(LibraryList)
+
+    local items = {}
+
+    if ActiveCategory == "My Collection" then
+        for _,item in ipairs(CustomItems) do
+            table.insert(items,item)
+        end
+    else
+        for i,name in ipairs(Categories[ActiveCategory] or {}) do
+            table.insert(items,{
+                key = ActiveCategory.."_"..i,
+                name = name,
+                category = ActiveCategory
+            })
+        end
+    end
+
+    local query = string.lower(SearchText)
+    local shown = 0
+
+    for _,item in ipairs(items) do
+        local nameMatch = string.find(
+            string.lower(item.name),
+            query,1,true
+        )
+
+        local idMatch = item.id and string.find(
+            string.lower(item.id),
+            query,1,true
+        )
+
+        if query == "" or nameMatch or idMatch then
+            CreateCard(LibraryList,item)
+            shown = shown + 1
+        end
+    end
+
+    for name,button in pairs(CategoryButtons) do
+        button.BackgroundColor3 =
+            name == ActiveCategory and C.DARK or C.CARD
+    end
+
+    if shown == 0 then
+        SetStatus("Tidak ada avatar yang cocok.")
+    else
+        SetStatus("Menampilkan "..shown.." avatar.")
+    end
+
+    task.defer(function()
+        UpdateGrid(LibraryList,LibraryGrid)
+    end)
+end
+
+--========================================================
+-- RENDER FAVORITES
+--========================================================
+
+function RenderFavorites()
+
+    ClearList(FavoriteList)
+
+    local shown = 0
+
+    for _,item in ipairs(GetAllItems()) do
+        if Favorites[item.key] then
+            CreateCard(FavoriteList,item)
+            shown = shown + 1
+        end
+    end
+
+    if shown == 0 then
+        SetStatus("Belum ada avatar favorit.")
+    else
+        SetStatus("Favorite: "..shown.." avatar.")
+    end
+
+    task.defer(function()
+        UpdateGrid(FavoriteList,FavoriteGrid)
+    end)
+end
+
+--========================================================
+-- CATEGORY BUTTONS
+--========================================================
+
+for _,category in ipairs(CategoryNames) do
+
+    local Tab = Button(
+        CategoriesFrame,
+        category,
+        UDim2.new(),
+        UDim2.fromOffset(108,34)
+    )
+
+    Tab.TextSize = 10
+    CategoryButtons[category] = Tab
+
+    Tab.MouseButton1Click:Connect(function()
+        ActiveCategory = category
+        RenderLibrary()
+    end)
+end
+
+--========================================================
+-- SEARCH
+--========================================================
+
+Search:GetPropertyChangedSignal("Text"):Connect(function()
+    SearchText = Search.Text
+    RenderLibrary()
+end)
+
+--========================================================
+-- ADD CAC CODE
+--========================================================
+
+AddButton.MouseButton1Click:Connect(function()
+
+    local id = IDBox.Text:match("^%s*(.-)%s*$")
+
+    if id == "" then
+        SetStatus("Masukkan kode CAC terlebih dahulu.")
+        return
+    end
+
+    if not id:match("^[%w%-_]+$") then
+        SetStatus("Format kode hanya boleh huruf dan angka.")
+        return
+    end
+
+    local normalized = string.upper(id)
+
+    for _,item in ipairs(CustomItems) do
+        if string.upper(item.id) == normalized then
+            SetStatus("Kode sudah ada di koleksi.")
+            return
+        end
+    end
+
+    table.insert(CustomItems,{
+        key = "custom_"..normalized,
+        id = normalized,
+        name = "CAC Code "..normalized,
+        custom = true
+    })
+
+    IDBox.Text = ""
+    Search.Text = ""
+    SearchText = ""
+    ActiveCategory = "My Collection"
+
+    RenderLibrary()
+    SetStatus("Kode "..normalized.." berhasil ditambahkan.")
+end)
+
+--========================================================
+-- DELETE SELECTED
+--========================================================
+
+DeleteButton.MouseButton1Click:Connect(function()
+
+    if not SelectedItem then
+        SetStatus("Pilih avatar terlebih dahulu.")
+        return
+    end
+
+    if not SelectedItem.custom then
+        SetStatus("Preset bawaan tidak dapat dihapus.")
+        return
+    end
+
+    local target = SelectedItem.key
+
+    for i = #CustomItems,1,-1 do
+        if CustomItems[i].key == target then
+            table.remove(CustomItems,i)
+            break
+        end
+    end
+
+    Favorites[target] = nil
+    SelectedItem = nil
+
+    DetailName.Text = "Belum ada avatar dipilih"
+    DetailCode.Text = "Kode: -"
+    DetailType.Text = "Kategori: -"
+    DetailInfo.Text = "Preview outfit asli belum tersedia."
+
+    RenderLibrary()
+    RenderFavorites()
+
+    SetStatus("Avatar berhasil dihapus dari koleksi.")
+end)
+
+--========================================================
+-- DETAIL FAVORITE
+--========================================================
+
+DetailFavorite.MouseButton1Click:Connect(function()
+
+    if not SelectedItem then
+        SetStatus("Pilih avatar terlebih dahulu.")
+        return
+    end
+
+    local key = SelectedItem.key
+    Favorites[key] = not Favorites[key]
+
+    DetailFavorite.Text =
+        Favorites[key] and "★ FAVORITED" or "FAVORIT"
+
+    RenderFavorites()
+
+    SetStatus(
+        Favorites[key]
+        and "Avatar masuk Favorites."
+        or "Avatar keluar dari Favorites."
+    )
+end)
+
+--========================================================
+-- EXPORT COLLECTION
+--========================================================
+
+ExportButton.MouseButton1Click:Connect(function()
+
     local data = {
-        version = "1.3",
+        version = "1.3.1",
         items = {},
-        favorites = favorites
+        favorites = {}
     }
 
-    for _, item in ipairs(customItems) do
-        table.insert(data.items, {
+    for _,item in ipairs(CustomItems) do
+        table.insert(data.items,{
             id = item.id,
-            name = item.name,
-            key = item.key,
-            custom = true
+            name = item.name
         })
     end
 
-    return HttpService:JSONEncode(data)
-end
-
-local function ImportCollection(json)
-    local success, data = pcall(function()
-        return HttpService:JSONDecode(json)
-    end)
-
-    if not success or type(data) ~= "table" then
-        return false, "Backup tidak valid."
+    for key,value in pairs(Favorites) do
+        if value == true then
+            data.favorites[key] = true
+        end
     end
 
-    if type(data.items) ~= "table" then
-        return false, "Data koleksi tidak ditemukan."
+    local success,result = pcall(function()
+        return HttpService:JSONEncode(data)
+    end)
+
+    if success then
+        BackupBox.Text = result
+        SetStatus("Backup berhasil dibuat. Salin teks JSON.")
+    else
+        SetStatus("Gagal membuat backup.")
+    end
+end)
+
+--========================================================
+-- IMPORT COLLECTION
+--========================================================
+
+ImportButton.MouseButton1Click:Connect(function()
+
+    local success,data = pcall(function()
+        return HttpService:JSONDecode(BackupBox.Text)
+    end)
+
+    if not success or type(data) ~= "table"
+    or type(data.items) ~= "table" then
+        SetStatus("Backup JSON tidak valid.")
+        return
+    end
+
+    if #data.items > 500 then
+        SetStatus("Backup terlalu besar.")
+        return
     end
 
     local restored = {}
     local seen = {}
 
-    for _, item in ipairs(data.items) do
+    for _,item in ipairs(data.items) do
+
         if type(item) == "table"
         and type(item.id) == "string"
-        and item.id:match("^[%w%-_]+$")
-        and not seen[string.upper(item.id)] then
+        and #item.id <= 100
+        and item.id:match("^[%w%-_]+$") then
 
-            seen[string.upper(item.id)] = true
+            local normalized = string.upper(item.id)
 
-            table.insert(restored, {
-                id = item.id,
-                key = "custom_" .. string.upper(item.id),
-                name = tostring(item.name or
-                    ("CAC Code " .. string.upper(item.id))),
-                custom = true
-            })
+            if not seen[normalized] then
+                seen[normalized] = true
+
+                table.insert(restored,{
+                    key = "custom_"..normalized,
+                    id = normalized,
+                    name = type(item.name) == "string"
+                        and item.name:sub(1,60)
+                        or "CAC Code "..normalized,
+                    custom = true
+                })
+            end
         end
     end
 
     local restoredFavorites = {}
 
     if type(data.favorites) == "table" then
-        for key, value in pairs(data.favorites) do
+        for key,value in pairs(data.favorites) do
             if type(key) == "string"
             and #key <= 100
             and value == true then
@@ -69,20 +1068,32 @@ local function ImportCollection(json)
         end
     end
 
-    return true, {
-        items = restored,
-        favorites = restoredFavorites
-    }
-end
+    CustomItems = restored
+    Favorites = restoredFavorites
+    SelectedItem = nil
 
--- Contoh penggunaan:
---
--- local backup = ExportCollection(CustomItems, Favorites)
--- print(backup)
---
--- local success, result = ImportCollection(backup)
---
--- if success then
---     CustomItems = result.items
---     Favorites = result.favorites
--- end
+    ActiveCategory = "My Collection"
+    Search.Text = ""
+    SearchText = ""
+
+    RenderLibrary()
+    RenderFavorites()
+
+    SetPage("Library")
+    SetStatus("Berhasil memulihkan "..#restored.." avatar.")
+end)
+
+--========================================================
+-- INITIALIZE
+--========================================================
+
+SetPage("Library")
+
+task.defer(function()
+    RenderLibrary()
+    RenderFavorites()
+    UpdateGrid(LibraryList,LibraryGrid)
+end)
+
+print("AVA FREE V1.3.1 LOADED")
+print("Standalone GUI initialized.")
