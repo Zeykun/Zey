@@ -1,588 +1,88 @@
 
---========================================================
--- AVA FREE V1.2
--- STANDALONE TEST
--- Roblox LocalScript
---========================================================
+-- AVA FREE V1.3
+-- COLLECTION BACKUP / RESTORE MODULE
 
-local Players = game:GetService("Players")
-local UIS = game:GetService("UserInputService")
+local HttpService = game:GetService("HttpService")
 
-local Player = Players.LocalPlayer
-local PlayerGui = Player:WaitForChild("PlayerGui")
-
-local Old = PlayerGui:FindFirstChild("AvaFreeV12")
-if Old then Old:Destroy() end
-
--- THEME
-local C = {
-    BG = Color3.fromRGB(13,11,20),
-    PANEL = Color3.fromRGB(23,19,33),
-    CARD = Color3.fromRGB(34,27,48),
-    PURPLE = Color3.fromRGB(151,75,255),
-    DARK = Color3.fromRGB(80,35,145),
-    WHITE = Color3.fromRGB(245,240,255),
-    MUTED = Color3.fromRGB(165,150,185)
-}
-
--- GUI HELPERS
-local function Corner(o,r)
-    local x = Instance.new("UICorner")
-    x.CornerRadius = UDim.new(0,r)
-    x.Parent = o
-end
-
-local function Stroke(o,color,thickness)
-    local x = Instance.new("UIStroke")
-    x.Color = color or C.PURPLE
-    x.Thickness = thickness or 1
-    x.Transparency = 0.35
-    x.Parent = o
-end
-
-local function Label(parent,text,size,pos,dim,color,bold)
-    local x = Instance.new("TextLabel")
-    x.BackgroundTransparency = 1
-    x.Text = text
-    x.TextSize = size
-    x.TextColor3 = color or C.WHITE
-    x.Font = bold and Enum.Font.GothamBold or Enum.Font.Gotham
-    x.TextXAlignment = Enum.TextXAlignment.Left
-    x.Position = pos
-    x.Size = dim
-    x.Parent = parent
-    return x
-end
-
-local function Button(parent,text,pos,dim,filled)
-    local x = Instance.new("TextButton")
-    x.Text = text
-    x.TextSize = 12
-    x.TextColor3 = C.WHITE
-    x.Font = Enum.Font.GothamSemibold
-    x.BackgroundColor3 = filled and C.DARK or C.CARD
-    x.Position = pos
-    x.Size = dim
-    x.Parent = parent
-    Corner(x,9)
-    Stroke(x,C.PURPLE,1)
-    return x
-end
-
--- ROOT
-local Gui = Instance.new("ScreenGui")
-Gui.Name = "AvaFreeV12"
-Gui.ResetOnSpawn = false
-Gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-Gui.Parent = PlayerGui
-
--- MAIN PANEL
-local Main = Instance.new("Frame")
-Main.Name = "MainPanel"
-Main.AnchorPoint = Vector2.new(0.5,0.5)
-Main.Position = UDim2.fromScale(0.5,0.5)
-Main.Size = UDim2.fromScale(0.90,0.78)
-Main.BackgroundColor3 = C.BG
-Main.Parent = Gui
-Corner(Main,14)
-Stroke(Main,C.PURPLE,2)
-
-local Constraint = Instance.new("UISizeConstraint")
-Constraint.MinSize = Vector2.new(300,350)
-Constraint.MaxSize = Vector2.new(1000,700)
-Constraint.Parent = Main
-
--- HEADER
-local Header = Instance.new("Frame")
-Header.Size = UDim2.new(1,0,0,54)
-Header.BackgroundColor3 = C.PANEL
-Header.Parent = Main
-Corner(Header,14)
-
-Label(Header,"AVA FREE",22,
-    UDim2.fromOffset(15,3),
-    UDim2.new(0.6,0,0,28),C.WHITE,true)
-
-Label(Header,"STANDALONE TEST • V1.2",9,
-    UDim2.fromOffset(16,30),
-    UDim2.new(0.6,0,0,15),C.MUTED)
-
-local Hide = Button(Header,"—",
-    UDim2.new(1,-83,0,10),
-    UDim2.fromOffset(32,32))
-
-local Close = Button(Header,"×",
-    UDim2.new(1,-43,0,10),
-    UDim2.fromOffset(32,32))
-
--- FLOATING ICON
-local Float = Instance.new("TextButton")
-Float.Name = "FloatingIcon"
-Float.Size = UDim2.fromOffset(54,54)
-Float.Position = UDim2.new(0,18,0.55,0)
-Float.BackgroundColor3 = C.PANEL
-Float.Text = "衣"
-Float.TextColor3 = C.WHITE
-Float.TextSize = 25
-Float.Font = Enum.Font.GothamBold
-Float.Visible = false
-Float.Parent = Gui
-Corner(Float,15)
-Stroke(Float,C.PURPLE,2)
-
-local function HidePanel()
-    Main.Visible = false
-    Float.Visible = true
-end
-
-local function ShowPanel()
-    Float.Visible = false
-    Main.Visible = true
-end
-
-Hide.MouseButton1Click:Connect(HidePanel)
-Close.MouseButton1Click:Connect(HidePanel)
-Float.MouseButton1Click:Connect(ShowPanel)
-
--- DRAG MAIN PANEL
-local dragging = false
-local dragStart
-local startPosition
-
-Header.InputBegan:Connect(function(input)
-    if input.UserInputType == Enum.UserInputType.MouseButton1
-    or input.UserInputType == Enum.UserInputType.Touch then
-
-        dragging = true
-        dragStart = input.Position
-        startPosition = Main.Position
-
-        input.Changed:Connect(function()
-            if input.UserInputState == Enum.UserInputState.End then
-                dragging = false
-            end
-        end)
-    end
-end)
-
-UIS.InputChanged:Connect(function(input)
-    if dragging and (
-        input.UserInputType == Enum.UserInputType.MouseMovement
-        or input.UserInputType == Enum.UserInputType.Touch
-    ) then
-
-        local delta = input.Position - dragStart
-
-        Main.Position = UDim2.new(
-            startPosition.X.Scale,
-            startPosition.X.Offset + delta.X,
-            startPosition.Y.Scale,
-            startPosition.Y.Offset + delta.Y
-        )
-    end
-end)
-
--- DATA
-local Categories = {
-    Normal = {
-        "Blocky Streetwear",
-        "Dark Outfit",
-        "Casual Fit",
-        "Anime Style",
-        "Royal Fit",
-        "Black Hoodie",
-        "White Streetwear",
-        "Classic Cool",
-        "Urban Style",
-        "Cool Boy",
-        "Cool Girl",
-        "Elegant Fit"
-    },
-
-    Chibi = {
-        "Cute Chibi",
-        "Mini Hoodie",
-        "Pastel Style",
-        "Little Star",
-        "Kawaii",
-        "Tiny Angel"
-    },
-
-    Zepeto = {
-        "Aesthetic Fit",
-        "Soft Fashion",
-        "Urban Fashion",
-        "Elegant Look",
-        "Daily Style"
-    },
-
-    Couple = {
-        "Couple Black",
-        "Couple White",
-        "Matching Casual",
-        "Matching Dark",
-        "Cute Couple",
-        "Street Couple"
+local function ExportCollection(customItems, favorites)
+    local data = {
+        version = "1.3",
+        items = {},
+        favorites = favorites
     }
-}
 
-local CustomItems = {}
-local Favorites = {}
-local SelectedItem = nil
-local ActiveCategory = "Normal"
-local SearchText = ""
-
--- TOP CATEGORY TABS
-local Tabs = Instance.new("ScrollingFrame")
-Tabs.Position = UDim2.fromOffset(10,62)
-Tabs.Size = UDim2.new(1,-20,0,37)
-Tabs.BackgroundTransparency = 1
-Tabs.BorderSizePixel = 0
-Tabs.ScrollBarThickness = 0
-Tabs.ScrollingDirection = Enum.ScrollingDirection.X
-Tabs.AutomaticCanvasSize = Enum.AutomaticSize.X
-Tabs.CanvasSize = UDim2.new()
-Tabs.Parent = Main
-
-local TabLayout = Instance.new("UIListLayout")
-TabLayout.FillDirection = Enum.FillDirection.Horizontal
-TabLayout.Padding = UDim.new(0,6)
-TabLayout.Parent = Tabs
-
-local TabButtons = {}
-
-local CategoryNames = {
-    "Normal",
-    "Chibi",
-    "Zepeto",
-    "Couple",
-    "My Collection",
-    "Favorites"
-}
-
--- SEARCH BAR
-local Search = Instance.new("TextBox")
-Search.Name = "SearchAvatar"
-Search.Position = UDim2.fromOffset(12,106)
-Search.Size = UDim2.new(1,-24,0,34)
-Search.BackgroundColor3 = C.CARD
-Search.TextColor3 = C.WHITE
-Search.PlaceholderColor3 = C.MUTED
-Search.PlaceholderText = "Cari nama avatar atau kode CAC..."
-Search.Text = ""
-Search.TextSize = 11
-Search.Font = Enum.Font.Gotham
-Search.ClearTextOnFocus = false
-Search.Parent = Main
-Corner(Search,9)
-Stroke(Search,C.PURPLE,1)
-
--- AVATAR LIST
-local List = Instance.new("ScrollingFrame")
-List.Name = "AvatarList"
-List.Position = UDim2.fromOffset(12,148)
-List.Size = UDim2.new(1,-24,1,-230)
-List.BackgroundTransparency = 1
-List.BorderSizePixel = 0
-List.ScrollBarThickness = 4
-List.ScrollBarImageColor3 = C.PURPLE
-List.AutomaticCanvasSize = Enum.AutomaticSize.Y
-List.CanvasSize = UDim2.new()
-List.Parent = Main
-
-local Grid = Instance.new("UIGridLayout")
-Grid.CellPadding = UDim2.fromOffset(8,8)
-Grid.SortOrder = Enum.SortOrder.LayoutOrder
-Grid.Parent = List
-
-local Padding = Instance.new("UIPadding")
-Padding.PaddingBottom = UDim.new(0,8)
-Padding.PaddingRight = UDim.new(0,4)
-Padding.Parent = List
-
--- STATUS
-local Status = Label(Main,
-    "Pilih avatar untuk melihat informasi.",
-    10,
-    UDim2.new(0,13,1,-76),
-    UDim2.new(1,-26,0,16),
-    C.MUTED)
-
--- ID INPUT
-local Footer = Instance.new("Frame")
-Footer.Position = UDim2.new(0,12,1,-47)
-Footer.Size = UDim2.new(1,-24,0,36)
-Footer.BackgroundTransparency = 1
-Footer.Parent = Main
-
-local IDBox = Instance.new("TextBox")
-IDBox.Name = "CACCodeInput"
-IDBox.PlaceholderText = "Masukkan ID Catalog Avatar Creator..."
-IDBox.Text = ""
-IDBox.ClearTextOnFocus = false
-IDBox.TextSize = 11
-IDBox.Font = Enum.Font.Gotham
-IDBox.TextColor3 = C.WHITE
-IDBox.PlaceholderColor3 = C.MUTED
-IDBox.BackgroundColor3 = C.CARD
-IDBox.Size = UDim2.new(1,-94,1,0)
-IDBox.Parent = Footer
-Corner(IDBox,9)
-Stroke(IDBox,C.PURPLE,1)
-
-local Add = Button(Footer,"ADD",
-    UDim2.new(1,-86,0,0),
-    UDim2.fromOffset(86,36),true)
-
--- RESPONSIVE GRID
-local function UpdateGrid()
-    local width = List.AbsoluteSize.X
-    local columns
-
-    if width < 390 then
-        columns = 2
-    elseif width < 620 then
-        columns = 3
-    else
-        columns = 4
+    for _, item in ipairs(customItems) do
+        table.insert(data.items, {
+            id = item.id,
+            name = item.name,
+            key = item.key,
+            custom = true
+        })
     end
 
-    local spacing = 8
-    local cellWidth = math.floor(
-        (width - (columns-1)*spacing - 8) / columns
-    )
-
-    Grid.FillDirectionMaxCells = columns
-    Grid.CellSize = UDim2.fromOffset(cellWidth,112)
+    return HttpService:JSONEncode(data)
 end
 
-List:GetPropertyChangedSignal("AbsoluteSize"):Connect(UpdateGrid)
-Main:GetPropertyChangedSignal("AbsoluteSize"):Connect(UpdateGrid)
-
--- CARD CREATOR
-local function CreateCard(item)
-
-    local Card = Instance.new("Frame")
-    Card.Name = "AvatarCard"
-    Card.BackgroundColor3 = C.CARD
-    Card.Parent = List
-    Corner(Card,10)
-    Stroke(Card,C.PURPLE,1)
-
-    local Icon = Label(Card,
-        item.custom and "ID" or "AVA",
-        20,
-        UDim2.new(0,0,0,8),
-        UDim2.new(1,0,0,25),
-        C.PURPLE,true)
-
-    Icon.TextXAlignment = Enum.TextXAlignment.Center
-
-    local Name = Label(Card,
-        item.name,
-        10,
-        UDim2.new(0,5,0,36),
-        UDim2.new(1,-10,0,27),
-        C.WHITE,true)
-
-    Name.TextXAlignment = Enum.TextXAlignment.Center
-    Name.TextTruncate = Enum.TextTruncate.AtEnd
-
-    local Select = Button(Card,"PILIH",
-        UDim2.new(0,5,1,-30),
-        UDim2.new(1,-44,0,25))
-
-    Select.TextSize = 9
-
-    local Fav = Button(Card,
-        Favorites[item.key] and "★" or "☆",
-        UDim2.new(1,-34,1,-30),
-        UDim2.fromOffset(29,25))
-
-    Fav.TextSize = 15
-
-    Select.MouseButton1Click:Connect(function()
-        SelectedItem = item
-        Status.Text = "Dipilih: "..item.name
+local function ImportCollection(json)
+    local success, data = pcall(function()
+        return HttpService:JSONDecode(json)
     end)
 
-    Fav.MouseButton1Click:Connect(function()
-        Favorites[item.key] = not Favorites[item.key]
-        Fav.Text = Favorites[item.key] and "★" or "☆"
-
-        if ActiveCategory == "Favorites" then
-            task.defer(function()
-                if Favorites[item.key] ~= true then
-                    Card:Destroy()
-                end
-            end)
-        end
-    end)
-end
-
--- CLEAR OLD CARDS
-local function ClearCards()
-    for _, child in ipairs(List:GetChildren()) do
-        if child.Name == "AvatarCard" then
-            child:Destroy()
-        end
+    if not success or type(data) ~= "table" then
+        return false, "Backup tidak valid."
     end
-end
 
--- RENDER
-local function Render()
+    if type(data.items) ~= "table" then
+        return false, "Data koleksi tidak ditemukan."
+    end
 
-    ClearCards()
+    local restored = {}
+    local seen = {}
 
-    local items = {}
+    for _, item in ipairs(data.items) do
+        if type(item) == "table"
+        and type(item.id) == "string"
+        and item.id:match("^[%w%-_]+$")
+        and not seen[string.upper(item.id)] then
 
-    if ActiveCategory == "My Collection" then
+            seen[string.upper(item.id)] = true
 
-        for _, item in ipairs(CustomItems) do
-            table.insert(items,item)
-        end
-
-    elseif ActiveCategory == "Favorites" then
-
-        for _, item in ipairs(CustomItems) do
-            if Favorites[item.key] then
-                table.insert(items,item)
-            end
-        end
-
-        for category,names in pairs(Categories) do
-            for i,name in ipairs(names) do
-                local item = {
-                    key = category.."_"..i,
-                    name = name
-                }
-
-                if Favorites[item.key] then
-                    table.insert(items,item)
-                end
-            end
-        end
-
-    else
-
-        for i,name in ipairs(Categories[ActiveCategory] or {}) do
-            table.insert(items,{
-                key = ActiveCategory.."_"..i,
-                name = name
+            table.insert(restored, {
+                id = item.id,
+                key = "custom_" .. string.upper(item.id),
+                name = tostring(item.name or
+                    ("CAC Code " .. string.upper(item.id))),
+                custom = true
             })
         end
     end
 
-    local query = string.lower(SearchText)
+    local restoredFavorites = {}
 
-    local shown = 0
-
-    for _,item in ipairs(items) do
-
-        local nameMatch = string.find(
-            string.lower(item.name),
-            query,
-            1,
-            true
-        )
-
-        local idMatch = item.id and string.find(
-            string.lower(item.id),
-            query,
-            1,
-            true
-        )
-
-        if query == "" or nameMatch or idMatch then
-            CreateCard(item)
-            shown = shown + 1
+    if type(data.favorites) == "table" then
+        for key, value in pairs(data.favorites) do
+            if type(key) == "string"
+            and #key <= 100
+            and value == true then
+                restoredFavorites[key] = true
+            end
         end
     end
 
-    if shown == 0 then
-        Status.Text = "Tidak ada avatar yang cocok."
-    else
-        Status.Text = "Menampilkan "..shown.." avatar."
-    end
-
-    for name,button in pairs(TabButtons) do
-        button.BackgroundColor3 =
-            name == ActiveCategory and C.DARK or C.CARD
-    end
-
-    task.defer(UpdateGrid)
-end
-
--- CATEGORY BUTTONS
-for _,category in ipairs(CategoryNames) do
-
-    local Tab = Button(Tabs,category,
-        UDim2.new(),
-        UDim2.fromOffset(108,35),false)
-
-    Tab.TextSize = 10
-    TabButtons[category] = Tab
-
-    Tab.MouseButton1Click:Connect(function()
-        ActiveCategory = category
-        Render()
-    end)
-end
-
--- SEARCH EVENT
-Search:GetPropertyChangedSignal("Text"):Connect(function()
-    SearchText = Search.Text
-    Render()
-end)
-
--- ADD CAC CODE
-Add.MouseButton1Click:Connect(function()
-
-    local id = IDBox.Text:match("^%s*(.-)%s*$")
-
-    if id == "" then
-        Status.Text = "Masukkan kode avatar terlebih dahulu."
-        return
-    end
-
-    -- Alphanumeric CAC code support
-    if not id:match("^[%w%-_]+$") then
-        Status.Text = "Format kode tidak valid."
-        return
-    end
-
-    local normalized = string.upper(id)
-
-    for _,item in ipairs(CustomItems) do
-        if string.upper(item.id) == normalized then
-            Status.Text = "Kode sudah ada di koleksi."
-            return
-        end
-    end
-
-    local item = {
-        key = "custom_"..normalized,
-        id = id,
-        name = "CAC Code "..normalized,
-        custom = true
+    return true, {
+        items = restored,
+        favorites = restoredFavorites
     }
+end
 
-    table.insert(CustomItems,item)
-
-    IDBox.Text = ""
-    Search.Text = ""
-    SearchText = ""
-    ActiveCategory = "My Collection"
-
-    Render()
-
-    Status.Text = "Kode "..normalized.." ditambahkan."
-end)
-
--- INITIALIZE
-task.defer(function()
-    UpdateGrid()
-    Render()
-end)
-
-print("AVA FREE V1.2 Loaded Successfully")
+-- Contoh penggunaan:
+--
+-- local backup = ExportCollection(CustomItems, Favorites)
+-- print(backup)
+--
+-- local success, result = ImportCollection(backup)
+--
+-- if success then
+--     CustomItems = result.items
+--     Favorites = result.favorites
+-- end
