@@ -1,542 +1,362 @@
+--[[
+AVA FREE V1 - Standalone GUI Test
+Roblox LocalScript (StarterPlayerScripts)
 
---========================================================
--- ZEYKUN CINEMATIC V1.2
--- LA LA LA / PI PI PI
--- Standalone | R6 + R15
---========================================================
+V1 scope:
+- Responsive, draggable black/purple GUI
+- Hide to floating icon and reopen
+- Category tabs and sample preset cards
+- Add Avatar by ID (stores the entered ID in memory for this session)
+- Select and favorite cards (session-only)
+
+Important:
+- This is a GUI prototype. It does NOT yet fetch Catalog Avatar Creator data,
+  validate CAC-specific IDs, save across sessions, or apply outfits to avatars.
+- Test in your own Roblox experience using a LocalScript.
+]]
 
 local Players = game:GetService("Players")
-local RunService = game:GetService("RunService")
-local CoreGui = game:GetService("CoreGui")
+local UserInputService = game:GetService("UserInputService")
 
-local Player = Players.LocalPlayer
-local Camera = workspace.CurrentCamera
+local player = Players.LocalPlayer
+local playerGui = player:WaitForChild("PlayerGui")
 
-local VERSION = "1.2"
-local DURATION = 16.5
-local RENDER_NAME = "ZEYKUN_CINEMATIC_V12"
+local old = playerGui:FindFirstChild("AvaFreeV1")
+if old then old:Destroy() end
 
---========================================================
--- STATE
---========================================================
+local PURPLE = Color3.fromRGB(151, 75, 255)
+local PURPLE_DARK = Color3.fromRGB(87, 35, 155)
+local BG = Color3.fromRGB(13, 11, 20)
+local PANEL = Color3.fromRGB(22, 18, 33)
+local CARD = Color3.fromRGB(31, 25, 46)
+local TEXT = Color3.fromRGB(245, 239, 255)
+local MUTED = Color3.fromRGB(172, 157, 196)
 
-local Running = false
-local Character, Humanoid, Root, Head
-local Joints = {}
-local TextObjects = {}
-local FiredEvents = {}
+local gui = Instance.new("ScreenGui")
+gui.Name = "AvaFreeV1"
+gui.ResetOnSpawn = false
+gui.IgnoreGuiInset = false
+gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+gui.Parent = playerGui
 
-local StartTime = 0
-local LastCameraCF
+local function corner(parent, radius)
+    local c = Instance.new("UICorner")
+    c.CornerRadius = UDim.new(0, radius or 10)
+    c.Parent = parent
+    return c
+end
 
-local OldCameraType
-local OldCameraSubject
-local OldFOV
+local function stroke(parent, color, thickness, transparency)
+    local s = Instance.new("UIStroke")
+    s.Color = color or PURPLE
+    s.Thickness = thickness or 1
+    s.Transparency = transparency or 0
+    s.Parent = parent
+    return s
+end
 
-local GUIParent = CoreGui
-local GUI
+local function makeLabel(parent, text, size, position, dimensions, font, color)
+    local l = Instance.new("TextLabel")
+    l.BackgroundTransparency = 1
+    l.Text = text
+    l.TextColor3 = color or TEXT
+    l.TextSize = size or 14
+    l.Font = font or Enum.Font.Gotham
+    l.TextXAlignment = Enum.TextXAlignment.Left
+    l.TextYAlignment = Enum.TextYAlignment.Center
+    l.Position = position
+    l.Size = dimensions
+    l.Parent = parent
+    return l
+end
 
-pcall(function()
-    if gethui then
-        GUIParent = gethui()
-    end
-end)
-
---========================================================
--- REMOVE OLD GUI
---========================================================
-
-pcall(function()
-    local old = GUIParent:FindFirstChild("ZEYKUN_CINEMATIC_V1")
-    if old then old:Destroy() end
-end)
-
---========================================================
--- GUI
---========================================================
-
-GUI = Instance.new("ScreenGui")
-GUI.Name = "ZEYKUN_CINEMATIC_V1"
-GUI.ResetOnSpawn = false
-GUI.IgnoreGuiInset = true
-GUI.Parent = GUIParent
-
-local Panel = Instance.new("Frame")
-Panel.Size = UDim2.fromOffset(238, 104)
-Panel.AnchorPoint = Vector2.new(0.5, 1)
-Panel.Position = UDim2.new(0.5, 0, 0.88, 0)
-Panel.BackgroundColor3 = Color3.fromRGB(13, 11, 19)
-Panel.BorderSizePixel = 0
-Panel.Parent = GUI
-
-Instance.new("UICorner", Panel).CornerRadius =
-    UDim.new(0, 13)
-
-local Stroke = Instance.new("UIStroke")
-Stroke.Color = Color3.fromRGB(155, 80, 255)
-Stroke.Thickness = 1.7
-Stroke.Parent = Panel
-
-local Title = Instance.new("TextLabel")
-Title.Size = UDim2.new(1, 0, 0, 30)
-Title.Position = UDim2.fromOffset(0, 5)
-Title.BackgroundTransparency = 1
-Title.Text = "ZEYKUN CINEMATIC V" .. VERSION
-Title.TextColor3 = Color3.fromRGB(220, 190, 255)
-Title.Font = Enum.Font.GothamBold
-Title.TextSize = 13
-Title.Parent = Panel
-
-local Status = Instance.new("TextLabel")
-Status.Size = UDim2.new(1, 0, 0, 15)
-Status.Position = UDim2.fromOffset(0, 30)
-Status.BackgroundTransparency = 1
-Status.Text = "READY"
-Status.TextColor3 = Color3.fromRGB(150, 145, 165)
-Status.Font = Enum.Font.Gotham
-Status.TextSize = 10
-Status.Parent = Panel
-
-local function MakeButton(name, position, color)
+local function makeButton(parent, text, position, dimensions, filled)
     local b = Instance.new("TextButton")
-    b.Size = UDim2.fromOffset(102, 39)
-    b.Position = position
-    b.BackgroundColor3 = color
-    b.BorderSizePixel = 0
-    b.Text = name
-    b.TextColor3 = Color3.new(1, 1, 1)
-    b.Font = Enum.Font.GothamBold
+    b.AutoButtonColor = true
+    b.Text = text
     b.TextSize = 13
-    b.Parent = Panel
-
-    Instance.new("UICorner", b).CornerRadius =
-        UDim.new(0, 8)
-
+    b.Font = Enum.Font.GothamSemibold
+    b.TextColor3 = TEXT
+    b.BackgroundColor3 = filled and PURPLE_DARK or CARD
+    b.Position = position
+    b.Size = dimensions
+    b.Parent = parent
+    corner(b, 9)
+    stroke(b, PURPLE, 1, filled and 0.15 or 0.55)
     return b
 end
 
-local PlayButton = MakeButton(
-    "▶ PLAY",
-    UDim2.fromOffset(13, 55),
-    Color3.fromRGB(105, 48, 180)
-)
+-- Main panel
+local main = Instance.new("Frame")
+main.Name = "MainPanel"
+main.AnchorPoint = Vector2.new(0.5, 0.5)
+main.Position = UDim2.fromScale(0.5, 0.5)
+main.Size = UDim2.fromScale(0.90, 0.78)
+main.BackgroundColor3 = BG
+main.Parent = gui
+corner(main, 14)
+stroke(main, PURPLE, 2, 0.08)
 
-local StopButton = MakeButton(
-    "■ STOP",
-    UDim2.fromOffset(123, 55),
-    Color3.fromRGB(65, 38, 72)
-)
+local sizeConstraint = Instance.new("UISizeConstraint")
+sizeConstraint.MinSize = Vector2.new(300, 330)
+sizeConstraint.MaxSize = Vector2.new(900, 650)
+sizeConstraint.Parent = main
 
---========================================================
--- CHARACTER SETUP
---========================================================
+-- Header
+local header = Instance.new("Frame")
+header.Name = "Header"
+header.Size = UDim2.new(1, 0, 0, 54)
+header.BackgroundColor3 = PANEL
+header.Parent = main
+corner(header, 14)
 
-local function FindJoint(names)
-    for _, obj in ipairs(Character:GetDescendants()) do
-        if obj:IsA("Motor6D") then
-            for _, name in ipairs(names) do
-                if obj.Name == name then
-                    return obj
-                end
-            end
-        end
-    end
-end
+local title = makeLabel(header, "AVA FREE", 21, UDim2.fromOffset(16, 3), UDim2.new(0.55, 0, 0, 28), Enum.Font.GothamBold, TEXT)
+local subtitle = makeLabel(header, "STANDALONE TEST  •  V1", 9, UDim2.fromOffset(17, 29), UDim2.new(0.6, 0, 0, 16), Enum.Font.Gotham, MUTED)
 
-local function SetupCharacter()
-    Character = Player.Character or Player.CharacterAdded:Wait()
+local hideButton = makeButton(header, "—", UDim2.new(1, -86, 0, 10), UDim2.fromOffset(32, 32), false)
+local closeButton = makeButton(header, "×", UDim2.new(1, -46, 0, 10), UDim2.fromOffset(32, 32), false)
 
-    Humanoid = Character:WaitForChild("Humanoid")
-    Root = Character:WaitForChild("HumanoidRootPart")
-    Head = Character:WaitForChild("Head")
-
-    Joints = {
-        Root = FindJoint({"RootJoint"}),
-        Waist = FindJoint({"Waist"}),
-        Neck = FindJoint({"Neck"}),
-
-        LeftArm = FindJoint({
-            "Left Shoulder", "LeftShoulder"
-        }),
-
-        RightArm = FindJoint({
-            "Right Shoulder", "RightShoulder"
-        }),
-
-        LeftHip = FindJoint({
-            "Left Hip", "LeftHip"
-        }),
-
-        RightHip = FindJoint({
-            "Right Hip", "RightHip"
-        })
-    }
-
-    if not Joints.Root then
-        error("RootJoint tidak ditemukan")
-    end
-end
-
---========================================================
--- PROCEDURAL DANCE
---========================================================
-
-local function RotateJoint(name, x, y, z)
-    local joint = Joints[name]
-
-    if not joint or not joint.Parent then
-        return
-    end
-
-    joint.Transform = joint.Transform *
-        CFrame.Angles(
-            math.rad(x),
-            math.rad(y),
-            math.rad(z)
-        )
-end
-
-local function AnimateDance(t)
-    local beat = math.sin(t * 5.3)
-    local slow = math.sin(t * 2.65)
-    local fast = math.sin(t * 8)
-    local bounce = math.abs(math.sin(t * 5.3))
-
-    RotateJoint("Root",
-        3 * beat, 5 * slow, 8 * slow)
-
-    RotateJoint("Waist",
-        4 * beat, 6 * slow, 9 * slow)
-
-    RotateJoint("Neck",
-        5 * fast, 12 * slow, 11 * beat)
-
-    RotateJoint("LeftArm",
-        20 * beat, 0, -25 + 20 * slow)
-
-    RotateJoint("RightArm",
-        -20 * beat, 0, 25 - 20 * slow)
-
-    RotateJoint("LeftHip",
-        9 * beat + bounce * 3, 0, 5 * slow)
-
-    RotateJoint("RightHip",
-        -9 * beat - bounce * 3, 0, -5 * slow)
-end
-
---========================================================
--- COLORS
---========================================================
-
-local PINK = Color3.fromRGB(255, 105, 190)
-local BLUE = Color3.fromRGB(65, 175, 255)
-local ORANGE = Color3.fromRGB(255, 155, 50)
-local YELLOW = Color3.fromRGB(255, 225, 60)
-local RED = Color3.fromRGB(255, 65, 65)
-
---========================================================
--- TEXT CREATION
---========================================================
-
-local function CreateText(text, color, angle, height, duration, size)
-    if not Head or not Head.Parent then
-        return
-    end
-
-    local billboard = Instance.new("BillboardGui")
-    billboard.Name = "ZEYKUN_CINE_TEXT"
-    billboard.Adornee = Head
-    billboard.Size = UDim2.fromOffset(size, 65)
-    billboard.AlwaysOnTop = true
-    billboard.LightInfluence = 0
-    billboard.Parent = GUIParent
-
-    local label = Instance.new("TextLabel")
-    label.Size = UDim2.fromScale(1, 1)
-    label.BackgroundTransparency = 1
-    label.Text = text
-    label.TextColor3 = color
-    label.TextStrokeColor3 = Color3.fromRGB(35, 20, 45)
-    label.TextStrokeTransparency = 0.1
-    label.TextTransparency = 1
-    label.Font = Enum.Font.GothamBlack
-    label.TextScaled = true
-    label.Parent = billboard
-
-    local scale = Instance.new("UIScale")
-    scale.Scale = 0.05
-    scale.Parent = label
-
-    table.insert(TextObjects, {
-        gui = billboard,
-        label = label,
-        scale = scale,
-        angle = angle,
-        height = height,
-        duration = duration,
-        start = os.clock()
-    })
-end
-
---========================================================
--- TIMELINE
---========================================================
-
-local Timeline = {
-    {0.3, "💛", YELLOW, 220, 2.2},
-    {1.5, "LA", PINK, 30, 1.5},
-
-    {3.0, "💢", RED, 300, 1.5},
-    {3.0, "LA", PINK, 90, 1.6},
-
-    {4.5, "LA", PINK, 210, 1.5},
-    {6.0, "LA", PINK, 330, 1.5},
-    {7.5, "LA", PINK, 150, 1.5},
-    {9.0, "LA", PINK, 270, 1.5},
-
-    {10.0, "💧", BLUE, 180, 2.0},
-    {10.3, "PI", BLUE, 30, 1.5},
-    {11.7, "PI", BLUE, 250, 1.5},
-
-    {13.0, "💛", YELLOW, 180, 2.0},
-    {13.2, "LA", ORANGE, 60, 1.5},
-    {14.2, "LA", ORANGE, 240, 1.5},
-    {15.2, "LA", ORANGE, 120, 1.2}
-}
-
-local function ProcessTimeline(t)
-    for index, event in ipairs(Timeline) do
-        if t >= event[1] and not FiredEvents[index] then
-            FiredEvents[index] = true
-
-            -- FIX: Ukuran teks harus berupa angka.
-            local textSize = (
-                event[2] == "LA" or event[2] == "PI"
-            ) and 140 or 100
-
-            CreateText(
-                event[2],
-                event[3],
-                math.rad(event[4]),
-                2.3,
-                event[5],
-                textSize
-            )
-        end
-    end
-end
-
---========================================================
--- ORBIT TEXT
---========================================================
-
-local function UpdateTexts()
-    local now = os.clock()
-
-    for i = #TextObjects, 1, -1 do
-        local item = TextObjects[i]
-
-        local age = now - item.start
-        local progress = age / item.duration
-
-        if progress >= 1 or not item.gui.Parent then
-            item.gui:Destroy()
-            table.remove(TextObjects, i)
-        else
-            local fadeIn = math.clamp(age / 0.22, 0, 1)
-            local fadeOut = math.clamp(
-                (1 - progress) / 0.22, 0, 1
-            )
-
-            item.scale.Scale =
-                math.min(1.15, fadeIn * 1.15) * fadeOut
-
-            item.label.TextTransparency = 1 - fadeOut
-            item.label.TextStrokeTransparency =
-                0.1 + (1 - fadeOut) * 0.9
-
-            local angle = item.angle + age * 1.15
-            local radius = 3
-
-            local offset = Vector3.new(
-                math.cos(angle) * radius,
-                item.height + math.sin(age * 4) * 0.25,
-                math.sin(angle) * radius
-            )
-
-            if Root and Root.Parent then
-                item.gui.StudsOffsetWorldSpace =
-                    Root.CFrame:VectorToWorldSpace(offset)
-            end
-
-            item.label.Rotation = math.sin(age * 3) * 9
-        end
-    end
-end
-
---========================================================
--- CAMERA
---========================================================
-
-local function UpdateCamera(t)
-    if not Root or not Root.Parent then
-        return
-    end
-
-    local sway = math.sin(t * 0.45) * 0.65
-    local zoom = math.sin(t * 0.7) * 0.35
-
-    local target = Root.Position + Vector3.new(0, 2.4, 0)
-
-    local cameraOffset = Root.CFrame:PointToWorldSpace(
-        Vector3.new(sway, 4.8 + zoom, 10.5)
-    )
-
-    local desired = CFrame.lookAt(cameraOffset, target)
-
-    if not LastCameraCF then
-        LastCameraCF = desired
-    end
-
-    LastCameraCF = LastCameraCF:Lerp(desired, 0.09)
-
-    Camera.CFrame = LastCameraCF
-    Camera.FieldOfView = 48 + math.sin(t * 0.65) * 1.5
-end
-
---========================================================
--- CLEANUP
---========================================================
-
-local function ClearTexts()
-    for _, item in ipairs(TextObjects) do
-        pcall(function()
-            item.gui:Destroy()
+-- Dragging from header
+local dragging, dragStart, startPos
+header.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+        dragging = true
+        dragStart = input.Position
+        startPos = main.Position
+        input.Changed:Connect(function()
+            if input.UserInputState == Enum.UserInputState.End then dragging = false end
         end)
     end
-
-    TextObjects = {}
-end
-
-local function StopCinematic()
-    if not Running then
-        return
-    end
-
-    Running = false
-
-    pcall(function()
-        RunService:UnbindFromRenderStep(RENDER_NAME)
-    end)
-
-    ClearTexts()
-
-    if Camera then
-        Camera.CameraType =
-            OldCameraType or Enum.CameraType.Custom
-
-        Camera.CameraSubject =
-            OldCameraSubject or Humanoid
-
-        Camera.FieldOfView = OldFOV or 70
-    end
-
-    LastCameraCF = nil
-    FiredEvents = {}
-
-    Status.Text = "READY"
-    Status.TextColor3 = Color3.fromRGB(150, 145, 165)
-end
-
---========================================================
--- PLAY
---========================================================
-
-local function PlayCinematic()
-    if Running then
-        return
-    end
-
-    local success, err = pcall(function()
-        SetupCharacter()
-
-        OldCameraType = Camera.CameraType
-        OldCameraSubject = Camera.CameraSubject
-        OldFOV = Camera.FieldOfView
-
-        ClearTexts()
-        FiredEvents = {}
-        LastCameraCF = nil
-
-        Running = true
-        StartTime = os.clock()
-
-        Camera.CameraType = Enum.CameraType.Scriptable
-
-        Status.Text = "CINEMATIC PLAYING"
-        Status.TextColor3 = Color3.fromRGB(170, 110, 255)
-
-        RunService:BindToRenderStep(
-            RENDER_NAME,
-            Enum.RenderPriority.Character.Value + 1,
-            function()
-                if not Running then
-                    return
-                end
-
-                local ok, frameError = pcall(function()
-                    local t = os.clock() - StartTime
-
-                    if t >= DURATION then
-                        StopCinematic()
-                        return
-                    end
-
-                    if not Character or not Character.Parent
-                        or not Root or not Root.Parent then
-                        StopCinematic()
-                        return
-                    end
-
-                    AnimateDance(t)
-                    UpdateCamera(t)
-                    ProcessTimeline(t)
-                    UpdateTexts()
-                end)
-
-                if not ok then
-                    warn("[ZEYKUN FRAME ERROR]", frameError)
-                    StopCinematic()
-
-                    Status.Text = "FRAME ERROR - CHECK OUTPUT"
-                    Status.TextColor3 = Color3.fromRGB(255, 80, 80)
-                end
-            end
-        )
-    end)
-
-    if not success then
-        warn("[ZEYKUN START ERROR]", err)
-        StopCinematic()
-
-        Status.Text = "START ERROR - CHECK OUTPUT"
-        Status.TextColor3 = Color3.fromRGB(255, 80, 80)
-    end
-end
-
---========================================================
--- BUTTONS
---========================================================
-
-PlayButton.MouseButton1Click:Connect(PlayCinematic)
-StopButton.MouseButton1Click:Connect(StopCinematic)
-
-Player.CharacterAdded:Connect(function()
-    if Running then
-        StopCinematic()
+end)
+UserInputService.InputChanged:Connect(function(input)
+    if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+        local delta = input.Position - dragStart
+        main.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
     end
 end)
 
-print("ZEYKUN CINEMATIC V" .. VERSION .. " LOADED")
-print("R6 / R15 | PROCEDURAL DANCE")
-print("TEXT ORBIT | CAMERA SYSTEM")
+-- Floating reopen icon
+local float = Instance.new("TextButton")
+float.Name = "FloatingIcon"
+float.Size = UDim2.fromOffset(52, 52)
+float.Position = UDim2.new(0, 18, 0.55, 0)
+float.BackgroundColor3 = PANEL
+float.Text = "衣"
+float.TextColor3 = TEXT
+float.TextSize = 24
+float.Font = Enum.Font.GothamBold
+float.Visible = false
+float.Parent = gui
+corner(float, 16)
+stroke(float, PURPLE, 2, 0.05)
+
+local function hidePanel()
+    main.Visible = false
+    float.Visible = true
+end
+local function showPanel()
+    float.Visible = false
+    main.Visible = true
+end
+hideButton.MouseButton1Click:Connect(hidePanel)
+closeButton.MouseButton1Click:Connect(hidePanel)
+float.MouseButton1Click:Connect(showPanel)
+
+-- Category tabs
+local tabHolder = Instance.new("Frame")
+tabHolder.BackgroundTransparency = 1
+tabHolder.Position = UDim2.fromOffset(12, 64)
+tabHolder.Size = UDim2.new(1, -24, 0, 38)
+tabHolder.Parent = main
+
+local tabLayout = Instance.new("UIListLayout")
+tabLayout.FillDirection = Enum.FillDirection.Horizontal
+tabLayout.Padding = UDim.new(0, 6)
+tabLayout.SortOrder = Enum.SortOrder.LayoutOrder
+tabLayout.Parent = tabHolder
+
+local categories = {"Normal", "Chibi", "Zepeto", "Couple", "My Collection"}
+local activeCategory = "Normal"
+local tabButtons = {}
+
+-- Content area
+local content = Instance.new("ScrollingFrame")
+content.Name = "AvatarList"
+content.Position = UDim2.fromOffset(12, 110)
+content.Size = UDim2.new(1, -24, 1, -184)
+content.BackgroundTransparency = 1
+content.BorderSizePixel = 0
+content.ScrollBarThickness = 4
+content.ScrollBarImageColor3 = PURPLE
+content.CanvasSize = UDim2.new()
+content.AutomaticCanvasSize = Enum.AutomaticSize.Y
+content.Parent = main
+
+local grid = Instance.new("UIGridLayout")
+grid.CellSize = UDim2.new(0.24, -5, 0, 104)
+grid.CellPadding = UDim2.fromOffset(7, 7)
+grid.SortOrder = Enum.SortOrder.LayoutOrder
+grid.Parent = content
+
+local padding = Instance.new("UIPadding")
+padding.PaddingBottom = UDim.new(0, 5)
+padding.Parent = content
+
+local status = makeLabel(main, "Pilih avatar untuk melihat status pilihan.", 10, UDim2.new(0, 14, 1, -67), UDim2.new(1, -28, 0, 16), Enum.Font.Gotham, MUTED)
+
+-- Footer: ID input + Add + Apply placeholder
+local footer = Instance.new("Frame")
+footer.Position = UDim2.new(0, 12, 1, -46)
+footer.Size = UDim2.new(1, -24, 0, 36)
+footer.BackgroundTransparency = 1
+footer.Parent = main
+
+local idBox = Instance.new("TextBox")
+idBox.Name = "AvatarIdInput"
+idBox.PlaceholderText = "Masukkan ID dari Catalog Avatar Creator..."
+idBox.Text = ""
+idBox.ClearTextOnFocus = false
+idBox.TextColor3 = TEXT
+idBox.PlaceholderColor3 = MUTED
+idBox.TextSize = 11
+idBox.Font = Enum.Font.Gotham
+idBox.BackgroundColor3 = CARD
+idBox.Position = UDim2.new(0, 0, 0, 0)
+idBox.Size = UDim2.new(1, -104, 1, 0)
+idBox.Parent = footer
+corner(idBox, 9)
+stroke(idBox, PURPLE, 1, 0.55)
+
+local addButton = makeButton(footer, "ADD ID", UDim2.new(1, -96, 0, 0), UDim2.fromOffset(96, 36), true)
+
+-- Runtime-only data
+local customItems = {}
+local favorites = {}
+local selectedItem = nil
+
+local presets = {
+    Normal = {"Blocky Streetwear", "Dark Outfit", "Casual Fit", "Anime Style", "Royal Fit", "Black Hoodie", "White Streetwear", "Classic Cool"},
+    Chibi = {"Cute Chibi", "Mini Hoodie", "Pastel Style", "Little Star"},
+    Zepeto = {"Aesthetic Fit", "Soft Fashion", "Urban Style", "Elegant Look"},
+    Couple = {"Couple Black", "Couple White", "Matching Casual", "Matching Dark"},
+}
+
+local function clearCards()
+    for _, child in ipairs(content:GetChildren()) do
+        if child:IsA("Frame") then child:Destroy() end
+    end
+end
+
+local function refreshTabs()
+    for name, button in pairs(tabButtons) do
+        button.BackgroundColor3 = (name == activeCategory) and PURPLE_DARK or CARD
+        local st = button:FindFirstChildOfClass("UIStroke")
+        if st then st.Transparency = (name == activeCategory) and 0.05 or 0.6 end
+    end
+end
+
+local function createCard(item)
+    local card = Instance.new("Frame")
+    card.BackgroundColor3 = CARD
+    card.Parent = content
+    corner(card, 10)
+    stroke(card, PURPLE, 1, 0.65)
+
+    local icon = makeLabel(card, item.custom and "ID" or "AVA", 18, UDim2.new(0, 0, 0, 8), UDim2.new(1, 0, 0, 30), Enum.Font.GothamBold, PURPLE)
+    icon.TextXAlignment = Enum.TextXAlignment.Center
+
+    local name = makeLabel(card, item.name, 10, UDim2.new(0, 5, 0, 42), UDim2.new(1, -10, 0, 22), Enum.Font.GothamSemibold, TEXT)
+    name.TextXAlignment = Enum.TextXAlignment.Center
+    name.TextTruncate = Enum.TextTruncate.AtEnd
+
+    local selectButton = makeButton(card, "PILIH", UDim2.new(0, 5, 1, -30), UDim2.new(1, -42, 0, 24), false)
+    selectButton.TextSize = 9
+    local favButton = makeButton(card, favorites[item.key] and "★" or "☆", UDim2.new(1, -32, 1, -30), UDim2.fromOffset(27, 24), false)
+    favButton.TextSize = 14
+
+    selectButton.MouseButton1Click:Connect(function()
+        selectedItem = item
+        status.Text = "Dipilih: " .. item.name .. "  •  Apply belum aktif di V1."
+    end)
+    favButton.MouseButton1Click:Connect(function()
+        favorites[item.key] = not favorites[item.key]
+        favButton.Text = favorites[item.key] and "★" or "☆"
+    end)
+end
+
+local function renderCategory()
+    clearCards()
+    local items = {}
+    if activeCategory == "My Collection" then
+        for _, item in ipairs(customItems) do table.insert(items, item) end
+    elseif activeCategory == "Favorites" then
+        -- Reserved for a later favorites view.
+    else
+        for i, name in ipairs(presets[activeCategory] or {}) do
+            table.insert(items, {key = activeCategory .. "_" .. i, name = name})
+        end
+    end
+
+    for _, item in ipairs(items) do createCard(item) end
+    if #items == 0 then
+        status.Text = activeCategory == "My Collection" and "Belum ada ID tersimpan. Tambahkan ID di bawah." or "Belum ada item di kategori ini."
+    else
+        status.Text = "Pilih avatar untuk menandai pilihan. Apply akan ditambahkan setelah sistem ID diuji."
+    end
+    refreshTabs()
+end
+
+for _, category in ipairs(categories) do
+    local tab = makeButton(tabHolder, category, UDim2.new(), UDim2.fromOffset(100, 36), false)
+    tab.LayoutOrder = #tabButtons + 1
+    tab.TextSize = 10
+    tabButtons[category] = tab
+    tab.MouseButton1Click:Connect(function()
+        activeCategory = category
+        renderCategory()
+    end)
+end
+
+addButton.MouseButton1Click:Connect(function()
+    local id = idBox.Text:match("^%s*(.-)%s*$")
+    if id == "" then
+        status.Text = "Masukkan ID terlebih dahulu."
+        return
+    end
+    if not id:match("^%d+$") then
+        status.Text = "ID harus berupa angka."
+        return
+    end
+    for _, item in ipairs(customItems) do
+        if item.id == id then
+            status.Text = "ID tersebut sudah ada di My Collection."
+            return
+        end
+    end
+    local item = {
+        key = "custom_" .. id,
+        id = id,
+        name = "Avatar ID " .. id,
+        custom = true,
+    }
+    table.insert(customItems, item)
+    idBox.Text = ""
+    activeCategory = "My Collection"
+    renderCategory()
+    status.Text = "ID ditambahkan ke My Collection untuk sesi ini. Belum divalidasi dengan CAC."
+end)
+
+-- Responsive layout adjustments
+local function updateLayout()
+    local width = main.AbsoluteSize.X
+    local count = width < 430 and 2 or (width < 650 and 3 or 4)
+    grid.FillDirectionMaxCells = count
+    grid.CellSize = UDim2.new(1 / count, -8, 0, 104)
+    for _, tab in pairs(tabButtons) do
+        tab.Size = UDim2.new(0, math.max(76, (tabHolder.AbsoluteSize.X - 24) / 5), 0, 36)
+    end
+end
+main:GetPropertyChangedSignal("AbsoluteSize"):Connect(updateLayout)
+
+renderCategory()
+task.defer(updateLayout)
