@@ -1,362 +1,495 @@
---[[
-AVA FREE V1 - Standalone GUI Test
-Roblox LocalScript (StarterPlayerScripts)
 
-V1 scope:
-- Responsive, draggable black/purple GUI
-- Hide to floating icon and reopen
-- Category tabs and sample preset cards
-- Add Avatar by ID (stores the entered ID in memory for this session)
-- Select and favorite cards (session-only)
-
-Important:
-- This is a GUI prototype. It does NOT yet fetch Catalog Avatar Creator data,
-  validate CAC-specific IDs, save across sessions, or apply outfits to avatars.
-- Test in your own Roblox experience using a LocalScript.
-]]
+--==================================================
+-- AVA FREE V1.1
+-- STANDALONE AVATAR GUI TEST
+-- Roblox LocalScript
+--==================================================
 
 local Players = game:GetService("Players")
-local UserInputService = game:GetService("UserInputService")
+local UIS = game:GetService("UserInputService")
 
-local player = Players.LocalPlayer
-local playerGui = player:WaitForChild("PlayerGui")
+local Player = Players.LocalPlayer
+local PlayerGui = Player:WaitForChild("PlayerGui")
 
-local old = playerGui:FindFirstChild("AvaFreeV1")
-if old then old:Destroy() end
+local OLD = PlayerGui:FindFirstChild("AvaFreeV11")
+if OLD then OLD:Destroy() end
 
-local PURPLE = Color3.fromRGB(151, 75, 255)
-local PURPLE_DARK = Color3.fromRGB(87, 35, 155)
-local BG = Color3.fromRGB(13, 11, 20)
-local PANEL = Color3.fromRGB(22, 18, 33)
-local CARD = Color3.fromRGB(31, 25, 46)
-local TEXT = Color3.fromRGB(245, 239, 255)
-local MUTED = Color3.fromRGB(172, 157, 196)
+-- THEME
+local PURPLE = Color3.fromRGB(151,75,255)
+local DARKPURPLE = Color3.fromRGB(80,35,145)
+local BG = Color3.fromRGB(13,11,20)
+local PANEL = Color3.fromRGB(23,19,33)
+local CARD = Color3.fromRGB(34,27,48)
+local WHITE = Color3.fromRGB(245,240,255)
+local MUTED = Color3.fromRGB(165,150,185)
 
-local gui = Instance.new("ScreenGui")
-gui.Name = "AvaFreeV1"
-gui.ResetOnSpawn = false
-gui.IgnoreGuiInset = false
-gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-gui.Parent = playerGui
+-- GUI
+local Gui = Instance.new("ScreenGui")
+Gui.Name = "AvaFreeV11"
+Gui.ResetOnSpawn = false
+Gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+Gui.Parent = PlayerGui
 
-local function corner(parent, radius)
+local function Corner(obj, radius)
     local c = Instance.new("UICorner")
-    c.CornerRadius = UDim.new(0, radius or 10)
-    c.Parent = parent
-    return c
+    c.CornerRadius = UDim.new(0,radius)
+    c.Parent = obj
 end
 
-local function stroke(parent, color, thickness, transparency)
+local function Outline(obj, color, thickness)
     local s = Instance.new("UIStroke")
     s.Color = color or PURPLE
     s.Thickness = thickness or 1
-    s.Transparency = transparency or 0
-    s.Parent = parent
-    return s
+    s.Transparency = 0.35
+    s.Parent = obj
 end
 
-local function makeLabel(parent, text, size, position, dimensions, font, color)
+local function Label(parent, text, size, pos, dim, color, bold)
     local l = Instance.new("TextLabel")
     l.BackgroundTransparency = 1
     l.Text = text
-    l.TextColor3 = color or TEXT
-    l.TextSize = size or 14
-    l.Font = font or Enum.Font.Gotham
+    l.TextSize = size
+    l.TextColor3 = color or WHITE
+    l.Font = bold and Enum.Font.GothamBold or Enum.Font.Gotham
     l.TextXAlignment = Enum.TextXAlignment.Left
-    l.TextYAlignment = Enum.TextYAlignment.Center
-    l.Position = position
-    l.Size = dimensions
+    l.Position = pos
+    l.Size = dim
     l.Parent = parent
     return l
 end
 
-local function makeButton(parent, text, position, dimensions, filled)
+local function Button(parent, text, pos, dim, filled)
     local b = Instance.new("TextButton")
-    b.AutoButtonColor = true
     b.Text = text
-    b.TextSize = 13
+    b.TextSize = 12
+    b.TextColor3 = WHITE
     b.Font = Enum.Font.GothamSemibold
-    b.TextColor3 = TEXT
-    b.BackgroundColor3 = filled and PURPLE_DARK or CARD
-    b.Position = position
-    b.Size = dimensions
+    b.BackgroundColor3 = filled and DARKPURPLE or CARD
+    b.Position = pos
+    b.Size = dim
     b.Parent = parent
-    corner(b, 9)
-    stroke(b, PURPLE, 1, filled and 0.15 or 0.55)
+    Corner(b,9)
+    Outline(b,PURPLE,1)
     return b
 end
 
--- Main panel
-local main = Instance.new("Frame")
-main.Name = "MainPanel"
-main.AnchorPoint = Vector2.new(0.5, 0.5)
-main.Position = UDim2.fromScale(0.5, 0.5)
-main.Size = UDim2.fromScale(0.90, 0.78)
-main.BackgroundColor3 = BG
-main.Parent = gui
-corner(main, 14)
-stroke(main, PURPLE, 2, 0.08)
+-- MAIN PANEL
+local Main = Instance.new("Frame")
+Main.Name = "MainPanel"
+Main.AnchorPoint = Vector2.new(0.5,0.5)
+Main.Position = UDim2.fromScale(0.5,0.5)
+Main.Size = UDim2.fromScale(0.92,0.76)
+Main.BackgroundColor3 = BG
+Main.Parent = Gui
+Corner(Main,14)
+Outline(Main,PURPLE,2)
 
-local sizeConstraint = Instance.new("UISizeConstraint")
-sizeConstraint.MinSize = Vector2.new(300, 330)
-sizeConstraint.MaxSize = Vector2.new(900, 650)
-sizeConstraint.Parent = main
+local Constraint = Instance.new("UISizeConstraint")
+Constraint.MinSize = Vector2.new(300,330)
+Constraint.MaxSize = Vector2.new(900,650)
+Constraint.Parent = Main
 
--- Header
-local header = Instance.new("Frame")
-header.Name = "Header"
-header.Size = UDim2.new(1, 0, 0, 54)
-header.BackgroundColor3 = PANEL
-header.Parent = main
-corner(header, 14)
+-- HEADER
+local Header = Instance.new("Frame")
+Header.Size = UDim2.new(1,0,0,55)
+Header.BackgroundColor3 = PANEL
+Header.Parent = Main
+Corner(Header,14)
 
-local title = makeLabel(header, "AVA FREE", 21, UDim2.fromOffset(16, 3), UDim2.new(0.55, 0, 0, 28), Enum.Font.GothamBold, TEXT)
-local subtitle = makeLabel(header, "STANDALONE TEST  •  V1", 9, UDim2.fromOffset(17, 29), UDim2.new(0.6, 0, 0, 16), Enum.Font.Gotham, MUTED)
+Label(Header,"AVA FREE",22,
+    UDim2.fromOffset(15,3),
+    UDim2.new(0.6,0,0,28),WHITE,true)
 
-local hideButton = makeButton(header, "—", UDim2.new(1, -86, 0, 10), UDim2.fromOffset(32, 32), false)
-local closeButton = makeButton(header, "×", UDim2.new(1, -46, 0, 10), UDim2.fromOffset(32, 32), false)
+Label(Header,"STANDALONE TEST  •  V1.1",9,
+    UDim2.fromOffset(16,30),
+    UDim2.new(0.7,0,0,15),MUTED)
 
--- Dragging from header
-local dragging, dragStart, startPos
-header.InputBegan:Connect(function(input)
-    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+local Hide = Button(Header,"—",
+    UDim2.new(1,-83,0,10),
+    UDim2.fromOffset(32,32),false)
+
+local Close = Button(Header,"×",
+    UDim2.new(1,-43,0,10),
+    UDim2.fromOffset(32,32),false)
+
+-- FLOATING ICON
+local Float = Instance.new("TextButton")
+Float.Name = "FloatingIcon"
+Float.Size = UDim2.fromOffset(54,54)
+Float.Position = UDim2.new(0,18,0.55,0)
+Float.BackgroundColor3 = PANEL
+Float.Text = "衣"
+Float.TextColor3 = WHITE
+Float.TextSize = 26
+Float.Font = Enum.Font.GothamBold
+Float.Visible = false
+Float.Parent = Gui
+Corner(Float,15)
+Outline(Float,PURPLE,2)
+
+local function HidePanel()
+    Main.Visible = false
+    Float.Visible = true
+end
+
+local function ShowPanel()
+    Float.Visible = false
+    Main.Visible = true
+end
+
+Hide.MouseButton1Click:Connect(HidePanel)
+Close.MouseButton1Click:Connect(HidePanel)
+Float.MouseButton1Click:Connect(ShowPanel)
+
+-- DRAG PANEL
+local dragging = false
+local dragStart
+local startPos
+
+Header.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1
+    or input.UserInputType == Enum.UserInputType.Touch then
+
         dragging = true
         dragStart = input.Position
-        startPos = main.Position
+        startPos = Main.Position
+
         input.Changed:Connect(function()
-            if input.UserInputState == Enum.UserInputState.End then dragging = false end
+            if input.UserInputState == Enum.UserInputState.End then
+                dragging = false
+            end
         end)
     end
 end)
-UserInputService.InputChanged:Connect(function(input)
-    if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+
+UIS.InputChanged:Connect(function(input)
+    if dragging and (
+        input.UserInputType == Enum.UserInputType.MouseMovement
+        or input.UserInputType == Enum.UserInputType.Touch
+    ) then
+
         local delta = input.Position - dragStart
-        main.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+
+        Main.Position = UDim2.new(
+            startPos.X.Scale,
+            startPos.X.Offset + delta.X,
+            startPos.Y.Scale,
+            startPos.Y.Offset + delta.Y
+        )
     end
 end)
 
--- Floating reopen icon
-local float = Instance.new("TextButton")
-float.Name = "FloatingIcon"
-float.Size = UDim2.fromOffset(52, 52)
-float.Position = UDim2.new(0, 18, 0.55, 0)
-float.BackgroundColor3 = PANEL
-float.Text = "衣"
-float.TextColor3 = TEXT
-float.TextSize = 24
-float.Font = Enum.Font.GothamBold
-float.Visible = false
-float.Parent = gui
-corner(float, 16)
-stroke(float, PURPLE, 2, 0.05)
+-- CATEGORY DATA
+local Categories = {
+    Normal = {
+        "Blocky Streetwear",
+        "Dark Outfit",
+        "Casual Fit",
+        "Anime Style",
+        "Royal Fit",
+        "Black Hoodie",
+        "White Streetwear",
+        "Classic Cool",
+        "Urban Style",
+        "Cool Boy",
+        "Cool Girl",
+        "Elegant Fit"
+    },
 
-local function hidePanel()
-    main.Visible = false
-    float.Visible = true
-end
-local function showPanel()
-    float.Visible = false
-    main.Visible = true
-end
-hideButton.MouseButton1Click:Connect(hidePanel)
-closeButton.MouseButton1Click:Connect(hidePanel)
-float.MouseButton1Click:Connect(showPanel)
+    Chibi = {
+        "Cute Chibi",
+        "Mini Hoodie",
+        "Pastel Style",
+        "Little Star",
+        "Kawaii",
+        "Tiny Angel"
+    },
 
--- Category tabs
-local tabHolder = Instance.new("Frame")
-tabHolder.BackgroundTransparency = 1
-tabHolder.Position = UDim2.fromOffset(12, 64)
-tabHolder.Size = UDim2.new(1, -24, 0, 38)
-tabHolder.Parent = main
+    Zepeto = {
+        "Aesthetic Fit",
+        "Soft Fashion",
+        "Urban Fashion",
+        "Elegant Look",
+        "Daily Style"
+    },
 
-local tabLayout = Instance.new("UIListLayout")
-tabLayout.FillDirection = Enum.FillDirection.Horizontal
-tabLayout.Padding = UDim.new(0, 6)
-tabLayout.SortOrder = Enum.SortOrder.LayoutOrder
-tabLayout.Parent = tabHolder
-
-local categories = {"Normal", "Chibi", "Zepeto", "Couple", "My Collection"}
-local activeCategory = "Normal"
-local tabButtons = {}
-
--- Content area
-local content = Instance.new("ScrollingFrame")
-content.Name = "AvatarList"
-content.Position = UDim2.fromOffset(12, 110)
-content.Size = UDim2.new(1, -24, 1, -184)
-content.BackgroundTransparency = 1
-content.BorderSizePixel = 0
-content.ScrollBarThickness = 4
-content.ScrollBarImageColor3 = PURPLE
-content.CanvasSize = UDim2.new()
-content.AutomaticCanvasSize = Enum.AutomaticSize.Y
-content.Parent = main
-
-local grid = Instance.new("UIGridLayout")
-grid.CellSize = UDim2.new(0.24, -5, 0, 104)
-grid.CellPadding = UDim2.fromOffset(7, 7)
-grid.SortOrder = Enum.SortOrder.LayoutOrder
-grid.Parent = content
-
-local padding = Instance.new("UIPadding")
-padding.PaddingBottom = UDim.new(0, 5)
-padding.Parent = content
-
-local status = makeLabel(main, "Pilih avatar untuk melihat status pilihan.", 10, UDim2.new(0, 14, 1, -67), UDim2.new(1, -28, 0, 16), Enum.Font.Gotham, MUTED)
-
--- Footer: ID input + Add + Apply placeholder
-local footer = Instance.new("Frame")
-footer.Position = UDim2.new(0, 12, 1, -46)
-footer.Size = UDim2.new(1, -24, 0, 36)
-footer.BackgroundTransparency = 1
-footer.Parent = main
-
-local idBox = Instance.new("TextBox")
-idBox.Name = "AvatarIdInput"
-idBox.PlaceholderText = "Masukkan ID dari Catalog Avatar Creator..."
-idBox.Text = ""
-idBox.ClearTextOnFocus = false
-idBox.TextColor3 = TEXT
-idBox.PlaceholderColor3 = MUTED
-idBox.TextSize = 11
-idBox.Font = Enum.Font.Gotham
-idBox.BackgroundColor3 = CARD
-idBox.Position = UDim2.new(0, 0, 0, 0)
-idBox.Size = UDim2.new(1, -104, 1, 0)
-idBox.Parent = footer
-corner(idBox, 9)
-stroke(idBox, PURPLE, 1, 0.55)
-
-local addButton = makeButton(footer, "ADD ID", UDim2.new(1, -96, 0, 0), UDim2.fromOffset(96, 36), true)
-
--- Runtime-only data
-local customItems = {}
-local favorites = {}
-local selectedItem = nil
-
-local presets = {
-    Normal = {"Blocky Streetwear", "Dark Outfit", "Casual Fit", "Anime Style", "Royal Fit", "Black Hoodie", "White Streetwear", "Classic Cool"},
-    Chibi = {"Cute Chibi", "Mini Hoodie", "Pastel Style", "Little Star"},
-    Zepeto = {"Aesthetic Fit", "Soft Fashion", "Urban Style", "Elegant Look"},
-    Couple = {"Couple Black", "Couple White", "Matching Casual", "Matching Dark"},
+    Couple = {
+        "Couple Black",
+        "Couple White",
+        "Matching Casual",
+        "Matching Dark",
+        "Cute Couple",
+        "Street Couple"
+    }
 }
 
-local function clearCards()
-    for _, child in ipairs(content:GetChildren()) do
-        if child:IsA("Frame") then child:Destroy() end
+local CustomItems = {}
+local Favorites = {}
+local SelectedItem = nil
+local ActiveCategory = "Normal"
+
+-- CATEGORY TABS
+local Tabs = Instance.new("ScrollingFrame")
+Tabs.Position = UDim2.fromOffset(10,63)
+Tabs.Size = UDim2.new(1,-20,0,39)
+Tabs.BackgroundTransparency = 1
+Tabs.BorderSizePixel = 0
+Tabs.ScrollBarThickness = 0
+Tabs.ScrollingDirection = Enum.ScrollingDirection.X
+Tabs.AutomaticCanvasSize = Enum.AutomaticSize.X
+Tabs.CanvasSize = UDim2.new()
+Tabs.Parent = Main
+
+local TabLayout = Instance.new("UIListLayout")
+TabLayout.FillDirection = Enum.FillDirection.Horizontal
+TabLayout.Padding = UDim.new(0,6)
+TabLayout.Parent = Tabs
+
+local TabButtons = {}
+
+-- AVATAR LIST
+local List = Instance.new("ScrollingFrame")
+List.Position = UDim2.fromOffset(11,108)
+List.Size = UDim2.new(1,-22,1,-185)
+List.BackgroundTransparency = 1
+List.BorderSizePixel = 0
+List.ScrollBarThickness = 4
+List.ScrollBarImageColor3 = PURPLE
+List.AutomaticCanvasSize = Enum.AutomaticSize.Y
+List.CanvasSize = UDim2.new()
+List.Parent = Main
+
+local Grid = Instance.new("UIGridLayout")
+Grid.CellSize = UDim2.new(0.48,0,0,105)
+Grid.CellPadding = UDim2.fromOffset(7,7)
+Grid.Parent = List
+
+local ListPadding = Instance.new("UIPadding")
+ListPadding.PaddingBottom = UDim.new(0,8)
+ListPadding.Parent = List
+
+-- STATUS
+local Status = Label(Main,
+    "Pilih avatar untuk melihat status.",
+    10,
+    UDim2.new(0,13,1,-69),
+    UDim2.new(1,-26,0,17),
+    MUTED)
+
+-- FOOTER
+local Footer = Instance.new("Frame")
+Footer.Position = UDim2.new(0,11,1,-45)
+Footer.Size = UDim2.new(1,-22,0,35)
+Footer.BackgroundTransparency = 1
+Footer.Parent = Main
+
+local IDBox = Instance.new("TextBox")
+IDBox.PlaceholderText = "Masukkan ID dari Catalog Avatar Creator..."
+IDBox.Text = ""
+IDBox.ClearTextOnFocus = false
+IDBox.TextSize = 11
+IDBox.Font = Enum.Font.Gotham
+IDBox.TextColor3 = WHITE
+IDBox.PlaceholderColor3 = MUTED
+IDBox.BackgroundColor3 = CARD
+IDBox.Size = UDim2.new(1,-93,1,0)
+IDBox.Parent = Footer
+Corner(IDBox,9)
+Outline(IDBox,PURPLE,1)
+
+local Add = Button(Footer,"ADD",
+    UDim2.new(1,-86,0,0),
+    UDim2.fromOffset(86,35),true)
+
+-- CREATE CARD
+local function CreateCard(item)
+
+    local Card = Instance.new("Frame")
+    Card.BackgroundColor3 = CARD
+    Card.Parent = List
+    Corner(Card,10)
+    Outline(Card,PURPLE,1)
+
+    local Icon = Label(Card,
+        item.custom and "ID" or "AVA",
+        20,
+        UDim2.new(0,0,0,8),
+        UDim2.new(1,0,0,27),
+        PURPLE,true)
+
+    Icon.TextXAlignment = Enum.TextXAlignment.Center
+
+    local Name = Label(Card,
+        item.name,
+        10,
+        UDim2.new(0,4,0,38),
+        UDim2.new(1,-8,0,22),
+        WHITE,true)
+
+    Name.TextXAlignment = Enum.TextXAlignment.Center
+    Name.TextTruncate = Enum.TextTruncate.AtEnd
+
+    local Select = Button(Card,"PILIH",
+        UDim2.new(0,5,1,-29),
+        UDim2.new(1,-43,0,24),false)
+
+    Select.TextSize = 9
+
+    local Fav = Button(Card,
+        Favorites[item.key] and "★" or "☆",
+        UDim2.new(1,-33,1,-29),
+        UDim2.fromOffset(28,24),false)
+
+    Fav.MouseButton1Click:Connect(function()
+        Favorites[item.key] = not Favorites[item.key]
+
+        Fav.Text = Favorites[item.key] and "★" or "☆"
+    end)
+
+    Select.MouseButton1Click:Connect(function()
+        SelectedItem = item
+
+        Status.Text = "Dipilih: "..item.name
+    end)
+end
+
+-- CLEAR LIST
+local function ClearCards()
+    for _, child in ipairs(List:GetChildren()) do
+        if child:IsA("Frame") then
+            child:Destroy()
+        end
     end
 end
 
-local function refreshTabs()
-    for name, button in pairs(tabButtons) do
-        button.BackgroundColor3 = (name == activeCategory) and PURPLE_DARK or CARD
-        local st = button:FindFirstChildOfClass("UIStroke")
-        if st then st.Transparency = (name == activeCategory) and 0.05 or 0.6 end
-    end
-end
+-- REFRESH CATEGORY
+local function Render()
 
-local function createCard(item)
-    local card = Instance.new("Frame")
-    card.BackgroundColor3 = CARD
-    card.Parent = content
-    corner(card, 10)
-    stroke(card, PURPLE, 1, 0.65)
+    ClearCards()
 
-    local icon = makeLabel(card, item.custom and "ID" or "AVA", 18, UDim2.new(0, 0, 0, 8), UDim2.new(1, 0, 0, 30), Enum.Font.GothamBold, PURPLE)
-    icon.TextXAlignment = Enum.TextXAlignment.Center
+    local Items = {}
 
-    local name = makeLabel(card, item.name, 10, UDim2.new(0, 5, 0, 42), UDim2.new(1, -10, 0, 22), Enum.Font.GothamSemibold, TEXT)
-    name.TextXAlignment = Enum.TextXAlignment.Center
-    name.TextTruncate = Enum.TextTruncate.AtEnd
+    if ActiveCategory == "My Collection" then
 
-    local selectButton = makeButton(card, "PILIH", UDim2.new(0, 5, 1, -30), UDim2.new(1, -42, 0, 24), false)
-    selectButton.TextSize = 9
-    local favButton = makeButton(card, favorites[item.key] and "★" or "☆", UDim2.new(1, -32, 1, -30), UDim2.fromOffset(27, 24), false)
-    favButton.TextSize = 14
+        for _, item in ipairs(CustomItems) do
+            table.insert(Items,item)
+        end
 
-    selectButton.MouseButton1Click:Connect(function()
-        selectedItem = item
-        status.Text = "Dipilih: " .. item.name .. "  •  Apply belum aktif di V1."
-    end)
-    favButton.MouseButton1Click:Connect(function()
-        favorites[item.key] = not favorites[item.key]
-        favButton.Text = favorites[item.key] and "★" or "☆"
-    end)
-end
+    elseif Categories[ActiveCategory] then
 
-local function renderCategory()
-    clearCards()
-    local items = {}
-    if activeCategory == "My Collection" then
-        for _, item in ipairs(customItems) do table.insert(items, item) end
-    elseif activeCategory == "Favorites" then
-        -- Reserved for a later favorites view.
-    else
-        for i, name in ipairs(presets[activeCategory] or {}) do
-            table.insert(items, {key = activeCategory .. "_" .. i, name = name})
+        for i,name in ipairs(Categories[ActiveCategory]) do
+
+            table.insert(Items,{
+                key = ActiveCategory.."_"..i,
+                name = name
+            })
         end
     end
 
-    for _, item in ipairs(items) do createCard(item) end
-    if #items == 0 then
-        status.Text = activeCategory == "My Collection" and "Belum ada ID tersimpan. Tambahkan ID di bawah." or "Belum ada item di kategori ini."
-    else
-        status.Text = "Pilih avatar untuk menandai pilihan. Apply akan ditambahkan setelah sistem ID diuji."
+    for _, item in ipairs(Items) do
+        CreateCard(item)
     end
-    refreshTabs()
+
+    if #Items == 0 then
+        Status.Text = "Belum ada avatar dalam koleksi."
+    else
+        Status.Text = "Jumlah avatar: "..#Items
+    end
+
+    for name,button in pairs(TabButtons) do
+        button.BackgroundColor3 =
+            name == ActiveCategory and DARKPURPLE or CARD
+    end
 end
 
-for _, category in ipairs(categories) do
-    local tab = makeButton(tabHolder, category, UDim2.new(), UDim2.fromOffset(100, 36), false)
-    tab.LayoutOrder = #tabButtons + 1
-    tab.TextSize = 10
-    tabButtons[category] = tab
-    tab.MouseButton1Click:Connect(function()
-        activeCategory = category
-        renderCategory()
+-- CREATE TABS
+local CategoryNames = {
+    "Normal",
+    "Chibi",
+    "Zepeto",
+    "Couple",
+    "My Collection"
+}
+
+for _, category in ipairs(CategoryNames) do
+
+    local Tab = Button(Tabs,category,
+        UDim2.new(),
+        UDim2.fromOffset(105,35),false)
+
+    Tab.TextSize = 10
+    TabButtons[category] = Tab
+
+    Tab.MouseButton1Click:Connect(function()
+        ActiveCategory = category
+        Render()
     end)
 end
 
-addButton.MouseButton1Click:Connect(function()
-    local id = idBox.Text:match("^%s*(.-)%s*$")
-    if id == "" then
-        status.Text = "Masukkan ID terlebih dahulu."
+-- ADD CAC CODE
+Add.MouseButton1Click:Connect(function()
+
+    local ID = IDBox.Text:match("^%s*(.-)%s*$")
+
+    if ID == "" then
+        Status.Text = "Masukkan kode avatar terlebih dahulu."
         return
     end
-    if not id:match("^%d+$") then
-        status.Text = "ID harus berupa angka."
+
+    -- Accept letters, numbers, hyphen and underscore.
+    -- Do not convert CAC codes into numbers.
+    if not ID:match("^[%w%-_]+$") then
+        Status.Text = "Format kode tidak valid."
         return
     end
-    for _, item in ipairs(customItems) do
-        if item.id == id then
-            status.Text = "ID tersebut sudah ada di My Collection."
+
+    local Normalized = string.upper(ID)
+
+    for _,item in ipairs(CustomItems) do
+        if string.upper(item.id) == Normalized then
+            Status.Text = "Kode sudah ada di koleksi."
             return
         end
     end
-    local item = {
-        key = "custom_" .. id,
-        id = id,
-        name = "Avatar ID " .. id,
-        custom = true,
+
+    local NewItem = {
+        key = "custom_"..Normalized,
+        id = ID,
+        name = "CAC Code "..Normalized,
+        custom = true
     }
-    table.insert(customItems, item)
-    idBox.Text = ""
-    activeCategory = "My Collection"
-    renderCategory()
-    status.Text = "ID ditambahkan ke My Collection untuk sesi ini. Belum divalidasi dengan CAC."
+
+    table.insert(CustomItems,NewItem)
+
+    IDBox.Text = ""
+    ActiveCategory = "My Collection"
+
+    Render()
+
+    Status.Text =
+        "Kode "..Normalized.." berhasil ditambahkan sementara."
 end)
 
--- Responsive layout adjustments
-local function updateLayout()
-    local width = main.AbsoluteSize.X
-    local count = width < 430 and 2 or (width < 650 and 3 or 4)
-    grid.FillDirectionMaxCells = count
-    grid.CellSize = UDim2.new(1 / count, -8, 0, 104)
-    for _, tab in pairs(tabButtons) do
-        tab.Size = UDim2.new(0, math.max(76, (tabHolder.AbsoluteSize.X - 24) / 5), 0, 36)
-    end
-end
-main:GetPropertyChangedSignal("AbsoluteSize"):Connect(updateLayout)
+-- RESPONSIVE GRID
+local function UpdateLayout()
 
-renderCategory()
-task.defer(updateLayout)
+    local Width = Main.AbsoluteSize.X
+
+    local Columns = Width < 430 and 2 or
+        (Width < 650 and 3 or 4)
+
+    Grid.FillDirectionMaxCells = Columns
+
+    Grid.CellSize = UDim2.new(
+        1/Columns,-8,
+        0,105
+    )
+end
+
+Main:GetPropertyChangedSignal("AbsoluteSize"):Connect(UpdateLayout)
+
+-- START
+Render()
+task.defer(UpdateLayout)
+
+print("AVA FREE V1.1 GUI Loaded")
