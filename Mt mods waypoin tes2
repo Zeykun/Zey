@@ -1,12 +1,23 @@
--- ZEYKUN MULTI-BOT AVATAR SPAWNER V23.2 - BOT MANAGER ADVANCED
--- Baseline: ALPHA2_GUI (user-tested and confirmed working).
--- Preserves the user-tested ALPHA2 core, Stage 2 Smart Ghost Mode, and Carry-Lock.
--- V23.2 adds Bot Manager Dashboard counters, status filters, multi-select, and safe staged Despawn Selected.
-
--- =================================================================
--- ZEYKUN MULTI-BOT AVATAR SPAWNER V23.2 (ALPHA - PART 1/6)
--- Tempel Part 1, 2, 3, 4, 5, dan 6 berurutan menjadi 1 file
--- =================================================================
+--============================================================
+-- ZEYKUN HUB V23.5.13
+-- MULTI-BOT AVATAR SPAWNER
+--============================================================
+-- BASELINE : V23.5.12
+-- PLATFORM : Roblox / Delta Android
+-- TYPE     : Full Integrated Build
+--
+-- CORE SYSTEM:
+-- - Bot Manager + Saved Presets
+-- - Bulk Spawn / Despawn
+-- - Follow, Control & Formation
+-- - Emote Library (Pose / Dance / Couple)
+-- - Couple Emote R/L Role Selection
+-- - Carry-Lock & Ghost Mode
+--
+-- V23.5.13 FIX:
+-- - Add missing Night Dancer Duo A/B as Couple Emote #24.
+-- - Preserve all 23 existing Couple entries and R/L role mapping.
+--============================================================
 
 local Players = game:GetService("Players")
 local UserService = game:GetService("UserService")
@@ -69,7 +80,7 @@ do
 		label.Size = UDim2.new(1, -16, 1, -8)
 		label.Position = UDim2.new(0, 8, 0, 4)
 		label.Font = Enum.Font.GothamBold
-		label.Text = "ZEYKUN HUB V23.5.12\nMemuat antarmuka..."
+		label.Text = "ZEYKUN HUB V23.5.13\nMemuat antarmuka..."
 		label.TextColor3 = Color3.fromRGB(245, 235, 255)
 		label.TextSize = 13
 		label.TextWrapped = true
@@ -231,7 +242,7 @@ local FlagList = {
 	"", "🇮🇩", "🇲🇾", "🇸🇬", "🇵🇭", "🇹🇭", "🇯🇵", "🇰🇷", "🇺🇸", "🇬🇧", "🇧🇷"
 }
 
--- [DATABASE EMOTE COUPLE (20 PASANG; 10 KANDIDAT BARU BELUM RUNTIME-TESTED)]
+-- [DATABASE EMOTE COUPLE (24 PASANG; BEBERAPA KANDIDAT BELUM RUNTIME-TESTED)]
 local CoupleEmoteDatabase = {
 	{
 		Name = "1. Some Dance (Left & Right)",
@@ -338,7 +349,8 @@ local CoupleEmoteDatabase = {
 	-- V23.5.12: verified catalog page IDs supplied by user; R/L mapped explicitly at play time.
 	{ Name = "21. Gentleman Dance (L + R)", LeftCatalogId = "140175991667344", RightCatalogId = "96032559731244", DefaultPos = "Depan", DefaultDist = 2.6, DefaultY = 0, DefaultYaw = 180, Validated = false },
 	{ Name = "22. Doodle Dance (L + R)", LeftCatalogId = "73819431762742", RightCatalogId = "84675416906692", DefaultPos = "Depan", DefaultDist = 2.6, DefaultY = 0, DefaultYaw = 180, Validated = false },
-	{ Name = "23. Candy Dance (L + R)", LeftCatalogId = "98028942595569", RightCatalogId = "121559264047265", DefaultPos = "Depan", DefaultDist = 2.6, DefaultY = 0, DefaultYaw = 180, Validated = false }
+	{ Name = "23. Candy Dance (L + R)", LeftCatalogId = "98028942595569", RightCatalogId = "121559264047265", DefaultPos = "Depan", DefaultDist = 2.6, DefaultY = 0, DefaultYaw = 180, Validated = false },
+	{ Name = "24. Night Dancer Duo (A + B)", LeftCatalogId = "108323803565664", RightCatalogId = "88772734607821", DefaultPos = "Depan", DefaultDist = 2.6, DefaultY = 0, DefaultYaw = 180, Validated = false }
 }
 
 -- [DATABASE EMOTE POSE, DANCE & SCANNED]
@@ -2070,7 +2082,7 @@ do
 	titleLbl.Size = UDim2.new(1, -40, 1, 0)
 	titleLbl.Position = UDim2.new(0, 10, 0, 0)
 	titleLbl.BackgroundTransparency = 1
-	titleLbl.Text = "ZEYKUN HUB  |  MULTI BOT AVATAR SPAWNER  |  V23.5.12"
+	titleLbl.Text = "ZEYKUN HUB  |  MULTI BOT AVATAR SPAWNER  |  V23.5.13"
 	titleLbl.TextColor3 = Color3.fromRGB(255, 255, 255)
 	titleLbl.Font = Enum.Font.GothamBold
 	titleLbl.TextSize = 12
@@ -3447,4 +3459,4 @@ do
 		_G.ZEYKUN_EARLY_BOOTSTRAP = nil
 	end
 end
-print("[ZEYKUN HUB V23.5.12] Early GUI bootstrap + redesigned purple sidebar initialized.")
+print("[ZEYKUN HUB V23.5.13] Night Dancer Duo added; GUI initialized.")
