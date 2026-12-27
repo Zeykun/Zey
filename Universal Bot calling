@@ -354,19 +354,21 @@ local CoupleEmoteDatabase = {
 	{ Name = "22. Doodle Dance (L + R)", LeftCatalogId = "73819431762742", RightCatalogId = "84675416906692", DefaultPos = "Depan", DefaultDist = 2.6, DefaultY = 0, DefaultYaw = 180, Validated = false },
 	{ Name = "23. Candy Dance (L + R)", LeftCatalogId = "98028942595569", RightCatalogId = "121559264047265", DefaultPos = "Depan", DefaultDist = 2.6, DefaultY = 0, DefaultYaw = 180, Validated = false },
 	{ Name = "24. Night Dancer Duo (A + B)", LeftCatalogId = "108323803565664", RightCatalogId = "88772734607821", DefaultPos = "Depan", DefaultDist = 2.6, DefaultY = 0, DefaultYaw = 180, Validated = false }
+    { Name = "25. H.S.K.T duo (L + R)", LeftCatalogId = "93599560927686", RightCatalogId = "111798780094375", DefaultPos = "Depan", DefaultDist = 2.6, DefaultY = 0, DefaultYaw = 180, Validated = false }
+
 }
 
 -- [DATABASE EMOTE POSE, DANCE & SCANNED]
 local EmoteDatabase = {
 	Pose = {
-		{ Name = "💑 Couple Lean Back", Id = "rbxassetid://507766388" },
-		{ Name = "💑 Couple Side Stand", Id = "rbxassetid://2506281703" },
-		{ Name = "💑 Couple Hold Hand Pose", Id = "rbxassetid://3337994105" },
-		{ Name = "💑 Couple Hug Ready", Id = "rbxassetid://3333499508" },
-		{ Name = "💑 Couple Shy Pose", Id = "rbxassetid://3338010159" },
-		{ Name = "💑 Couple Heart Gesture", Id = "rbxassetid://4841397952" },
-		{ Name = "😎 Confident Point Pose", Id = "rbxassetid://507770453" },
-		{ Name = "💑 Couple Cool Lean", Id = "rbxassetid://5915693819" },
+		{ Name = " Otsukare Summer", Id = "rbxassetid://71089529660336" },
+		{ Name = " Lush Life", Id = "rbxassetid://82727664018494" },
+		{ Name = " Helios Rap - Umamusume", Id = "rbxassetid://130109516277621" },
+		{ Name = " Cute Bouncy Needy Shake Dance", Id = "rbxassetid://76456668051434" },
+		{ Name = " Bumblebee / Sweet Little Bumblebee", Id = "rbxassetid://80250164135615" },
+		{ Name = " Michael Myers Bounce", Id = "rbxassetid://93745927810700" },
+		{ Name = " Fruit Salad Budots", Id = "rbxassetid://115935324457407" },
+		{ Name = "😄 Couple Cool Lean", Id = "rbxassetid://5915693819" },
 		{ Name = "💑 Couple Cute Wave", Id = "rbxassetid://507770239" },
 		{ Name = "💑 Couple Salute", Id = "rbxassetid://3360689775" },
 		{ Name = "🌸 Cheerful Laugh Pose", Id = "rbxassetid://507770818" },
@@ -399,9 +401,8 @@ local EmoteDatabase = {
 		{ Name = "🪑 Classic Sit Pose", Id = "rbxassetid://507768133" },
 		{ Name = "🧍 R15 Idle Variation 1", Id = "rbxassetid://12521158637" },
 		{ Name = "🧍 R15 Idle Variation 2", Id = "rbxassetid://12521162526" },
-		{ Name = "🫧 Low Cortisol Normal", Id = "rbxassetid://74477507917814", CatalogOnly = true, Validated = false },
-		{ Name = "🐻 Low Cortisol Pooki Bear", Id = "rbxassetid://126680028271116", CatalogOnly = true, Validated = false },
-		{ Name = "🌀 Shuffling", Id = "rbxassetid://115925652377890", CatalogOnly = true, Validated = false }
+		{ Name = " Low Cortisol Normal", Id = "rbxassetid://74477507917814", CatalogOnly = true, Validated = false },
+		{ Name = " Low Cortisol Pooki Bear", Id = "rbxassetid://126680028271116", CatalogOnly = true, Validated = false },
 	},
 	Dance = {},
 	Scanned = {}
@@ -413,15 +414,6 @@ local EmoteDatabase = {
 -- =================================================================
 
 EmoteDatabase.Dance = {
-	{ Name = "🔥 Classic Dance 1", Id = "rbxassetid://507771019" },
-	{ Name = "🔥 Classic Dance 2", Id = "rbxassetid://507776043" },
-	{ Name = "🔥 Classic Dance 3", Id = "rbxassetid://507777268" },
-	{ Name = "🔥 Floss / Swing", Id = "rbxassetid://5917459365" },
-	{ Name = "🔥 Hype / Trendy 1", Id = "rbxassetid://3333432454" },
-	{ Name = "🔥 Shuffle Dance", Id = "rbxassetid://4555782893" },
-	{ Name = "🔥 Groove Vibe", Id = "rbxassetid://4555808220" },
-	{ Name = "🔥 Party Jump", Id = "rbxassetid://3333136415" },
-	{ Name = "🔥 Pop Star Dance", Id = "rbxassetid://5918728267" },
 	{ Name = "🔥 Breakdance Spin", Id = "rbxassetid://5915690960" },
 	{ Name = "🔥 Robot Dance", Id = "rbxassetid://3338025566" },
 	{ Name = "🔥 Disco Fever", Id = "rbxassetid://4841403964" },
@@ -454,14 +446,14 @@ EmoteDatabase.Dance = {
 	{ Name = "🔥 Chill Sway", Id = "rbxassetid://16553163212" },
 	{ Name = "🔥 Finale Dance", Id = "rbxassetid://17360699557" },
 	-- Requested UGC catalog emotes: catalog IDs may be blocked by some maps/resolvers.
-	{ Name = "🍅 Tomato Dance [CATALOG - UNTESTED]", Id = "rbxassetid://125871567269726", CatalogOnly = true, Validated = false },
-	{ Name = "💙 Hype Boy - NewJeans", Id = "rbxassetid://122829513155529", CatalogOnly = true, Validated = false },
-	{ Name = "⚡ Jumper Dance", Id = "rbxassetid://129203220803886", CatalogOnly = true, Validated = false },
-	{ Name = "😇 ReDreaming Angel", Id = "rbxassetid://111415667865421", CatalogOnly = true, Validated = false },
-	{ Name = "🙈 Dancing with Your Eyes Closed", Id = "rbxassetid://129637389787927", CatalogOnly = true, Validated = false },
-	{ Name = "❤️ sharp's Hate That I Made You Me", Id = "rbxassetid://89131384827899", CatalogOnly = true, Validated = false },
-	{ Name = "🕺 Seonghyeon Dance", Id = "rbxassetid://78795119023025", CatalogOnly = true, Validated = false },
-	{ Name = "🌀 Shuffling", Id = "rbxassetid://115925652377890", CatalogOnly = true, Validated = false }
+	{ Name = " Tomato Dance [CATALOG - UNTESTED]", Id = "rbxassetid://125871567269726", CatalogOnly = true, Validated = false },
+	{ Name = " Hype Boy - NewJeans", Id = "rbxassetid://122829513155529", CatalogOnly = true, Validated = false },
+	{ Name = " Jumper Dance", Id = "rbxassetid://129203220803886", CatalogOnly = true, Validated = false },
+	{ Name = " ReDreaming Angel", Id = "rbxassetid://111415667865421", CatalogOnly = true, Validated = false },
+	{ Name = " Dancing with Your Eyes Closed", Id = "rbxassetid://129637389787927", CatalogOnly = true, Validated = false },
+	{ Name = " sharp's Hate That I Made You Me", Id = "rbxassetid://89131384827899", CatalogOnly = true, Validated = false },
+	{ Name = " Seonghyeon Dance", Id = "rbxassetid://78795119023025", CatalogOnly = true, Validated = false },
+	{ Name = " Shuffling", Id = "rbxassetid://115925652377890", CatalogOnly = true, Validated = false }
 }
 
 -- [7 PRESET FORMASI FOLLOW & EMOTE]
