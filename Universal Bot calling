@@ -353,7 +353,7 @@ local CoupleEmoteDatabase = {
 	{ Name = "21. Gentleman Dance (L + R)", LeftCatalogId = "140175991667344", RightCatalogId = "96032559731244", DefaultPos = "Depan", DefaultDist = 2.6, DefaultY = 0, DefaultYaw = 180, Validated = false },
 	{ Name = "22. Doodle Dance (L + R)", LeftCatalogId = "73819431762742", RightCatalogId = "84675416906692", DefaultPos = "Depan", DefaultDist = 2.6, DefaultY = 0, DefaultYaw = 180, Validated = false },
 	{ Name = "23. Candy Dance (L + R)", LeftCatalogId = "98028942595569", RightCatalogId = "121559264047265", DefaultPos = "Depan", DefaultDist = 2.6, DefaultY = 0, DefaultYaw = 180, Validated = false },
-	{ Name = "24. Night Dancer Duo (A + B)", LeftCatalogId = "108323803565664", RightCatalogId = "88772734607821", DefaultPos = "Depan", DefaultDist = 2.6, DefaultY = 0, DefaultYaw = 180, Validated = false }
+	{ Name = "24. Night Dancer Duo (A + B)", LeftCatalogId = "108323803565664", RightCatalogId = "88772734607821", DefaultPos = "Depan", DefaultDist = 2.6, DefaultY = 0, DefaultYaw = 180, Validated = false },
     { Name = "25. H.S.K.T duo (L + R)", LeftCatalogId = "93599560927686", RightCatalogId = "111798780094375", DefaultPos = "Depan", DefaultDist = 2.6, DefaultY = 0, DefaultYaw = 180, Validated = false }
 
 }
