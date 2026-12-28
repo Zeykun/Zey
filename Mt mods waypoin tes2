@@ -274,32 +274,44 @@ closeBtn.TextSize = 13
 closeBtn.Parent = header
 Instance.new("UICorner", closeBtn).CornerRadius = UDim.new(0, 6)
 
---// FUNGSI DRAG FREEFORM
+--// FUNGSI DRAG FREEFORM (mouse + touchscreen, posisi dibatasi viewport)
 local function makeDraggable(dragTarget, moveTarget)
-	local dragging, dragInput, dragStart, startPos
+	local dragging = false
+	local dragInput = nil
+	local dragStart = nil
+	local startPos = nil
+	local function finishDrag(input)
+		if input == dragInput or input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			dragging = false
+			dragInput = nil
+		end
+	end
 	dragTarget.InputBegan:Connect(function(input)
 		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
 			dragging = true
-			dragStart = input.Position
-			startPos = moveTarget.Position
-			input.Changed:Connect(function()
-				if input.UserInputState == Enum.UserInputState.End then
-					dragging = false
-				end
-			end)
-		end
-	end)
-	dragTarget.InputChanged:Connect(function(input)
-		if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
 			dragInput = input
+			dragStart = input.Position
+			startPos = moveTarget.AbsolutePosition
 		end
 	end)
+	dragTarget.InputEnded:Connect(finishDrag)
 	UserInputService.InputChanged:Connect(function(input)
-		if input == dragInput and dragging then
+		if not dragging then return end
+		if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+			if dragInput and dragInput.UserInputType == Enum.UserInputType.Touch and input ~= dragInput then
+				-- Touch movement is delivered as the same InputObject on supported clients.
+				if input.UserInputType ~= Enum.UserInputType.Touch then return end
+			end
 			local delta = input.Position - dragStart
-			moveTarget.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+			local viewport = workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize or Vector2.new(800,600)
+			local absSize = moveTarget.AbsoluteSize
+			local x = math.clamp(startPos.X + delta.X, 0, math.max(0, viewport.X - absSize.X))
+			local y = math.clamp(startPos.Y + delta.Y, 0, math.max(0, viewport.Y - absSize.Y))
+			local anchor = moveTarget.AnchorPoint
+			moveTarget.Position = UDim2.fromOffset(x + absSize.X * anchor.X, y + absSize.Y * anchor.Y)
 		end
 	end)
+	UserInputService.InputEnded:Connect(finishDrag)
 end
 
 makeDraggable(header, mainFrame)
@@ -1092,17 +1104,46 @@ Instance.new("UICorner", editorToggle).CornerRadius = UDim.new(0,6)
 
 local editor = Instance.new("Frame")
 editor.Name = "LyricsStudio"
-editor.Size = UDim2.new(0, 330, 0, 390)
-editor.Position = UDim2.new(0.5, -165, 0.5, -195)
+-- Ukuran dasar dipertahankan, UIScale menyesuaikan ke layar portrait/landscape.
+editor.Size = UDim2.fromOffset(390, 420)
+editor.AnchorPoint = Vector2.new(0.5, 0.5)
+editor.Position = UDim2.fromScale(0.5, 0.5)
 editor.BackgroundColor3 = Color3.fromRGB(18, 20, 29)
 editor.BorderSizePixel = 0
 editor.Visible = false
 editor.ZIndex = 20
 editor.Parent = screenGui
+local editorScale = Instance.new("UIScale")
+editorScale.Name = "ResponsiveScale"
+editorScale.Parent = editor
+local function updateEditorScale()
+    local vp = workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize or Vector2.new(800,600)
+    local scale = math.min((vp.X * 0.94) / 390, (vp.Y * 0.90) / 420, 1.15)
+    editorScale.Scale = math.max(0.62, scale)
+    -- Keep centered on viewport after rotation; user can drag it afterward.
+    editor.Position = UDim2.fromScale(0.5, 0.5)
+end
+updateEditorScale()
+if workspace.CurrentCamera then
+    workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(updateEditorScale)
+end
 Instance.new("UICorner", editor).CornerRadius = UDim.new(0,10)
 local editorStroke = Instance.new("UIStroke", editor)
 editorStroke.Color = Color3.fromRGB(115, 90, 220)
 editorStroke.Thickness = 1.5
+-- Area pegangan khusus di bagian atas Lyrics Studio agar tidak mengganggu tombol.
+local editorDragBar = Instance.new("Frame")
+editorDragBar.Name = "DragBar"
+editorDragBar.BackgroundColor3 = Color3.fromRGB(35, 34, 55)
+editorDragBar.BackgroundTransparency = 0.15
+editorDragBar.BorderSizePixel = 0
+editorDragBar.Active = true
+editorDragBar.Selectable = true
+editorDragBar.Size = UDim2.new(1, 0, 0, 34)
+editorDragBar.Position = UDim2.fromOffset(0, 0)
+editorDragBar.ZIndex = 21
+editorDragBar.Parent = editor
+Instance.new("UICorner", editorDragBar).CornerRadius = UDim.new(0,10)
 
 local function makeEditorLabel(parent, text, pos, size)
     local l=Instance.new("TextLabel")
@@ -1128,7 +1169,9 @@ local function makeEditorButton(parent, text, pos, size, color)
     Instance.new("UICorner",b).CornerRadius=UDim.new(0,5)
     return b
 end
-makeEditorLabel(editor,"ZEYKUN LYRICS STUDIO V6",UDim2.new(0,12,0,8),UDim2.new(1,-45,0,22))
+local editorTitle = makeEditorLabel(editor,"ZEYKUN LYRICS STUDIO V6  •  DRAG TO MOVE",UDim2.new(0,12,0,8),UDim2.new(1,-45,0,22))
+editorTitle.ZIndex = 23
+makeDraggable(editorDragBar, editor)
 local editorClose=makeEditorButton(editor,"X",UDim2.new(1,-34,0,7),UDim2.new(0,25,0,24),Color3.fromRGB(155,55,65))
 editorClose.MouseButton1Click:Connect(function() editor.Visible=false end)
 makeEditorLabel(editor,"Project name",UDim2.new(0,12,0,38),UDim2.new(0,90,0,20))
@@ -1149,7 +1192,7 @@ local audioBox=makeEditorInput(editor,"Audio asset ID (optional)",UDim2.new(0,12
 makeEditorLabel(editor,"LINES: 0",UDim2.new(0,12,0,290),UDim2.new(0.4,0,0,18)).Name="LineCount"
 local lineCountLabel=editor:FindFirstChild("LineCount")
 local linesScroll=Instance.new("ScrollingFrame")
-linesScroll.Position=UDim2.new(0,12,0,310); linesScroll.Size=UDim2.new(1,-24,0,45)
+linesScroll.Position=UDim2.new(0,12,0,310); linesScroll.Size=UDim2.new(1,-24,0,65)
 linesScroll.BackgroundColor3=Color3.fromRGB(27,30,41); linesScroll.BorderSizePixel=0
 linesScroll.ScrollBarThickness=4; linesScroll.CanvasSize=UDim2.new(0,0,0,0); linesScroll.ZIndex=21; linesScroll.Parent=editor
 local function refreshLineList()
@@ -1193,8 +1236,8 @@ exitBtn.MouseButton1Click:Connect(function()
 end)
 local removeLineBtn=makeEditorButton(editor,"REMOVE LAST",UDim2.new(0.52,0,0,290),UDim2.new(0.48,-12,0,18),Color3.fromRGB(135,65,70))
 removeLineBtn.MouseButton1Click:Connect(function() if #currentLyrics>0 then table.remove(currentLyrics,#currentLyrics); refreshLineList() end end)
-local saveBtn=makeEditorButton(editor,"SAVE LOCAL",UDim2.new(0,12,1,-35),UDim2.new(0.48,-6,0,27),Color3.fromRGB(40,125,90))
-local loadBtn=makeEditorButton(editor,"LOAD LOCAL",UDim2.new(0.52,0,1,-35),UDim2.new(0.48,-12,0,27),Color3.fromRGB(75,75,155))
+local saveBtn=makeEditorButton(editor,"SAVE LOCAL",UDim2.new(0,12,1,-39),UDim2.new(0.48,-6,0,30),Color3.fromRGB(40,125,90))
+local loadBtn=makeEditorButton(editor,"LOAD LOCAL",UDim2.new(0.52,0,1,-39),UDim2.new(0.48,-12,0,30),Color3.fromRGB(75,75,155))
 local function localStorageReady()
     return type(writefile)=="function" and type(readfile)=="function"
 end
@@ -1230,7 +1273,18 @@ loadBtn.MouseButton1Click:Connect(function()
     else loadBtn.Text="LOAD FAILED" end
     task.delay(2,function() loadBtn.Text="LOAD LOCAL" end)
 end)
-editorToggle.MouseButton1Click:Connect(function() editor.Visible=not editor.Visible end)
+editorToggle.MouseButton1Click:Connect(function()
+    editor.Visible=not editor.Visible
+    if editor.Visible then
+        editor.ZIndex = 20
+        local vp = workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize or Vector2.new(800,600)
+        local absSize = editor.AbsoluteSize
+        local p = editor.AbsolutePosition
+        if p.X + absSize.X < 24 or p.Y + absSize.Y < 24 or p.X > vp.X - 24 or p.Y > vp.Y - 24 then
+            editor.Position = UDim2.fromScale(0.5,0.5)
+        end
+    end
+end)
 
 topPlayBtn.MouseButton1Click:Connect(function()
 	if isAutoPlaying or isManualPlaying then
