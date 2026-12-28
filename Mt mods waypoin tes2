@@ -1,4 +1,4 @@
---// ZEYKUN CINEMATIC STUDIO V6.0 | AUTO + MANUAL + LYRICS STUDIO
+--// ZEYKUN CINEMATIC STUDIO V6.2 | MOBILE + LIVE LYRIC PREVIEW + SAVE PATH
 --// Taruh di StarterPlayerScripts (LocalScript) atau Executor
 
 local Players = game:GetService("Players")
@@ -1105,7 +1105,7 @@ Instance.new("UICorner", editorToggle).CornerRadius = UDim.new(0,6)
 local editor = Instance.new("Frame")
 editor.Name = "LyricsStudio"
 -- Ukuran dasar dipertahankan, UIScale menyesuaikan ke layar portrait/landscape.
-editor.Size = UDim2.fromOffset(390, 420)
+editor.Size = UDim2.fromOffset(390, 500)
 editor.AnchorPoint = Vector2.new(0.5, 0.5)
 editor.Position = UDim2.fromScale(0.5, 0.5)
 editor.BackgroundColor3 = Color3.fromRGB(18, 20, 29)
@@ -1118,8 +1118,8 @@ editorScale.Name = "ResponsiveScale"
 editorScale.Parent = editor
 local function updateEditorScale()
     local vp = workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize or Vector2.new(800,600)
-    local scale = math.min((vp.X * 0.94) / 390, (vp.Y * 0.90) / 420, 1.15)
-    editorScale.Scale = math.max(0.62, scale)
+    local scale = math.min((vp.X * 0.94) / 390, (vp.Y * 0.92) / 500, 1.15)
+    editorScale.Scale = math.max(0.48, scale)
     -- Keep centered on viewport after rotation; user can drag it afterward.
     editor.Position = UDim2.fromScale(0.5, 0.5)
 end
@@ -1169,7 +1169,7 @@ local function makeEditorButton(parent, text, pos, size, color)
     Instance.new("UICorner",b).CornerRadius=UDim.new(0,5)
     return b
 end
-local editorTitle = makeEditorLabel(editor,"ZEYKUN LYRICS STUDIO V6  •  DRAG TO MOVE",UDim2.new(0,12,0,8),UDim2.new(1,-45,0,22))
+local editorTitle = makeEditorLabel(editor,"ZEYKUN LYRICS STUDIO V6.2  •  DRAG TO MOVE",UDim2.new(0,12,0,8),UDim2.new(1,-45,0,22))
 editorTitle.ZIndex = 23
 makeDraggable(editorDragBar, editor)
 local editorClose=makeEditorButton(editor,"X",UDim2.new(1,-34,0,7),UDim2.new(0,25,0,24),Color3.fromRGB(155,55,65))
@@ -1189,10 +1189,44 @@ local fontBtn=makeEditorButton(editor,"Font: Antique",UDim2.new(0.52,0,0,190),UD
 local animBtn=makeEditorButton(editor,"Entrance: Fade",UDim2.new(0,12,0,224),UDim2.new(0.48,-6,0,27))
 local exitBtn=makeEditorButton(editor,"Exit: Fade",UDim2.new(0.52,0,0,224),UDim2.new(0.48,-12,0,27))
 local audioBox=makeEditorInput(editor,"Audio asset ID (optional)",UDim2.new(0,12,0,258),UDim2.new(1,-24,0,25),parasitesAudioId)
-makeEditorLabel(editor,"LINES: 0",UDim2.new(0,12,0,290),UDim2.new(0.4,0,0,18)).Name="LineCount"
+-- LIVE PREVIEW: preview langsung dari text box tanpa menjalankan cinematic.
+local previewPanel=Instance.new("Frame")
+previewPanel.Name="LiveLyricsPreview"; previewPanel.Position=UDim2.new(0,12,0,290)
+previewPanel.Size=UDim2.new(1,-24,0,82); previewPanel.BackgroundColor3=Color3.fromRGB(8,10,17)
+previewPanel.BorderSizePixel=0; previewPanel.ZIndex=21; previewPanel.Parent=editor
+Instance.new("UICorner",previewPanel).CornerRadius=UDim.new(0,7)
+local previewCaption=makeEditorLabel(previewPanel,"LIVE PREVIEW • EDIT TEXT THEN TAP PREVIEW",UDim2.new(0,8,0,5),UDim2.new(1,-16,0,15))
+previewCaption.TextColor3=Color3.fromRGB(160,150,220); previewCaption.TextSize=9
+local previewText=Instance.new("TextLabel")
+previewText.Name="PreviewText"; previewText.BackgroundTransparency=1
+previewText.Position=UDim2.new(0,8,0,22); previewText.Size=UDim2.new(1,-16,1,-27)
+previewText.Text="Your lyric here"; previewText.TextColor3=lyricsColor; previewText.Font=lyricsFont
+previewText.TextScaled=true; previewText.TextWrapped=true; previewText.TextYAlignment=Enum.TextYAlignment.Center
+previewText.ZIndex=22; previewText.Parent=previewPanel
+local previewStroke=Instance.new("UIStroke",previewText); previewStroke.Color=Color3.fromRGB(10,15,25); previewStroke.Thickness=1
+local previewBtn=makeEditorButton(editor,"PREVIEW",UDim2.new(1,-82,0,273),UDim2.new(0,70,0,20),Color3.fromRGB(85,70,165))
+local function updateLyricsPreview(animate)
+    local sample=lyricTextBox.Text
+    if sample=="" then sample="Preview lirik lu muncul di sini" end
+    previewText.Text=sample; previewText.Font=lyricsFont; previewText.TextColor3=lyricsColor
+    previewText.TextTransparency=(lyricsEntrance=="Fade" and animate) and 1 or 0
+    if animate then
+        previewText.Position=UDim2.new(0,8,0,22)
+        if lyricsEntrance=="Slide Up" then previewText.Position=UDim2.new(0,8,0,34) end
+        if lyricsEntrance=="Zoom" then previewText.Size=UDim2.new(0.82,-13,0.82,-22) end
+        TweenService:Create(previewText,TweenInfo.new(0.3,Enum.EasingStyle.Quad,Enum.EasingDirection.Out),{
+            TextTransparency=0,Position=UDim2.new(0,8,0,22),Size=UDim2.new(1,-16,1,-27)
+        }):Play()
+    end
+end
+lyricTextBox:GetPropertyChangedSignal("Text"):Connect(function() updateLyricsPreview(false) end)
+previewBtn.MouseButton1Click:Connect(function() updateLyricsPreview(true) end)
+local savePathLabel=makeEditorLabel(editor,"SAVE PATH: executor/ZeykunCinematicStudio/projects.json",UDim2.new(0,12,1,-67),UDim2.new(1,-24,0,16))
+savePathLabel.TextColor3=Color3.fromRGB(170,175,195); savePathLabel.TextSize=8
+makeEditorLabel(editor,"LINES: 0",UDim2.new(0,12,0,380),UDim2.new(0.4,0,0,18)).Name="LineCount"
 local lineCountLabel=editor:FindFirstChild("LineCount")
 local linesScroll=Instance.new("ScrollingFrame")
-linesScroll.Position=UDim2.new(0,12,0,310); linesScroll.Size=UDim2.new(1,-24,0,65)
+linesScroll.Position=UDim2.new(0,12,0,400); linesScroll.Size=UDim2.new(1,-24,0,42)
 linesScroll.BackgroundColor3=Color3.fromRGB(27,30,41); linesScroll.BorderSizePixel=0
 linesScroll.ScrollBarThickness=4; linesScroll.CanvasSize=UDim2.new(0,0,0,0); linesScroll.ZIndex=21; linesScroll.Parent=editor
 local function refreshLineList()
@@ -1234,10 +1268,10 @@ exitBtn.MouseButton1Click:Connect(function()
     exitIndex=exitIndex%#exits+1; lyricsExit=exits[exitIndex]
     exitBtn.Text="Exit: "..lyricsExit
 end)
-local removeLineBtn=makeEditorButton(editor,"REMOVE LAST",UDim2.new(0.52,0,0,290),UDim2.new(0.48,-12,0,18),Color3.fromRGB(135,65,70))
+local removeLineBtn=makeEditorButton(editor,"REMOVE LAST",UDim2.new(0.52,0,0,380),UDim2.new(0.48,-12,0,18),Color3.fromRGB(135,65,70))
 removeLineBtn.MouseButton1Click:Connect(function() if #currentLyrics>0 then table.remove(currentLyrics,#currentLyrics); refreshLineList() end end)
-local saveBtn=makeEditorButton(editor,"SAVE LOCAL",UDim2.new(0,12,1,-39),UDim2.new(0.48,-6,0,30),Color3.fromRGB(40,125,90))
-local loadBtn=makeEditorButton(editor,"LOAD LOCAL",UDim2.new(0.52,0,1,-39),UDim2.new(0.48,-12,0,30),Color3.fromRGB(75,75,155))
+local saveBtn=makeEditorButton(editor,"SAVE LOCAL",UDim2.new(0,12,1,-43),UDim2.new(0.48,-6,0,30),Color3.fromRGB(40,125,90))
+local loadBtn=makeEditorButton(editor,"LOAD LOCAL",UDim2.new(0.52,0,1,-43),UDim2.new(0.48,-12,0,30),Color3.fromRGB(75,75,155))
 local function localStorageReady()
     return type(writefile)=="function" and type(readfile)=="function"
 end
@@ -1250,16 +1284,25 @@ saveBtn.MouseButton1Click:Connect(function()
     if not localStorageReady() then
         saveBtn.Text="NO FILE API"; task.delay(2,function() saveBtn.Text="SAVE LOCAL" end); return
     end
-    local ok=pcall(function()
-        if type(isfolder)=="function" and type(makefolder)=="function" and not isfolder(lyricsSaveFolder) then makefolder(lyricsSaveFolder) end
+    local ok,err=pcall(function()
+        if type(makefolder)=="function" then
+            local folderExists = type(isfolder)=="function" and isfolder(lyricsSaveFolder)
+            if not folderExists then pcall(makefolder,lyricsSaveFolder) end
+        end
         writefile(lyricsSaveFile,HttpService:JSONEncode(projectPayload()))
     end)
-    saveBtn.Text=ok and "SAVED ✓" or "SAVE FAILED"
-    task.delay(2,function() saveBtn.Text="SAVE LOCAL" end)
+    if ok then
+        saveBtn.Text="SAVED ✓"; savePathLabel.Text="SAVED TO: "..lyricsSaveFile
+        savePathLabel.TextColor3=Color3.fromRGB(105,220,160)
+    else
+        saveBtn.Text="SAVE FAILED"; savePathLabel.Text="SAVE ERROR: "..tostring(err)
+        savePathLabel.TextColor3=Color3.fromRGB(245,125,125)
+    end
+    task.delay(3,function() saveBtn.Text="SAVE LOCAL" end)
 end)
 loadBtn.MouseButton1Click:Connect(function()
     if not localStorageReady() or (type(isfile)=="function" and not isfile(lyricsSaveFile)) then
-        loadBtn.Text="NO SAVE"; task.delay(2,function() loadBtn.Text="LOAD LOCAL" end); return
+        loadBtn.Text="NO SAVE"; savePathLabel.Text="NO SAVE FOUND: "..lyricsSaveFile; task.delay(2,function() loadBtn.Text="LOAD LOCAL" end); return
     end
     local ok,data=pcall(function() return HttpService:JSONDecode(readfile(lyricsSaveFile)) end)
     if ok and type(data)=="table" and type(data.lyrics)=="table" then
@@ -1270,7 +1313,10 @@ loadBtn.MouseButton1Click:Connect(function()
         if data.font and Enum.Font[data.font] then lyricsFont=Enum.Font[data.font] end
         posIndex=table.find(positions,lyricsPositionMode) or 1; positionBtn.Text="Position: "..lyricsPositionMode
         refreshLineList(); loadBtn.Text="LOADED ✓"
-    else loadBtn.Text="LOAD FAILED" end
+        updateLyricsPreview(false)
+        savePathLabel.Text="LOADED FROM: "..lyricsSaveFile
+        savePathLabel.TextColor3=Color3.fromRGB(105,190,240)
+    else loadBtn.Text="LOAD FAILED"; savePathLabel.Text="LOAD ERROR / FILE NOT FOUND: "..lyricsSaveFile end
     task.delay(2,function() loadBtn.Text="LOAD LOCAL" end)
 end)
 editorToggle.MouseButton1Click:Connect(function()
