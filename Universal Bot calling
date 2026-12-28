@@ -242,7 +242,7 @@ end
 loadSavedPresets()
 
 local FlagList = {
-	"", "🇮🇩", "🇲🇾", "🇸🇬", "🇵🇭", "🇹🇭", "🇯🇵", "🇰🇷", "🇺🇸", "🇬🇧", "🇧🇷"
+	"", "🇮🇩", "🇲🇾", "🇸🇬", "🇵🇭", "🇹🇭", "🇯🇵", "🇰🇷", "🇺🇸", "🇬🇧", "🇧🇷" ,"🇵🇰"
 }
 
 -- [DATABASE EMOTE COUPLE (24 PASANG; BEBERAPA KANDIDAT BELUM RUNTIME-TESTED)]
@@ -368,18 +368,18 @@ local EmoteDatabase = {
 		{ Name = " Bumblebee / Sweet Little Bumblebee", Id = "rbxassetid://80250164135615" },
 		{ Name = " Michael Myers Bounce", Id = "rbxassetid://93745927810700" },
 		{ Name = " Fruit Salad Budots", Id = "rbxassetid://115935324457407" },
-		{ Name = "😄 Couple Cool Lean", Id = "rbxassetid://5915693819" },
-		{ Name = "💑 Couple Cute Wave", Id = "rbxassetid://507770239" },
-		{ Name = "💑 Couple Salute", Id = "rbxassetid://3360689775" },
-		{ Name = "🌸 Cheerful Laugh Pose", Id = "rbxassetid://507770818" },
-		{ Name = "🪄 Cheer Pose", Id = "rbxassetid://507770677" },
-		{ Name = "♡ Shy Shrug Pose", Id = "rbxassetid://3360692915" },
-		{ Name = "🎬 Facepalm Scene Pose", Id = "rbxassetid://3360686498" },
-		{ Name = "🛌 Sleep / Lie Pose", Id = "rbxassetid://4686925579" },
-		{ Name = "💪 Flex Pose", Id = "rbxassetid://3338025566" },
-		{ Name = "🤔 Thinking Pose", Id = "rbxassetid://3716468774" },
-		{ Name = "🙏 Pray / Bow Pose", Id = "rbxassetid://3338042785" },
-		{ Name = "👑 Royal Stand", Id = "rbxassetid://5915714366" },
+		{ Name = " Dali Bounce", Id = "rbxassetid://82266702067841" },
+		{ Name = " Cute Angry Idle", Id = "rbxassetid://98571188694203" },
+		{ Name = " Making Faces", Id = "rbxassetid://89535391366809" },
+		{ Name = " Paris Bop", Id = "rbxassetid://104842504813397" },
+		{ Name = " Happy Cat", Id = "rbxassetid://105297306937869" },
+		{ Name = " Shuba Duck Dance", Id = "rbxassetid://72101889501039" },
+		{ Name = " SCUBA", Id = "rbxassetid://109355510139052" },
+		{ Name = " Chinese Dance [Da Koto Nai]", Id = "rbxassetid://78175949073360" },
+		{ Name = " DYW Michael Jackson", Id = "rbxassetid://80964250067168" },
+		{ Name = " ILYF Dance", Id = "rbxassetid://128279159039045" },
+		{ Name = " Nani Dance Meme", Id = "rbxassetid://123801784398376" },
+		{ Name = " Gangsta Walk", Id = "rbxassetid://109026943068614" },
 		{ Name = "🥷 Ninja Crouch", Id = "rbxassetid://5915648917" },
 		{ Name = "🎸 Air Guitar Pose", Id = "rbxassetid://3695333486" },
 		{ Name = "📸 Selfie Pose", Id = "rbxassetid://3994127840" },
@@ -414,7 +414,7 @@ local EmoteDatabase = {
 -- =================================================================
 
 EmoteDatabase.Dance = {
-	{ Name = "🔥 Breakdance Spin", Id = "rbxassetid://5915690960" },
+	{ Name = " Trending Emoji Dance", Id = "rbxassetid://218112982603872" },
 	{ Name = "🔥 Robot Dance", Id = "rbxassetid://3338025566" },
 	{ Name = "🔥 Disco Fever", Id = "rbxassetid://4841403964" },
 	{ Name = "🔥 Hip Hop Bounce", Id = "rbxassetid://4841401869" },
