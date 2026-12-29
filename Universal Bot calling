@@ -415,9 +415,9 @@ local EmoteDatabase = {
 
 EmoteDatabase.Dance = {
 	{ Name = " Trending Emoji Dance", Id = "rbxassetid://218112982603872" },
-	{ Name = "🔥 Robot Dance", Id = "rbxassetid://3338025566" },
-	{ Name = "🔥 Disco Fever", Id = "rbxassetid://4841403964" },
-	{ Name = "🔥 Hip Hop Bounce", Id = "rbxassetid://4841401869" },
+	{ Name = " Bby Wow trend", Id = "rbxassetid://132600795042399" },
+	{ Name = " Love Scenario - syt", Id = "rbxassetid://77574961924985" },
+	{ Name = " Caramelldansen", Id = "rbxassetid://87440273279654" },
 	{ Name = "🔥 Moonwalk Glide", Id = "rbxassetid://3695300085" },
 	{ Name = "🔥 Vibe Wave", Id = "rbxassetid://4049551434" },
 	{ Name = "🔥 Club Dance", Id = "rbxassetid://4212455378" },
