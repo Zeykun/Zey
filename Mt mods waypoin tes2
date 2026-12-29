@@ -11,7 +11,7 @@ frame.BackgroundColor3=Color3.fromRGB(20,22,28) frame.Active=true frame.Draggabl
 Instance.new("UICorner",frame).CornerRadius=UDim.new(0,10)
 local title=Instance.new("TextLabel",frame)
 title.Size=UDim2.new(1,-50,0,30) title.Position=UDim2.new(0,10,0,0)
-title.BackgroundTransparency=1 title.Text="WAYPOINT V12"
+title.BackgroundTransparency=1 title.Text="WAYPOINT V13"
 title.TextColor3=Color3.fromRGB(110,240,140) title.Font=Enum.Font.GothamBold
 title.TextSize=14 title.TextXAlignment=Enum.TextXAlignment.Left
 local btnMin=Instance.new("TextButton",frame)
@@ -46,7 +46,7 @@ local sL,sM,sP=row(26,"Speed: 35")
 local bL,bM,bP=row(68,"Busur: 100%")
 local jL,jM,jP=row(110,"Jeda: 1.0s")
 sM.MouseButton1Click:Connect(function() Speed=math.max(10,Speed-5) sL.Text="Speed: "..Speed end)
-sP.MouseButton1Click:Connect(function() Speed=math.min(100,Speed+5) sL.Text="Speed: "..Speed end)
+sP.MouseButton1Click:Connect(function() Speed=math.min(200,Speed+5) sL.Text="Speed: "..Speed end)
 bM.MouseButton1Click:Connect(function() Busur=math.max(30,Busur-10) bL.Text="Busur: "..Busur.."%" end)
 bP.MouseButton1Click:Connect(function() Busur=math.min(200,Busur+10) bL.Text="Busur: "..Busur.."%" end)
 jM.MouseButton1Click:Connect(function() Jeda=math.max(0,math.floor((Jeda-0.1)*10+0.5)/10) jL.Text="Jeda: "..string.format("%.1f",Jeda).."s" end)
@@ -134,7 +134,8 @@ local function loncat(target)
  local arc=(flat/2)*(Busur/100)
  if delta.Y>0 then arc=math.max(arc,delta.Y+5) end
  arc=math.max(arc,6)
- local dur=math.clamp(flat/math.max(Speed,15),0.9,2.5)
+ local panjangBusur=flat*1.57*(Busur/100)
+ local dur=math.clamp(panjangBusur/math.max(Speed,10),0.15,3)
  hum:ChangeState(Enum.HumanoidStateType.Jumping)
  local el=0
  while Playing and el<dur do
@@ -145,7 +146,6 @@ local function loncat(target)
   root.AssemblyLinearVelocity=Vector3.zero root.AssemblyAngularVelocity=Vector3.zero
  end
  if Playing then root.CFrame=CFrame.new(target) root.AssemblyLinearVelocity=Vector3.zero end
- task.wait(0.1)
 end
 local function lari(target)
  local char=plr.Character local root=char and char:FindFirstChild("HumanoidRootPart")
@@ -176,4 +176,4 @@ btnPlay.MouseButton1Click:Connect(function()
   if h then h.WalkSpeed=16 end
  end)
 end)
-upd() print("V12 SELESAI")
+upd() print("V13 SELESAI")
