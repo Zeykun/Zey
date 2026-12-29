@@ -1,6 +1,14 @@
--- ZEYKUN WAYPOINT V8 - GUI Lebar x2, Tinggi Dipotong
+-- ZEYKUN WAYPOINT V8.1 - Fix GUI Gak Muncul
 local player = game.Players.LocalPlayer
+local playerGui = player:WaitForChild("PlayerGui")
 local RunService = game:GetService("RunService")
+
+-- HAPUS GUI LAMA DULU
+for _,v in pairs(playerGui:GetChildren()) do
+    if v.Name == "ZeykunWaypoint" then v:Destroy() end
+end
+print("[Waypoint] GUI lama dibersihin")
+
 local Waypoints = {}
 local IsPlaying = false
 local LoopRoute = false
@@ -10,68 +18,76 @@ local JumpDelay = 1.0
 local AntiGagal = true
 local Minimized = false
 
-local gui = Instance.new("ScreenGui", player.PlayerGui)
-gui.Name = "ZeykunWaypoint"; gui.ResetOnSpawn = false
+local gui = Instance.new("ScreenGui")
+gui.Name = "ZeykunWaypoint"
+gui.ResetOnSpawn = false
+gui.DisplayOrder = 999
+gui.Parent = playerGui
+print("[Waypoint] ScreenGui dibuat")
 
 local frame = Instance.new("Frame", gui)
-frame.Size = UDim2.new(0,390,0,260) -- LEBAR x2, TINGGI DIPOTONG
-frame.Position = UDim2.new(0.5,-195,0,70)
+frame.Size = UDim2.new(0,390,0,260)
+frame.Position = UDim2.new(0.5,-195,0.5,-130) -- TENGAH LAYAR
 frame.BackgroundColor3 = Color3.fromRGB(20,22,28)
+frame.BorderSizePixel = 0
 frame.Active = true; frame.Draggable = true; frame.ClipsDescendants = true
+frame.Visible = true
+frame.ZIndex = 10
 Instance.new("UICorner",frame).CornerRadius = UDim.new(0,10)
+print("[Waypoint] Frame dibuat, harusnya muncul")
 
 local title = Instance.new("TextLabel",frame)
 title.Size = UDim2.new(1,-50,0,30); title.Position = UDim2.new(0,10,0,0)
-title.BackgroundTransparency = 1; title.Text = "WAYPOINT V8 BUSUR"
+title.BackgroundTransparency = 1; title.Text = "WAYPOINT V8.1 BUSUR"
 title.TextColor3 = Color3.fromRGB(110,240,140)
 title.Font = Enum.Font.GothamBold; title.TextSize = 14
 title.TextXAlignment = Enum.TextXAlignment.Left
+title.ZIndex = 11
 
 local btnMin = Instance.new("TextButton",frame)
 btnMin.Size = UDim2.new(0,40,0,26); btnMin.Position = UDim2.new(1,-48,0,2)
 btnMin.BackgroundColor3 = Color3.fromRGB(58,66,84); btnMin.Text = "—"
 btnMin.TextColor3 = Color3.new(1,1,1); btnMin.Font = Enum.Font.GothamBold; btnMin.TextSize = 16
+btnMin.ZIndex = 11
 Instance.new("UICorner",btnMin).CornerRadius = UDim.new(0,6)
 
 local content = Instance.new("Frame",frame)
 content.Size = UDim2.new(1,0,1,-30); content.Position = UDim2.new(0,0,0,30)
-content.BackgroundTransparency = 1
+content.BackgroundTransparency = 1; content.ZIndex = 11
 
 local info = Instance.new("TextLabel",content)
 info.Size = UDim2.new(1,-20,0,22); info.Position = UDim2.new(0,10,0,0)
 info.BackgroundTransparency = 1; info.Text = "WP: 0"
 info.TextColor3 = Color3.fromRGB(200,200,200)
 info.Font = Enum.Font.GothamBold; info.TextSize = 12
-info.TextXAlignment = Enum.TextXAlignment.Left
+info.TextXAlignment = Enum.TextXAlignment.Left; info.ZIndex = 12
 
--- KOLOM KIRI: Setting
 local leftCol = Instance.new("Frame",content)
 leftCol.Size = UDim2.new(0.48,0,0,120); leftCol.Position = UDim2.new(0,10,0,26)
-leftCol.BackgroundTransparency = 1
+leftCol.BackgroundTransparency = 1; leftCol.ZIndex = 12
 
--- KOLOM KANAN: Tombol WP
 local rightCol = Instance.new("Frame",content)
 rightCol.Size = UDim2.new(0.48,0,0,120); rightCol.Position = UDim2.new(0.51,0,0,26)
-rightCol.BackgroundTransparency = 1
+rightCol.BackgroundTransparency = 1; rightCol.ZIndex = 12
 
 local function makeSettingRow(parent,y,labelText)
     local row = Instance.new("Frame",parent)
     row.Size = UDim2.new(1,0,0,36); row.Position = UDim2.new(0,0,0,y)
-    row.BackgroundTransparency = 1
+    row.BackgroundTransparency = 1; row.ZIndex = 12
     local lbl = Instance.new("TextLabel",row)
     lbl.Size = UDim2.new(0.48,0,1,0); lbl.BackgroundTransparency = 1
     lbl.Text = labelText; lbl.TextColor3 = Color3.new(1,1,1)
     lbl.Font = Enum.Font.GothamBold; lbl.TextSize = 13
-    lbl.TextXAlignment = Enum.TextXAlignment.Left
+    lbl.TextXAlignment = Enum.TextXAlignment.Left; lbl.ZIndex = 13
     local minus = Instance.new("TextButton",row)
     minus.Size = UDim2.new(0,42,0,34); minus.Position = UDim2.new(0.52,0,0,1)
     minus.BackgroundColor3 = Color3.fromRGB(58,66,84); minus.Text = "-"
-    minus.TextColor3 = Color3.new(1,1,1); minus.Font = Enum.Font.GothamBold; minus.TextSize = 18
+    minus.TextColor3 = Color3.new(1,1,1); minus.Font = Enum.Font.GothamBold; minus.TextSize = 18; minus.ZIndex = 13
     Instance.new("UICorner",minus).CornerRadius = UDim.new(0,6)
     local plus = Instance.new("TextButton",row)
     plus.Size = UDim2.new(0,42,0,34); plus.Position = UDim2.new(0.78,0,0,1)
     plus.BackgroundColor3 = Color3.fromRGB(58,66,84); plus.Text = "+"
-    plus.TextColor3 = Color3.new(1,1,1); plus.Font = Enum.Font.GothamBold; plus.TextSize = 18
+    plus.TextColor3 = Color3.new(1,1,1); plus.Font = Enum.Font.GothamBold; plus.TextSize = 18; plus.ZIndex = 13
     Instance.new("UICorner",plus).CornerRadius = UDim.new(0,6)
     return lbl,minus,plus
 end
@@ -79,7 +95,6 @@ end
 local speedLbl,speedMinus,speedPlus = makeSettingRow(leftCol,0,"Speed: "..Speed)
 local jumpLbl,jumpMinus,jumpPlus = makeSettingRow(leftCol,42,"Busur: "..JumpPower.."%")
 local delayLbl,delayMinus,delayPlus = makeSettingRow(leftCol,84,"Jeda: "..string.format("%.1f",JumpDelay).."s")
-
 speedMinus.MouseButton1Click:Connect(function() Speed=math.max(10,Speed-5) speedLbl.Text="Speed: "..Speed end)
 speedPlus.MouseButton1Click:Connect(function() Speed=math.min(100,Speed+5) speedLbl.Text="Speed: "..Speed end)
 jumpMinus.MouseButton1Click:Connect(function() JumpPower=math.max(30,JumpPower-10) jumpLbl.Text="Busur: "..JumpPower.."%" end)
@@ -87,37 +102,180 @@ jumpPlus.MouseButton1Click:Connect(function() JumpPower=math.min(200,JumpPower+1
 delayMinus.MouseButton1Click:Connect(function() JumpDelay=math.max(0,math.floor((JumpDelay-0.1)*10+0.5)/10) delayLbl.Text="Jeda: "..string.format("%.1f",JumpDelay).."s" end)
 delayPlus.MouseButton1Click:Connect(function() JumpDelay=math.min(5,math.floor((JumpDelay+0.1)*10+0.5)/10) delayLbl.Text="Jeda: "..string.format("%.1f",JumpDelay).."s" end)
 
-local function makeBtn(parent,text,y,color,h)
+local function makeBtn(parent,text,y,color)
     local b = Instance.new("TextButton",parent)
-    b.Size = UDim2.new(1,0,0,h or 36); b.Position = UDim2.new(0,0,0,y)
+    b.Size = UDim2.new(1,0,0,36); b.Position = UDim2.new(0,0,0,y)
     b.BackgroundColor3 = color; b.Text = text; b.TextColor3 = Color3.new(1,1,1)
-    b.Font = Enum.Font.GothamBold; b.TextSize = 13
+    b.Font = Enum.Font.GothamBold; b.TextSize = 13; b.ZIndex = 13
     Instance.new("UICorner",b).CornerRadius = UDim.new(0,6)
     return b
 end
 
-local btnAddLari = makeBtn(rightCol,"+ WP LARI 🏃",0,Color3.fromRGB(45,125,210))
-local btnAddLoncat = makeBtn(rightCol,"+ WP LONCAT 🌈",42,Color3.fromRGB(205,120,35))
-local btnUndo = makeBtn(rightCol,"↩ Hapus Terakhir",84,Color3.fromRGB(90,90,110),36)
+local btnAddLari = makeBtn(rightCol,"+ WP LARI",0,Color3.fromRGB(45,125,210))
+local btnAddLoncat = makeBtn(rightCol,"+ WP LONCAT",42,Color3.fromRGB(205,120,35))
+local btnUndo = makeBtn(rightCol,"Hapus Terakhir",84,Color3.fromRGB(90,90,110))
 
--- BARIS BAWAH: 4 tombol sejajar
 local bottomRow = Instance.new("Frame",content)
 bottomRow.Size = UDim2.new(1,-20,0,72); bottomRow.Position = UDim2.new(0,10,0,152)
-bottomRow.BackgroundTransparency = 1
+bottomRow.BackgroundTransparency = 1; bottomRow.ZIndex = 12
 
 local function makeBottomBtn(text,x,color)
     local b = Instance.new("TextButton",bottomRow)
     b.Size = UDim2.new(0.24,0,0,34); b.Position = UDim2.new(x,0,0,0)
     b.BackgroundColor3 = color; b.Text = text; b.TextColor3 = Color3.new(1,1,1)
-    b.Font = Enum.Font.GothamBold; b.TextSize = 12
+    b.Font = Enum.Font.GothamBold; b.TextSize = 12; b.ZIndex = 13
     Instance.new("UICorner",b).CornerRadius = UDim.new(0,6)
     return b
 end
 
-local btnPlay = makeBottomBtn("▶ PLAY",0,Color3.fromRGB(40,145,110))
-local btnStop = makeBottomBtn("⏹ STOP",0.253,Color3.fromRGB(190,55,55))
+local btnPlay = makeBottomBtn("PLAY",0,Color3.fromRGB(40,145,110))
+local btnStop = makeBottomBtn("STOP",0.253,Color3.fromRGB(190,55,55))
 local btnLoop = makeBottomBtn("Loop: OFF",0.506,Color3.fromRGB(48,54,68))
-local btnClear = makeBottomBtn("🗑 Hapus Semua",0.76,Color3.fromRGB(48,54,68))
+local btnClear = makeBottomBtn("Hapus Semua",0.76,Color3.fromRGB(48,54,68))
 
 local btnAntiGagal = Instance.new("TextButton",bottomRow)
-btnAntiGagal.Size = UDim2.new(1,
+btnAntiGagal.Size = UDim2.new(1,0,0,30); btnAntiGagal.Position = UDim2.new(0,0,0,40)
+btnAntiGagal.BackgroundColor3 = Color3.fromRGB(125,65,195)
+btnAntiGagal.Text = "Anti Gagal: ON"; btnAntiGagal.TextColor3 = Color3.new(1,1,1)
+btnAntiGagal.Font = Enum.Font.GothamBold; btnAntiGagal.TextSize = 12; btnAntiGagal.ZIndex = 13
+Instance.new("UICorner",btnAntiGagal).CornerRadius = UDim.new(0,6)
+
+btnMin.MouseButton1Click:Connect(function()
+    Minimized = not Minimized
+    if Minimized then
+        content.Visible = false; frame.Size = UDim2.new(0,160,0,30)
+        btnMin.Text = "+"; title.Text = "WAYPOINT"
+    else
+        content.Visible = true; frame.Size = UDim2.new(0,390,0,260)
+        btnMin.Text = "—"; title.Text = "WAYPOINT V8.1 BUSUR"
+    end
+end)
+
+btnAntiGagal.MouseButton1Click:Connect(function()
+    AntiGagal = not AntiGagal
+    btnAntiGagal.Text = "Anti Gagal: "..(AntiGagal and "ON" or "OFF")
+    btnAntiGagal.BackgroundColor3 = AntiGagal and Color3.fromRGB(125,65,195) or Color3.fromRGB(48,54,68)
+end)
+
+local function updateInfo()
+    local txt = "WP: "..#Waypoints.." | "
+    for i,wp in ipairs(Waypoints) do txt = txt..i..":"..wp.Mode.." " end
+    info.Text = txt
+end
+
+local function addWaypoint(mode)
+    local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+    if not root then return end
+    local pos = root.Position
+    local part = Instance.new("Part")
+    part.Size = Vector3.new(1.5,1.5,1.5); part.Shape = Enum.PartType.Ball
+    part.Position = pos; part.Anchored = true; part.CanCollide = false
+    part.Material = Enum.Material.Neon
+    part.Color = mode=="Lari" and Color3.fromRGB(80,160,255) or Color3.fromRGB(255,150,50)
+    part.Parent = workspace
+    local bb = Instance.new("BillboardGui",part)
+    bb.Size = UDim2.new(0,80,0,30); bb.StudsOffset = Vector3.new(0,2,0); bb.AlwaysOnTop = true
+    local lbl = Instance.new("TextLabel",bb)
+    lbl.Size = UDim2.new(1,0,1,0); lbl.BackgroundTransparency = 1
+    lbl.Text = (#Waypoints+1).." "..mode; lbl.TextColor3 = Color3.new(1,1,1)
+    lbl.Font = Enum.Font.GothamBold; lbl.TextSize = 14; lbl.TextStrokeTransparency = 0
+    table.insert(Waypoints,{Pos=pos,Mode=mode,Part=part})
+    updateInfo()
+end
+
+btnAddLari.MouseButton1Click:Connect(function() addWaypoint("Lari") end)
+btnAddLoncat.MouseButton1Click:Connect(function() addWaypoint("Loncat") end)
+btnUndo.MouseButton1Click:Connect(function()
+    if #Waypoints == 0 then return end
+    local last = Waypoints[#Waypoints]
+    if last.Part then last.Part:Destroy() end
+    table.remove(Waypoints,#Waypoints); updateInfo()
+end)
+btnLoop.MouseButton1Click:Connect(function()
+    LoopRoute = not LoopRoute
+    btnLoop.Text = "Loop: "..(LoopRoute and "ON" or "OFF")
+    btnLoop.BackgroundColor3 = LoopRoute and Color3.fromRGB(125,65,195) or Color3.fromRGB(48,54,68)
+end)
+btnClear.MouseButton1Click:Connect(function()
+    IsPlaying = false
+    for _,wp in ipairs(Waypoints) do if wp.Part then wp.Part:Destroy() end end
+    Waypoints = {}; updateInfo()
+end)
+btnStop.MouseButton1Click:Connect(function()
+    IsPlaying = false
+    local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+    if hum then hum:Move(Vector3.zero) hum.WalkSpeed = 16 end
+end)
+
+local function loncatBusurKe(targetPos)
+    local char = player.Character
+    local root = char and char:FindFirstChild("HumanoidRootPart")
+    local hum = char and char:FindFirstChildOfClass("Humanoid")
+    if not root or not hum then return end
+    if JumpDelay > 0 then
+        hum:Move(Vector3.zero)
+        local waited = 0
+        while IsPlaying and waited < JumpDelay do task.wait(0.05); waited = waited + 0.05 end
+        if not IsPlaying then return end
+    end
+    local startPos = root.Position
+    local delta = targetPos - startPos
+    local flatDist = Vector3.new(delta.X,0,delta.Z).Magnitude
+    local arcHeight = (flatDist/2) * (JumpPower/100)
+    if delta.Y > 0 then arcHeight = math.max(arcHeight, delta.Y+5) end
+    arcHeight = math.max(arcHeight,6)
+    local duration = math.clamp(flatDist / math.max(Speed,15), 0.9, 2.5)
+    hum:ChangeState(Enum.HumanoidStateType.Jumping)
+    local elapsed = 0
+    while IsPlaying and elapsed < duration do
+        local dt = RunService.Heartbeat:Wait()
+        elapsed = elapsed + dt
+        local t = math.clamp(elapsed/duration,0,1)
+        local pos = startPos:Lerp(targetPos,t) + Vector3.new(0, math.sin(math.pi*t)*arcHeight, 0)
+        root.CFrame = CFrame.lookAt(pos, Vector3.new(targetPos.X,pos.Y,targetPos.Z))
+        root.AssemblyLinearVelocity = Vector3.zero
+        root.AssemblyAngularVelocity = Vector3.zero
+    end
+    if IsPlaying then
+        root.CFrame = CFrame.lookAt(targetPos, Vector3.new(targetPos.X+delta.X,targetPos.Y,targetPos.Z+delta.Z))
+        root.AssemblyLinearVelocity = Vector3.zero
+    end
+    task.wait(0.1)
+end
+
+local function lariKe(targetPos)
+    local char = player.Character
+    local root = char and char:FindFirstChild("HumanoidRootPart")
+    local hum = char and char:FindFirstChildOfClass("Humanoid")
+    if not root or not hum then return end
+    hum.WalkSpeed = Speed
+    local timeout = tick()+20
+    while IsPlaying and tick() < timeout do
+        local dist = (Vector3.new(root.Position.X,0,root.Position.Z)-Vector3.new(targetPos.X,0,targetPos.Z)).Magnitude
+        if dist < 3 then break end
+        hum:MoveTo(targetPos); task.wait(0.1)
+    end
+end
+
+btnPlay.MouseButton1Click:Connect(function()
+    if #Waypoints < 2 then info.Text = "Minimal 2 WP dulu bang!" return end
+    if IsPlaying then return end
+    IsPlaying = true
+    task.spawn(function()
+        repeat
+            for i=1,#Waypoints-1 do
+                if not IsPlaying then break end
+                if Waypoints[i].Mode=="Loncat" then loncatBusurKe(Waypoints[i+1].Pos) else lariKe(Waypoints[i+1].Pos) end
+            end
+            if LoopRoute and IsPlaying then
+                if Waypoints[#Waypoints].Mode=="Loncat" then loncatBusurKe(Waypoints[1].Pos) else lariKe(Waypoints[1].Pos) end
+            end
+        until not LoopRoute or not IsPlaying
+        IsPlaying = false
+        local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+        if hum then hum.WalkSpeed = 16 end
+    end)
+end)
+
+updateInfo()
+print("[Waypoint] V8.1 SELESAI, GUI harusnya udah muncul")
