@@ -2,16 +2,17 @@ local plr=game.Players.LocalPlayer
 local pg=plr:WaitForChild("PlayerGui")
 for _,v in pairs(pg:GetChildren()) do if v.Name=="ZeykunWP" then v:Destroy() end end
 local RS=game:GetService("RunService")
+local HS=game:GetService("HttpService")
 local WPs={} local Playing=false local Loop=false
 local Speed=35 local Busur=100 local Jeda=1.0 local Anti=true local Mini=false
 local gui=Instance.new("ScreenGui",pg) gui.Name="ZeykunWP" gui.ResetOnSpawn=false
 local frame=Instance.new("Frame",gui)
-frame.Size=UDim2.new(0,390,0,260) frame.Position=UDim2.new(0.5,-195,0.5,-130)
+frame.Size=UDim2.new(0,390,0,355) frame.Position=UDim2.new(0.5,-195,0.5,-177)
 frame.BackgroundColor3=Color3.fromRGB(20,22,28) frame.Active=true frame.Draggable=true
 Instance.new("UICorner",frame).CornerRadius=UDim.new(0,10)
 local title=Instance.new("TextLabel",frame)
 title.Size=UDim2.new(1,-50,0,30) title.Position=UDim2.new(0,10,0,0)
-title.BackgroundTransparency=1 title.Text="WAYPOINT V13"
+title.BackgroundTransparency=1 title.Text="WAYPOINT V15"
 title.TextColor3=Color3.fromRGB(110,240,140) title.Font=Enum.Font.GothamBold
 title.TextSize=14 title.TextXAlignment=Enum.TextXAlignment.Left
 local btnMin=Instance.new("TextButton",frame)
@@ -25,6 +26,7 @@ local info=Instance.new("TextLabel",content)
 info.Size=UDim2.new(1,-20,0,22) info.Position=UDim2.new(0,10,0,0)
 info.BackgroundTransparency=1 info.Text="WP: 0" info.TextColor3=Color3.new(1,1,1)
 info.Font=Enum.Font.GothamBold info.TextSize=12 info.TextXAlignment=Enum.TextXAlignment.Left
+info.TextTruncate=Enum.TextTruncate.AtEnd
 local function row(y,txt)
  local r=Instance.new("Frame",content)
  r.Size=UDim2.new(0.48,0,0,36) r.Position=UDim2.new(0,10,0,y) r.BackgroundTransparency=1
@@ -69,9 +71,21 @@ local btnClear=btn(0.745,156,0.23,"Hapus Semua",Color3.fromRGB(48,54,68))
 btnClear.TextSize=11
 local btnAnti=btn(0.025,198,0.95,"Anti Gagal: ON",Color3.fromRGB(125,65,195))
 btnAnti.Size=UDim2.new(0.95,0,0,30)
+local nameBox=Instance.new("TextBox",content)
+nameBox.Size=UDim2.new(0.95,0,0,34) nameBox.Position=UDim2.new(0.025,0,0,234)
+nameBox.BackgroundColor3=Color3.fromRGB(35,40,52) nameBox.Text=""
+nameBox.PlaceholderText="Nama save... contoh: Mount"
+nameBox.PlaceholderColor3=Color3.fromRGB(150,155,170)
+nameBox.TextColor3=Color3.new(1,1,1) nameBox.Font=Enum.Font.GothamBold nameBox.TextSize=13
+nameBox.ClearTextOnFocus=false
+Instance.new("UICorner",nameBox).CornerRadius=UDim.new(0,6)
+local btnSave=btn(0.025,274,0.305,"SAVE",Color3.fromRGB(20,160,160))
+local btnLoad=btn(0.345,274,0.305,"LOAD",Color3.fromRGB(210,170,30))
+local btnList=btn(0.665,274,0.31,"LIST",Color3.fromRGB(90,90,110))
+btnSave.Size=UDim2.new(0.305,0,0,34) btnLoad.Size=UDim2.new(0.305,0,0,34) btnList.Size=UDim2.new(0.31,0,0,34)
 btnMin.MouseButton1Click:Connect(function()
  Mini=not Mini content.Visible=not Mini
- frame.Size=Mini and UDim2.new(0,160,0,30) or UDim2.new(0,390,0,260)
+ frame.Size=Mini and UDim2.new(0,160,0,30) or UDim2.new(0,390,0,355)
  btnMin.Text=Mini and "+" or "-"
 end)
 btnAnti.MouseButton1Click:Connect(function()
@@ -82,10 +96,7 @@ local function upd()
  for i,w in ipairs(WPs) do t=t..i..":"..w.Mode.." " end
  info.Text=t
 end
-local function addWP(mode)
- local root=plr.Character and plr.Character:FindFirstChild("HumanoidRootPart")
- if not root then return end
- local pos=root.Position
+local function bikinBola(pos,mode,nomor)
  local part=Instance.new("Part",workspace)
  part.Size=Vector3.new(1.5,1.5,1.5) part.Shape=Enum.PartType.Ball
  part.Position=pos part.Anchored=true part.CanCollide=false
@@ -96,8 +107,15 @@ local function addWP(mode)
  bb.AlwaysOnTop=true bb.MaxDistance=20
  local l=Instance.new("TextLabel",bb)
  l.Size=UDim2.new(1,0,1,0) l.BackgroundTransparency=1
- l.Text=(#WPs+1).." "..mode l.TextColor3=Color3.new(1,1,1)
+ l.Text=nomor.." "..mode l.TextColor3=Color3.new(1,1,1)
  l.Font=Enum.Font.GothamBold l.TextSize=14 l.TextStrokeTransparency=0
+ return part
+end
+local function addWP(mode)
+ local root=plr.Character and plr.Character:FindFirstChild("HumanoidRootPart")
+ if not root then return end
+ local pos=root.Position
+ local part=bikinBola(pos,mode,#WPs+1)
  table.insert(WPs,{Pos=pos,Mode=mode,Part=part}) upd()
 end
 btnLari.MouseButton1Click:Connect(function() addWP("Lari") end)
@@ -110,10 +128,59 @@ end)
 btnLoop.MouseButton1Click:Connect(function()
  Loop=not Loop btnLoop.Text="Loop: "..(Loop and "ON" or "OFF")
 end)
-btnClear.MouseButton1Click:Connect(function()
+local function clearWP()
  Playing=false
  for _,w in ipairs(WPs) do if w.Part then w.Part:Destroy() end end
- WPs={} upd()
+ WPs={}
+end
+btnClear.MouseButton1Click:Connect(function() clearWP() upd() end)
+local function namaSave()
+ local n=nameBox.Text:gsub("^%s+",""):gsub("%s+$",""):gsub("[^%w%-_]","_")
+ if n=="" then n="Rute1" end
+ return n
+end
+local function fileSave() return "ZeykunWP_"..namaSave()..".json" end
+btnSave.MouseButton1Click:Connect(function()
+ if not writefile then info.Text="Executor gak support save" return end
+ if #WPs==0 then info.Text="Belum ada WP buat di-save" return end
+ local data={Speed=Speed,Busur=Busur,Jeda=Jeda,Loop=Loop,Anti=Anti,WPs={}}
+ for _,w in ipairs(WPs) do
+  table.insert(data.WPs,{X=w.Pos.X,Y=w.Pos.Y,Z=w.Pos.Z,Mode=w.Mode})
+ end
+ local ok,err=pcall(function() writefile(fileSave(),HS:JSONEncode(data)) end)
+ info.Text=ok and ("KESAVE ["..namaSave().."] "..#WPs.." WP") or "Save gagal: "..tostring(err)
+end)
+btnLoad.MouseButton1Click:Connect(function()
+ if not readfile or not isfile then info.Text="Executor gak support load" return end
+ if not isfile(fileSave()) then info.Text="Save ["..namaSave().."] gak ada" return end
+ local ok,data=pcall(function() return HS:JSONDecode(readfile(fileSave())) end)
+ if not ok or not data then info.Text="Save-an rusak" return end
+ clearWP()
+ Speed=data.Speed or 35 Busur=data.Busur or 100 Jeda=data.Jeda or 1
+ Loop=data.Loop or false Anti=data.Anti
+ if Anti==nil then Anti=true end
+ sL.Text="Speed: "..Speed bL.Text="Busur: "..Busur.."%"
+ jL.Text="Jeda: "..string.format("%.1f",Jeda).."s"
+ btnLoop.Text="Loop: "..(Loop and "ON" or "OFF")
+ btnAnti.Text="Anti Gagal: "..(Anti and "ON" or "OFF")
+ for i,w in ipairs(data.WPs or {}) do
+  local pos=Vector3.new(w.X,w.Y,w.Z)
+  local part=bikinBola(pos,w.Mode,i)
+  table.insert(WPs,{Pos=pos,Mode=w.Mode,Part=part})
+ end
+ info.Text="KELOAD ["..namaSave().."] "..#WPs.." WP siap PLAY"
+end)
+btnList.MouseButton1Click:Connect(function()
+ if not listfiles then info.Text="Executor gak support LIST" return end
+ local ok,files=pcall(function() return listfiles("") end)
+ if not ok then ok,files=pcall(function() return listfiles(".") end) end
+ if not ok or not files then info.Text="LIST gagal" return end
+ local nama={}
+ for _,f in ipairs(files) do
+  local n=tostring(f):match("ZeykunWP_(.+)%.json")
+  if n and n~="Save" then table.insert(nama,n) end
+ end
+ info.Text=#nama>0 and ("Save: "..table.concat(nama,", ")) or "Belum ada save-an"
 end)
 btnStop.MouseButton1Click:Connect(function()
  Playing=false
@@ -176,4 +243,4 @@ btnPlay.MouseButton1Click:Connect(function()
   if h then h.WalkSpeed=16 end
  end)
 end)
-upd() print("V13 SELESAI")
+upd() print("V15 SELESAI")
