@@ -9,10 +9,9 @@ local frame=Instance.new("Frame",gui)
 frame.Size=UDim2.new(0,390,0,260) frame.Position=UDim2.new(0.5,-195,0.5,-130)
 frame.BackgroundColor3=Color3.fromRGB(20,22,28) frame.Active=true frame.Draggable=true
 Instance.new("UICorner",frame).CornerRadius=UDim.new(0,10)
-print("GUI MUNCUL")
 local title=Instance.new("TextLabel",frame)
 title.Size=UDim2.new(1,-50,0,30) title.Position=UDim2.new(0,10,0,0)
-title.BackgroundTransparency=1 title.Text="WAYPOINT V9"
+title.BackgroundTransparency=1 title.Text="WAYPOINT V12"
 title.TextColor3=Color3.fromRGB(110,240,140) title.Font=Enum.Font.GothamBold
 title.TextSize=14 title.TextXAlignment=Enum.TextXAlignment.Left
 local btnMin=Instance.new("TextButton",frame)
@@ -71,8 +70,7 @@ btnClear.TextSize=11
 local btnAnti=btn(0.025,198,0.95,"Anti Gagal: ON",Color3.fromRGB(125,65,195))
 btnAnti.Size=UDim2.new(0.95,0,0,30)
 btnMin.MouseButton1Click:Connect(function()
- Mini=not Mini
- content.Visible=not Mini
+ Mini=not Mini content.Visible=not Mini
  frame.Size=Mini and UDim2.new(0,160,0,30) or UDim2.new(0,390,0,260)
  btnMin.Text=Mini and "+" or "-"
 end)
@@ -94,7 +92,8 @@ local function addWP(mode)
  part.Material=Enum.Material.Neon
  part.Color=mode=="Lari" and Color3.fromRGB(80,160,255) or Color3.fromRGB(255,150,50)
  local bb=Instance.new("BillboardGui",part)
- bb.Size=UDim2.new(0,80,0,30) bb.StudsOffset=Vector3.new(0,2,0) bb.AlwaysOnTop=true
+ bb.Size=UDim2.new(0,80,0,30) bb.StudsOffset=Vector3.new(0,2,0)
+ bb.AlwaysOnTop=true bb.MaxDistance=20
  local l=Instance.new("TextLabel",bb)
  l.Size=UDim2.new(1,0,1,0) l.BackgroundTransparency=1
  l.Text=(#WPs+1).." "..mode l.TextColor3=Color3.new(1,1,1)
@@ -177,4 +176,4 @@ btnPlay.MouseButton1Click:Connect(function()
   if h then h.WalkSpeed=16 end
  end)
 end)
-upd() print("V9 SELESAI")
+upd() print("V12 SELESAI")
