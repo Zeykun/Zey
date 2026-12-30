@@ -417,4 +417,91 @@ local function terlaluJauh(target)
 end
 local function loncat(target)
  local char=plr.Character local root=char and char:FindFirstChild("HumanoidRootPart")
- local hum=char and char:FindFirstChildOfClass("Human
+ local hum=char and char:FindFirstChildOfClass("Humanoid")
+ if not root or not hum then return false end
+ tungguPause() if not Playing then return false end
+ if terlaluJauh(target) then return true end
+ if Jeda>0 then
+  hum:Move(Vector3.zero) local w=0
+  while Playing and w<Jeda do
+   if Paused then tungguPause() else task.wait(0.05) w=w+0.05 end
+  end
+  if not Playing then return false end
+  if terlaluJauh(target) then return true end
+ end
+ local start=root.Position local delta=target-start
+ local flat=Vector3.new(delta.X,0,delta.Z).Magnitude
+ local arc=(flat/2)*(Busur/100)
+ if delta.Y>0 then arc=math.max(arc,delta.Y+5) end
+ arc=math.max(arc,6)
+ local panjangBusur=flat*1.57*(Busur/100)
+ local dur=math.clamp(panjangBusur/math.max(Speed,10),0.15,3)
+ hum:ChangeState(Enum.HumanoidStateType.Jumping)
+ local el=0
+ while Playing and el<dur do
+  local dt=RS.Heartbeat:Wait()
+  if Paused then
+   root.AssemblyLinearVelocity=Vector3.zero
+  else
+   el=el+dt
+   local t=math.clamp(el/dur,0,1)
+   local pos=start:Lerp(target,t)+Vector3.new(0,math.sin(math.pi*t)*arc,0)
+   root.CFrame=CFrame.lookAt(pos,Vector3.new(target.X,pos.Y,target.Z))
+   root.AssemblyLinearVelocity=Vector3.zero root.AssemblyAngularVelocity=Vector3.zero
+  end
+ end
+ if Playing and not Paused then root.CFrame=CFrame.new(target) root.AssemblyLinearVelocity=Vector3.zero end
+ return false
+end
+local function lari(target)
+ local char=plr.Character local root=char and char:FindFirstChild("HumanoidRootPart")
+ local hum=char and char:FindFirstChildOfClass("Humanoid")
+ if not root or not hum then return false end
+ tungguPause() if not Playing then return false end
+ if terlaluJauh(target) then return true end
+ hum.WalkSpeed=Speed local timeout=tick()+20
+ while Playing and tick()<timeout do
+  if Paused then hum:Move(Vector3.zero) tungguPause() timeout=tick()+20
+  elseif terlaluJauh(target) then hum:Move(Vector3.zero) return true
+  else
+   local d=(Vector3.new(root.Position.X,0,root.Position.Z)-Vector3.new(target.X,0,target.Z)).Magnitude
+   if d<3 then break end
+   hum.WalkSpeed=Speed hum:MoveTo(target) task.wait(0.1)
+  end
+ end
+ return false
+end
+btnPlay.MouseButton1Click:Connect(function()
+ if #WPs<2 then setStatus("Minimal 2 WP dulu") return end
+ if Playing then return end Playing=true Paused=false btnPause.Text="PAUSE"
+ setStatus("Jalan dari WP "..Mulai)
+ local startIdx=math.clamp(Mulai,1,#WPs-1)
+ task.spawn(function()
+  local pertama=true
+  while Playing do
+   local root=plr.Character and plr.Character:FindFirstChild("HumanoidRootPart")
+   local idxAwal=pertama and startIdx or 1
+   if root and (root.Position-WPs[idxAwal].Pos).Magnitude>Batas and (root.Position-WPs[idxAwal+1].Pos).Magnitude>Batas then
+    setStatus("Terlalu jauh (>"..Batas.."), deketin WP"..idxAwal.." dulu")
+    task.wait(0.5)
+   else
+    local restart=false
+    for i=idxAwal,#WPs-1 do
+     if not Playing then break end
+     if WPs[i].Mode=="Loncat" then restart=loncat(WPs[i+1].Pos) else restart=lari(WPs[i+1].Pos) end
+     if restart then setStatus("Keteleport jauh, ulang dari WP1") break end
+    end
+    pertama=false
+    if Playing and not restart and Loop then
+     if WPs[#WPs].Mode=="Loncat" then restart=loncat(WPs[1].Pos) else restart=lari(WPs[1].Pos) end
+    end
+    if not Loop and not restart then break end
+    if not Playing then break end
+   end
+  end
+  Playing=false Paused=false btnPause.Text="PAUSE"
+  local h=plr.Character and plr.Character:FindFirstChildOfClass("Humanoid")
+  if h then h.WalkSpeed=16 end
+ end)
+end)
+upd() print("V19 SELESAI")
