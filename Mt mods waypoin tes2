@@ -1,18 +1,19 @@
 local plr=game.Players.LocalPlayer
 local pg=plr:WaitForChild("PlayerGui")
-for _,v in pairs(pg:GetChildren()) do if v.Name=="ZeykunWP" then v:Destroy() end end
+for _,v in pairs(pg:GetChildren()) do if v.Name=="ZeykunWP" or v.Name=="ZeykunJalur" then v:Destroy() end end
 local RS=game:GetService("RunService")
 local HS=game:GetService("HttpService")
 local WPs={} local Playing=false local Loop=false
 local Speed=35 local Busur=100 local Jeda=1.0 local Anti=true local Mini=false
+local Batas=5000
 local gui=Instance.new("ScreenGui",pg) gui.Name="ZeykunWP" gui.ResetOnSpawn=false
 local frame=Instance.new("Frame",gui)
-frame.Size=UDim2.new(0,390,0,355) frame.Position=UDim2.new(0.5,-195,0.5,-177)
+frame.Size=UDim2.new(0,390,0,400) frame.Position=UDim2.new(0.5,-195,0.5,-200)
 frame.BackgroundColor3=Color3.fromRGB(20,22,28) frame.Active=true frame.Draggable=true
 Instance.new("UICorner",frame).CornerRadius=UDim.new(0,10)
 local title=Instance.new("TextLabel",frame)
 title.Size=UDim2.new(1,-50,0,30) title.Position=UDim2.new(0,10,0,0)
-title.BackgroundTransparency=1 title.Text="WAYPOINT V16"
+title.BackgroundTransparency=1 title.Text="WAYPOINT V17"
 title.TextColor3=Color3.fromRGB(110,240,140) title.Font=Enum.Font.GothamBold
 title.TextSize=14 title.TextXAlignment=Enum.TextXAlignment.Left
 local btnMin=Instance.new("TextButton",frame)
@@ -69,19 +70,31 @@ local btnStop=btn(content,0.265,156,0.23,"STOP",Color3.fromRGB(190,55,55))
 local btnLoop=btn(content,0.505,156,0.23,"Loop: OFF",Color3.fromRGB(48,54,68))
 local btnClear=btn(content,0.745,156,0.23,"Hapus Semua",Color3.fromRGB(48,54,68))
 btnClear.TextSize=11
-local btnAnti=btn(content,0.025,198,0.95,"Anti Gagal: ON",Color3.fromRGB(125,65,195))
-btnAnti.Size=UDim2.new(0.95,0,0,30)
+local btnAnti=btn(content,0.025,198,0.465,"Anti Gagal: ON",Color3.fromRGB(125,65,195))
+btnAnti.Size=UDim2.new(0.465,0,0,30)
+local btnJalur=btn(content,0.51,198,0.465,"MENU JALUR",Color3.fromRGB(45,125,210))
+btnJalur.Size=UDim2.new(0.465,0,0,30)
+local batasL=Instance.new("TextLabel",content)
+batasL.Size=UDim2.new(0.5,0,0,34) batasL.Position=UDim2.new(0.025,0,0,234)
+batasL.BackgroundTransparency=1 batasL.Text="Batas Teleport: 5000"
+batasL.TextColor3=Color3.new(1,1,1) batasL.Font=Enum.Font.GothamBold batasL.TextSize=12
+batasL.TextXAlignment=Enum.TextXAlignment.Left
+local batasM=btn(content,0.54,234,0.2,"-1000",Color3.fromRGB(58,66,84))
+local batasP=btn(content,0.765,234,0.21,"+1000",Color3.fromRGB(58,66,84))
+batasM.Size=UDim2.new(0.2,0,0,34) batasP.Size=UDim2.new(0.21,0,0,34)
+batasM.MouseButton1Click:Connect(function() Batas=math.max(1000,Batas-1000) batasL.Text="Batas Teleport: "..Batas end)
+batasP.MouseButton1Click:Connect(function() Batas=math.min(20000,Batas+1000) batasL.Text="Batas Teleport: "..Batas end)
 local nameBox=Instance.new("TextBox",content)
-nameBox.Size=UDim2.new(0.95,0,0,34) nameBox.Position=UDim2.new(0.025,0,0,234)
+nameBox.Size=UDim2.new(0.95,0,0,34) nameBox.Position=UDim2.new(0.025,0,0,274)
 nameBox.BackgroundColor3=Color3.fromRGB(35,40,52) nameBox.Text=""
 nameBox.PlaceholderText="Nama save... contoh: Mount"
 nameBox.PlaceholderColor3=Color3.fromRGB(150,155,170)
 nameBox.TextColor3=Color3.new(1,1,1) nameBox.Font=Enum.Font.GothamBold nameBox.TextSize=13
 nameBox.ClearTextOnFocus=false
 Instance.new("UICorner",nameBox).CornerRadius=UDim.new(0,6)
-local btnSave=btn(content,0.025,274,0.305,"SAVE",Color3.fromRGB(20,160,160))
-local btnLoad=btn(content,0.345,274,0.305,"LOAD",Color3.fromRGB(210,170,30))
-local btnList=btn(content,0.665,274,0.31,"LIST",Color3.fromRGB(90,90,110))
+local btnSave=btn(content,0.025,314,0.305,"SAVE",Color3.fromRGB(20,160,160))
+local btnLoad=btn(content,0.345,314,0.305,"LOAD",Color3.fromRGB(210,170,30))
+local btnList=btn(content,0.665,314,0.31,"LIST",Color3.fromRGB(90,90,110))
 btnSave.Size=UDim2.new(0.305,0,0,34) btnLoad.Size=UDim2.new(0.305,0,0,34) btnList.Size=UDim2.new(0.31,0,0,34)
 local panel=Instance.new("Frame",frame)
 panel.Size=UDim2.new(1,0,1,-30) panel.Position=UDim2.new(0,0,0,30)
@@ -111,10 +124,34 @@ local btnYa=btn(confirm,0.04,70,0.44,"YA, HAPUS",Color3.fromRGB(190,55,55))
 local btnBatal=btn(confirm,0.52,70,0.44,"BATAL",Color3.fromRGB(90,90,110))
 btnYa.ZIndex=11 btnBatal.ZIndex=11
 local mauHapus=nil
+local guiJ=Instance.new("ScreenGui",pg) guiJ.Name="ZeykunJalur" guiJ.ResetOnSpawn=false
+local frameJ=Instance.new("Frame",guiJ)
+frameJ.Size=UDim2.new(0,170,0,190) frameJ.Position=UDim2.new(0,15,0.5,-95)
+frameJ.BackgroundColor3=Color3.fromRGB(20,22,28) frameJ.Active=true frameJ.Draggable=true
+frameJ.Visible=false
+Instance.new("UICorner",frameJ).CornerRadius=UDim.new(0,10)
+local titleJ=Instance.new("TextLabel",frameJ)
+titleJ.Size=UDim2.new(1,-45,0,28) titleJ.Position=UDim2.new(0,10,0,0)
+titleJ.BackgroundTransparency=1 titleJ.Text="JALUR"
+titleJ.TextColor3=Color3.fromRGB(110,240,140) titleJ.Font=Enum.Font.GothamBold
+titleJ.TextSize=13 titleJ.TextXAlignment=Enum.TextXAlignment.Left
+local btnCloseJ=btn(frameJ,0.76,3,0.2,"X",Color3.fromRGB(190,55,55))
+btnCloseJ.Size=UDim2.new(0.2,0,0,24)
+local infoJ=Instance.new("TextLabel",frameJ)
+infoJ.Size=UDim2.new(1,-16,0,20) infoJ.Position=UDim2.new(0,8,0,28)
+infoJ.BackgroundTransparency=1 infoJ.Text="WP: 0"
+infoJ.TextColor3=Color3.new(1,1,1) infoJ.Font=Enum.Font.GothamBold infoJ.TextSize=11
+infoJ.TextXAlignment=Enum.TextXAlignment.Left infoJ.TextTruncate=Enum.TextTruncate.AtEnd
+local btnLariJ=btn(frameJ,0.06,52,0.88,"+ WP LARI",Color3.fromRGB(45,125,210))
+local btnLoncatJ=btn(frameJ,0.06,94,0.88,"+ WP LONCAT",Color3.fromRGB(205,120,35))
+local btnUndoJ=btn(frameJ,0.06,136,0.88,"Hapus Terakhir",Color3.fromRGB(90,90,110))
+btnLariJ.Size=UDim2.new(0.88,0,0,38) btnLoncatJ.Size=UDim2.new(0.88,0,0,38) btnUndoJ.Size=UDim2.new(0.88,0,0,38)
+btnJalur.MouseButton1Click:Connect(function() frameJ.Visible=not frameJ.Visible end)
+btnCloseJ.MouseButton1Click:Connect(function() frameJ.Visible=false end)
 btnMin.MouseButton1Click:Connect(function()
  Mini=not Mini content.Visible=not Mini
  if Mini then panel.Visible=false end
- frame.Size=Mini and UDim2.new(0,160,0,30) or UDim2.new(0,390,0,355)
+ frame.Size=Mini and UDim2.new(0,160,0,30) or UDim2.new(0,390,0,400)
  btnMin.Text=Mini and "+" or "-"
 end)
 btnAnti.MouseButton1Click:Connect(function()
@@ -123,7 +160,7 @@ end)
 local function upd()
  local t="WP: "..#WPs.." | "
  for i,w in ipairs(WPs) do t=t..i..":"..w.Mode.." " end
- info.Text=t
+ info.Text=t infoJ.Text=t
 end
 local function bikinBola(pos,mode,nomor)
  local part=Instance.new("Part",workspace)
@@ -147,13 +184,17 @@ local function addWP(mode)
  local part=bikinBola(pos,mode,#WPs+1)
  table.insert(WPs,{Pos=pos,Mode=mode,Part=part}) upd()
 end
-btnLari.MouseButton1Click:Connect(function() addWP("Lari") end)
-btnLoncat.MouseButton1Click:Connect(function() addWP("Loncat") end)
-btnUndo.MouseButton1Click:Connect(function()
+local function undoWP()
  if #WPs==0 then return end
  if WPs[#WPs].Part then WPs[#WPs].Part:Destroy() end
  table.remove(WPs,#WPs) upd()
-end)
+end
+btnLari.MouseButton1Click:Connect(function() addWP("Lari") end)
+btnLoncat.MouseButton1Click:Connect(function() addWP("Loncat") end)
+btnUndo.MouseButton1Click:Connect(undoWP)
+btnLariJ.MouseButton1Click:Connect(function() addWP("Lari") end)
+btnLoncatJ.MouseButton1Click:Connect(function() addWP("Loncat") end)
+btnUndoJ.MouseButton1Click:Connect(undoWP)
 btnLoop.MouseButton1Click:Connect(function()
  Loop=not Loop btnLoop.Text="Loop: "..(Loop and "ON" or "OFF")
 end)
@@ -176,10 +217,11 @@ local function loadDari(nama)
  if not ok or not data then info.Text="Save-an rusak" return false end
  clearWP()
  Speed=data.Speed or 35 Busur=data.Busur or 100 Jeda=data.Jeda or 1
- Loop=data.Loop or false Anti=data.Anti
+ Loop=data.Loop or false Anti=data.Anti Batas=data.Batas or 5000
  if Anti==nil then Anti=true end
  sL.Text="Speed: "..Speed bL.Text="Busur: "..Busur.."%"
  jL.Text="Jeda: "..string.format("%.1f",Jeda).."s"
+ batasL.Text="Batas Teleport: "..Batas
  btnLoop.Text="Loop: "..(Loop and "ON" or "OFF")
  btnAnti.Text="Anti Gagal: "..(Anti and "ON" or "OFF")
  nameBox.Text=nama
@@ -189,12 +231,13 @@ local function loadDari(nama)
   table.insert(WPs,{Pos=pos,Mode=w.Mode,Part=part})
  end
  info.Text="KELOAD ["..nama.."] "..#WPs.." WP siap PLAY"
+ upd()
  return true
 end
 btnSave.MouseButton1Click:Connect(function()
  if not writefile then info.Text="Executor gak support save" return end
  if #WPs==0 then info.Text="Belum ada WP buat di-save" return end
- local data={Speed=Speed,Busur=Busur,Jeda=Jeda,Loop=Loop,Anti=Anti,WPs={}}
+ local data={Speed=Speed,Busur=Busur,Jeda=Jeda,Loop=Loop,Anti=Anti,Batas=Batas,WPs={}}
  for _,w in ipairs(WPs) do
   table.insert(data.WPs,{X=w.Pos.X,Y=w.Pos.Y,Z=w.Pos.Z,Mode=w.Mode})
  end
@@ -275,14 +318,24 @@ btnStop.MouseButton1Click:Connect(function()
  local h=plr.Character and plr.Character:FindFirstChildOfClass("Humanoid")
  if h then h:Move(Vector3.zero) h.WalkSpeed=16 end
 end)
+local function terlaluJauh(target)
+ local root=plr.Character and plr.Character:FindFirstChild("HumanoidRootPart")
+ if not root or #WPs==0 then return false end
+ local dTarget=(root.Position-target).Magnitude
+ if dTarget<=Batas then return false end
+ local dAwal=(root.Position-WPs[1].Pos).Magnitude
+ return dAwal<dTarget
+end
 local function loncat(target)
  local char=plr.Character local root=char and char:FindFirstChild("HumanoidRootPart")
  local hum=char and char:FindFirstChildOfClass("Humanoid")
- if not root or not hum then return end
+ if not root or not hum then return false end
+ if terlaluJauh(target) then return true end
  if Jeda>0 then
   hum:Move(Vector3.zero) local w=0
   while Playing and w<Jeda do task.wait(0.05) w=w+0.05 end
-  if not Playing then return end
+  if not Playing then return false end
+  if terlaluJauh(target) then return true end
  end
  local start=root.Position local delta=target-start
  local flat=Vector3.new(delta.X,0,delta.Z).Magnitude
@@ -301,34 +354,48 @@ local function loncat(target)
   root.AssemblyLinearVelocity=Vector3.zero root.AssemblyAngularVelocity=Vector3.zero
  end
  if Playing then root.CFrame=CFrame.new(target) root.AssemblyLinearVelocity=Vector3.zero end
+ return false
 end
 local function lari(target)
  local char=plr.Character local root=char and char:FindFirstChild("HumanoidRootPart")
  local hum=char and char:FindFirstChildOfClass("Humanoid")
- if not root or not hum then return end
+ if not root or not hum then return false end
+ if terlaluJauh(target) then return true end
  hum.WalkSpeed=Speed local timeout=tick()+20
  while Playing and tick()<timeout do
+  if terlaluJauh(target) then hum:Move(Vector3.zero) return true end
   local d=(Vector3.new(root.Position.X,0,root.Position.Z)-Vector3.new(target.X,0,target.Z)).Magnitude
   if d<3 then break end
   hum:MoveTo(target) task.wait(0.1)
  end
+ return false
 end
 btnPlay.MouseButton1Click:Connect(function()
  if #WPs<2 then info.Text="Minimal 2 WP dulu" return end
  if Playing then return end Playing=true
  task.spawn(function()
-  repeat
-   for i=1,#WPs-1 do
+  while Playing do
+   local root=plr.Character and plr.Character:FindFirstChild("HumanoidRootPart")
+   if root and (root.Position-WPs[1].Pos).Magnitude>Batas and (root.Position-WPs[2].Pos).Magnitude>Batas then
+    info.Text="Terlalu jauh (>"..Batas.."), deketin WP1 dulu"
+    task.wait(0.5)
+   else
+    local restart=false
+    for i=1,#WPs-1 do
+     if not Playing then break end
+     if WPs[i].Mode=="Loncat" then restart=loncat(WPs[i+1].Pos) else restart=lari(WPs[i+1].Pos) end
+     if restart then info.Text="Keteleport jauh, ulang dari WP1" break end
+    end
+    if Playing and not restart and Loop then
+     if WPs[#WPs].Mode=="Loncat" then restart=loncat(WPs[1].Pos) else restart=lari(WPs[1].Pos) end
+    end
+    if not Loop and not restart then break end
     if not Playing then break end
-    if WPs[i].Mode=="Loncat" then loncat(WPs[i+1].Pos) else lari(WPs[i+1].Pos) end
    end
-   if Loop and Playing then
-    if WPs[#WPs].Mode=="Loncat" then loncat(WPs[1].Pos) else lari(WPs[1].Pos) end
-   end
-  until not Loop or not Playing
+  end
   Playing=false
   local h=plr.Character and plr.Character:FindFirstChildOfClass("Humanoid")
   if h then h.WalkSpeed=16 end
  end)
 end)
-upd() print("V16 SELESAI")
+upd() print("V17 SELESAI")
