@@ -13,7 +13,7 @@ frame.BackgroundColor3=Color3.fromRGB(20,22,28) frame.Active=true frame.Draggabl
 Instance.new("UICorner",frame).CornerRadius=UDim.new(0,10)
 local title=Instance.new("TextLabel",frame)
 title.Size=UDim2.new(1,-50,0,30) title.Position=UDim2.new(0,10,0,0)
-title.BackgroundTransparency=1 title.Text="WAYPOINT V21"
+title.BackgroundTransparency=1 title.Text="WAYPOINT V22"
 title.TextColor3=Color3.fromRGB(110,240,140) title.Font=Enum.Font.GothamBold
 title.TextSize=14 title.TextXAlignment=Enum.TextXAlignment.Left
 local btnMin=Instance.new("TextButton",frame)
@@ -453,28 +453,62 @@ local function loncat(target)
  if Playing and not Paused then root.CFrame=CFrame.new(target) root.AssemblyLinearVelocity=Vector3.zero end
  return false
 end
+local runTrack=nil
+local function animLari(char,hum,nyala)
+ if not nyala then
+  if runTrack then runTrack:Stop(0.1) runTrack=nil end
+  return
+ end
+ if runTrack and runTrack.IsPlaying then
+  runTrack:AdjustSpeed(math.clamp(Speed/16,0.8,4))
+  return
+ end
+ local animator=hum:FindFirstChildOfClass("Animator")
+ if not animator then return end
+ local id="rbxassetid://180426354"
+ local animate=char:FindFirstChild("Animate")
+ if animate then
+  local run=animate:FindFirstChild("run")
+  local anim=run and run:FindFirstChildOfClass("Animation")
+  if anim and anim.AnimationId~="" then id=anim.AnimationId end
+ end
+ local a=Instance.new("Animation") a.AnimationId=id
+ local ok,track=pcall(function() return animator:LoadAnimation(a) end)
+ if ok and track then
+  runTrack=track
+  runTrack.Priority=Enum.AnimationPriority.Action
+  runTrack.Looped=true
+  runTrack:Play(0.1)
+  runTrack:AdjustSpeed(math.clamp(Speed/16,0.8,4))
+ end
+end
 local function lari(target)
  local char=plr.Character local root=char and char:FindFirstChild("HumanoidRootPart")
  local hum=char and char:FindFirstChildOfClass("Humanoid")
  if not root or not hum then return false end
  tungguPause() if not Playing then return false end
  if terlaluJauh(target) then return true end
+ animLari(char,hum,true)
  local timeout=tick()+30
+ local hasil=false
  while Playing and tick()<timeout do
   local dt=RS.Heartbeat:Wait()
   if Paused then
    hum:Move(Vector3.zero) root.AssemblyLinearVelocity=Vector3.zero
+   if runTrack then runTrack:AdjustSpeed(0) end
    tungguPause() timeout=tick()+30
+   if runTrack then runTrack:AdjustSpeed(math.clamp(Speed/16,0.8,4)) end
   elseif terlaluJauh(target) then
-   hum:Move(Vector3.zero) return true
+   hasil=true break
   else
    local diff=Vector3.new(target.X-root.Position.X,0,target.Z-root.Position.Z)
    local dist=diff.Magnitude
    if dist<2 then break end
    local dir=diff.Unit
    hum.WalkSpeed=Speed
+   hum.AutoRotate=false
    hum:Move(dir,false)
-   -- FIX V21: pindah paksa CFrame, speed murni dari menu
+   animLari(char,hum,true)
    local step=math.min(Speed*dt,dist)
    local rasio=step/dist
    local newY=root.Position.Y+(target.Y-root.Position.Y)*rasio
@@ -484,8 +518,10 @@ local function lari(target)
    root.AssemblyAngularVelocity=Vector3.zero
   end
  end
+ animLari(char,hum,false)
+ hum.AutoRotate=true
  hum:Move(Vector3.zero)
- return false
+ return hasil
 end
 btnPlay.MouseButton1Click:Connect(function()
  if #WPs<2 then setStatus("Minimal 2 WP dulu") return end
@@ -516,8 +552,9 @@ btnPlay.MouseButton1Click:Connect(function()
    end
   end
   Playing=false Paused=false btnPause.Text="PAUSE"
-  local h=plr.Character and plr.Character:FindFirstChildOfClass("Humanoid")
-  if h then h.WalkSpeed=16 end
+  local char=plr.Character
+  local h=char and char:FindFirstChildOfClass("Humanoid")
+  if h then animLari(char,h,false) h.WalkSpeed=16 end
  end)
 end)
-upd() print("V21 SELESAI")
+upd() print("V22 SELESAI")
