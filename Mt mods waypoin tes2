@@ -13,7 +13,7 @@ frame.BackgroundColor3=Color3.fromRGB(20,22,28) frame.Active=true frame.Draggabl
 Instance.new("UICorner",frame).CornerRadius=UDim.new(0,10)
 local title=Instance.new("TextLabel",frame)
 title.Size=UDim2.new(1,-50,0,30) title.Position=UDim2.new(0,10,0,0)
-title.BackgroundTransparency=1 title.Text="WAYPOINT V20"
+title.BackgroundTransparency=1 title.Text="WAYPOINT V21"
 title.TextColor3=Color3.fromRGB(110,240,140) title.Font=Enum.Font.GothamBold
 title.TextSize=14 title.TextXAlignment=Enum.TextXAlignment.Left
 local btnMin=Instance.new("TextButton",frame)
@@ -459,23 +459,29 @@ local function lari(target)
  if not root or not hum then return false end
  tungguPause() if not Playing then return false end
  if terlaluJauh(target) then return true end
- local timeout=tick()+20
+ local timeout=tick()+30
  while Playing and tick()<timeout do
+  local dt=RS.Heartbeat:Wait()
   if Paused then
-   hum:Move(Vector3.zero)
-   root.AssemblyLinearVelocity=Vector3.new(0,root.AssemblyLinearVelocity.Y,0)
-   tungguPause() timeout=tick()+20
+   hum:Move(Vector3.zero) root.AssemblyLinearVelocity=Vector3.zero
+   tungguPause() timeout=tick()+30
   elseif terlaluJauh(target) then
    hum:Move(Vector3.zero) return true
   else
    local diff=Vector3.new(target.X-root.Position.X,0,target.Z-root.Position.Z)
-   if diff.Magnitude<3 then break end
+   local dist=diff.Magnitude
+   if dist<2 then break end
    local dir=diff.Unit
    hum.WalkSpeed=Speed
    hum:Move(dir,false)
-   -- FIX V20: paksa velocity, gak nurut WalkSpeed map
-   root.AssemblyLinearVelocity=Vector3.new(dir.X*Speed,root.AssemblyLinearVelocity.Y,dir.Z*Speed)
-   RS.Heartbeat:Wait()
+   -- FIX V21: pindah paksa CFrame, speed murni dari menu
+   local step=math.min(Speed*dt,dist)
+   local rasio=step/dist
+   local newY=root.Position.Y+(target.Y-root.Position.Y)*rasio
+   local newPos=Vector3.new(root.Position.X+dir.X*step,newY,root.Position.Z+dir.Z*step)
+   root.CFrame=CFrame.lookAt(newPos,Vector3.new(target.X,newY,target.Z))
+   root.AssemblyLinearVelocity=Vector3.zero
+   root.AssemblyAngularVelocity=Vector3.zero
   end
  end
  hum:Move(Vector3.zero)
@@ -514,4 +520,4 @@ btnPlay.MouseButton1Click:Connect(function()
   if h then h.WalkSpeed=16 end
  end)
 end)
-upd() print("V20 SELESAI")
+upd() print("V21 SELESAI")
