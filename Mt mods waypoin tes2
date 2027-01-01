@@ -13,7 +13,7 @@ frame.BackgroundColor3=Color3.fromRGB(20,22,28) frame.Active=true frame.Draggabl
 Instance.new("UICorner",frame).CornerRadius=UDim.new(0,10)
 local title=Instance.new("TextLabel",frame)
 title.Size=UDim2.new(1,-50,0,30) title.Position=UDim2.new(0,10,0,0)
-title.BackgroundTransparency=1 title.Text="WAYPOINT V23"
+title.BackgroundTransparency=1 title.Text="WAYPOINT V24"
 title.TextColor3=Color3.fromRGB(110,240,140) title.Font=Enum.Font.GothamBold
 title.TextSize=14 title.TextXAlignment=Enum.TextXAlignment.Left
 local btnMin=Instance.new("TextButton",frame)
@@ -464,10 +464,10 @@ local function lari(target)
   if Paused then hum:Move(Vector3.zero) tungguPause() timeout=tick()+30
   elseif terlaluJauh(target) then hum:Move(Vector3.zero) return true
   else
-   local diff=Vector3.new(target.X-root.Position.X,0,target.Z-root.Position.Z)
-   if diff.Magnitude<3 then break end
-   hum:Move(diff.Unit,false)
-   RS.Heartbeat:Wait()
+   local d=(Vector3.new(root.Position.X,0,root.Position.Z)-Vector3.new(target.X,0,target.Z)).Magnitude
+   if d<3 then break end
+   hum:MoveTo(target)
+   task.wait(0.1)
   end
  end
  hum:Move(Vector3.zero)
@@ -506,4 +506,4 @@ btnPlay.MouseButton1Click:Connect(function()
   if h then h:Move(Vector3.zero) end
  end)
 end)
-upd() print("V23 SELESAI")
+upd() print("V24 SELESAI")
