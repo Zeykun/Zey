@@ -1,564 +1,106 @@
 local plr=game.Players.LocalPlayer
 local pg=plr:WaitForChild("PlayerGui")
-for _,v in pairs(pg:GetChildren()) do if v.Name=="ZeykunWP" or v.Name=="ZeykunJalur" then v:Destroy() end end
+local cam=workspace.CurrentCamera
 local RS=game:GetService("RunService")
-local HS=game:GetService("HttpService")
-local WPs={} local Playing=false local Paused=false local Loop=false
-local Speed=35 local Busur=100 local Jeda=1.0 local Anti=true local Mini=false
-local Batas=5000 local Mulai=1 local Pilih=1 local Sembunyi=false
-local gui=Instance.new("ScreenGui",pg) gui.Name="ZeykunWP" gui.ResetOnSpawn=false
-local frame=Instance.new("Frame",gui)
-frame.Size=UDim2.new(0,390,0,360) frame.Position=UDim2.new(0.5,-195,0.5,-180)
-frame.BackgroundColor3=Color3.fromRGB(20,22,28) frame.Active=true frame.Draggable=true
-Instance.new("UICorner",frame).CornerRadius=UDim.new(0,10)
-local title=Instance.new("TextLabel",frame)
-title.Size=UDim2.new(1,-50,0,30) title.Position=UDim2.new(0,10,0,0)
-title.BackgroundTransparency=1 title.Text="WAYPOINT V26"
-title.TextColor3=Color3.fromRGB(110,240,140) title.Font=Enum.Font.GothamBold
-title.TextSize=14 title.TextXAlignment=Enum.TextXAlignment.Left
-local btnMin=Instance.new("TextButton",frame)
-btnMin.Size=UDim2.new(0,40,0,26) btnMin.Position=UDim2.new(1,-48,0,2)
-btnMin.BackgroundColor3=Color3.fromRGB(58,66,84) btnMin.Text="-"
-btnMin.TextColor3=Color3.new(1,1,1) btnMin.Font=Enum.Font.GothamBold btnMin.TextSize=16
-Instance.new("UICorner",btnMin).CornerRadius=UDim.new(0,6)
-local function btn(parent,x,y,w,h,txt,col)
- local b=Instance.new("TextButton",parent)
- b.Size=UDim2.new(w,0,0,h) b.Position=UDim2.new(x,0,0,y)
- b.BackgroundColor3=col b.Text=txt b.TextColor3=Color3.new(1,1,1)
- b.Font=Enum.Font.GothamBold b.TextSize=13
- Instance.new("UICorner",b).CornerRadius=UDim.new(0,6)
- return b
-end
-local function label(parent,x,y,w,txt,col)
- local l=Instance.new("TextLabel",parent)
- l.Size=UDim2.new(w,0,0,34) l.Position=UDim2.new(x,0,0,y)
- l.BackgroundTransparency=1 l.Text=txt
- l.TextColor3=col or Color3.new(1,1,1) l.Font=Enum.Font.GothamBold l.TextSize=12
- l.TextXAlignment=Enum.TextXAlignment.Left l.TextTruncate=Enum.TextTruncate.AtEnd
- return l
-end
-local function halaman()
- local f=Instance.new("Frame",frame)
- f.Size=UDim2.new(1,0,1,-30) f.Position=UDim2.new(0,0,0,30)
- f.BackgroundTransparency=1 f.Visible=false
- return f
-end
-local home=halaman() home.Visible=true
-local menuWP=halaman()
-local menuSet=halaman()
-local menuSave=halaman()
-local semua={home,menuWP,menuSet,menuSave}
-local function buka(f)
- for _,v in ipairs(semua) do v.Visible=v==f end
-end
-local info=label(home,0.025,2,0.95,"WP: 0")
-info.TextSize=13
-local btnPlay=btn(home,0.025,42,0.305,48,"PLAY",Color3.fromRGB(40,145,110))
-local btnPause=btn(home,0.345,42,0.305,48,"PAUSE",Color3.fromRGB(210,170,30))
-local btnStop=btn(home,0.665,42,0.31,48,"STOP",Color3.fromRGB(190,55,55))
-btnPlay.TextSize=16 btnPause.TextSize=16 btnStop.TextSize=16
-local btnKeWP=btn(home,0.025,106,0.95,48,"MENU WP  >",Color3.fromRGB(45,125,210))
-local btnKeSet=btn(home,0.025,166,0.95,48,"PENGATURAN  >",Color3.fromRGB(125,65,195))
-local btnKeSave=btn(home,0.025,226,0.95,48,"SAVE / LOAD  >",Color3.fromRGB(20,160,160))
-btnKeWP.TextSize=15 btnKeSet.TextSize=15 btnKeSave.TextSize=15
-local status=label(home,0.025,286,0.95,"Siap bang")
-status.TextColor3=Color3.fromRGB(170,180,200)
-btnKeWP.MouseButton1Click:Connect(function() buka(menuWP) end)
-btnKeSet.MouseButton1Click:Connect(function() buka(menuSet) end)
-btnKeSave.MouseButton1Click:Connect(function() buka(menuSave) end)
-local function tombolKembali(parent)
- local b=btn(parent,0.025,286,0.95,36,"<  KEMBALI",Color3.fromRGB(58,66,84))
- b.MouseButton1Click:Connect(function() buka(home) end)
- return b
-end
-local infoWP=label(menuWP,0.025,2,0.95,"WP: 0")
-local btnLari=btn(menuWP,0.025,38,0.465,40,"+ WP LARI",Color3.fromRGB(45,125,210))
-local btnLoncat=btn(menuWP,0.51,38,0.465,40,"+ WP LONCAT",Color3.fromRGB(205,120,35))
-local btnUndo=btn(menuWP,0.025,86,0.465,36,"Hapus Terakhir",Color3.fromRGB(90,90,110))
-local btnClear=btn(menuWP,0.51,86,0.465,36,"Hapus Semua",Color3.fromRGB(190,55,55))
-local pilihL=label(menuWP,0.025,130,0.28,"Edit WP:",Color3.fromRGB(255,210,90))
-local pilihBox=Instance.new("TextBox",menuWP)
-pilihBox.Size=UDim2.new(0.17,0,0,34) pilihBox.Position=UDim2.new(0.31,0,0,130)
-pilihBox.BackgroundColor3=Color3.fromRGB(35,40,52) pilihBox.Text="1"
-pilihBox.PlaceholderText="600"
-pilihBox.PlaceholderColor3=Color3.fromRGB(150,155,170)
-pilihBox.TextColor3=Color3.fromRGB(255,210,90) pilihBox.Font=Enum.Font.GothamBold pilihBox.TextSize=14
-pilihBox.ClearTextOnFocus=false
-Instance.new("UICorner",pilihBox).CornerRadius=UDim.new(0,6)
-local pilihM=btn(menuWP,0.49,130,0.10,34,"-",Color3.fromRGB(58,66,84))
-local pilihP=btn(menuWP,0.60,130,0.10,34,"+",Color3.fromRGB(58,66,84))
-local btnPindah=btn(menuWP,0.715,130,0.26,34,"Pindah ke Sini",Color3.fromRGB(40,145,110))
-btnPindah.TextSize=11
-local btnGanti=btn(menuWP,0.025,172,0.305,36,"Ganti Mode",Color3.fromRGB(125,65,195))
-local btnSisipLari=btn(menuWP,0.345,172,0.305,36,"Sisip Lari",Color3.fromRGB(45,125,210))
-local btnSisipLoncat=btn(menuWP,0.665,172,0.31,36,"Sisip Loncat",Color3.fromRGB(205,120,35))
-btnGanti.TextSize=11 btnSisipLari.TextSize=11 btnSisipLoncat.TextSize=11
-local btnSembunyi=btn(menuWP,0.025,216,0.95,40,"Sembunyikan WP: OFF",Color3.fromRGB(90,90,110))
-tombolKembali(menuWP)
-local function setPilih(n)
- Pilih=math.clamp(math.floor(n or 1),1,math.max(1,#WPs))
- pilihBox.Text=tostring(Pilih)
-end
-pilihM.MouseButton1Click:Connect(function() setPilih(Pilih-1) end)
-pilihP.MouseButton1Click:Connect(function() setPilih(Pilih+1) end)
-pilihBox.FocusLost:Connect(function()
- local n=tonumber(pilihBox.Text)
- if n then setPilih(n) else pilihBox.Text=tostring(Pilih) end
-end)
-local function rowSet(y,txt)
- local l=label(menuSet,0.025,y,0.42,txt)
- local m=btn(menuSet,0.46,y,0.24,34,"-",Color3.fromRGB(58,66,84))
- local p=btn(menuSet,0.715,y,0.26,34,"+",Color3.fromRGB(58,66,84))
- m.TextSize=18 p.TextSize=18
- return l,m,p
-end
-local sL,sM,sP=rowSet(6,"Speed: 35")
-local bL,bM,bP=rowSet(48,"Busur: 100%")
-local jL,jM,jP=rowSet(90,"Jeda: 1.0s")
-sM.MouseButton1Click:Connect(function() Speed=math.max(10,Speed-5) sL.Text="Speed: "..Speed end)
-sP.MouseButton1Click:Connect(function() Speed=math.min(200,Speed+5) sL.Text="Speed: "..Speed end)
-bM.MouseButton1Click:Connect(function() Busur=math.max(30,Busur-10) bL.Text="Busur: "..Busur.."%" end)
-bP.MouseButton1Click:Connect(function() Busur=math.min(200,Busur+10) bL.Text="Busur: "..Busur.."%" end)
-jM.MouseButton1Click:Connect(function() Jeda=math.max(0,math.floor((Jeda-0.1)*10+0.5)/10) jL.Text="Jeda: "..string.format("%.1f",Jeda).."s" end)
-jP.MouseButton1Click:Connect(function() Jeda=math.min(5,math.floor((Jeda+0.1)*10+0.5)/10) jL.Text="Jeda: "..string.format("%.1f",Jeda).."s" end)
-local batasL=label(menuSet,0.025,132,0.42,"Batas Teleport: 5000")
-local batasM=btn(menuSet,0.46,132,0.24,34,"-1000",Color3.fromRGB(58,66,84))
-local batasP=btn(menuSet,0.715,132,0.26,34,"+1000",Color3.fromRGB(58,66,84))
-batasM.MouseButton1Click:Connect(function() Batas=math.max(1000,Batas-1000) batasL.Text="Batas Teleport: "..Batas end)
-batasP.MouseButton1Click:Connect(function() Batas=math.min(20000,Batas+1000) batasL.Text="Batas Teleport: "..Batas end)
-local mulaiL=label(menuSet,0.025,174,0.28,"Mulai WP:")
-local mulaiBox=Instance.new("TextBox",menuSet)
-mulaiBox.Size=UDim2.new(0.17,0,0,34) mulaiBox.Position=UDim2.new(0.31,0,0,174)
-mulaiBox.BackgroundColor3=Color3.fromRGB(35,40,52) mulaiBox.Text="1"
-mulaiBox.PlaceholderText="600"
-mulaiBox.PlaceholderColor3=Color3.fromRGB(150,155,170)
-mulaiBox.TextColor3=Color3.fromRGB(255,210,90) mulaiBox.Font=Enum.Font.GothamBold mulaiBox.TextSize=14
-mulaiBox.ClearTextOnFocus=false
-Instance.new("UICorner",mulaiBox).CornerRadius=UDim.new(0,6)
-local mulaiM=btn(menuSet,0.49,174,0.22,34,"-",Color3.fromRGB(58,66,84))
-local mulaiP=btn(menuSet,0.725,174,0.25,34,"+",Color3.fromRGB(58,66,84))
-mulaiM.TextSize=18 mulaiP.TextSize=18
-local function setMulai(n)
- Mulai=math.clamp(math.floor(n or 1),1,math.max(1,#WPs-1))
- mulaiBox.Text=tostring(Mulai)
-end
-mulaiM.MouseButton1Click:Connect(function() setMulai(Mulai-1) end)
-mulaiP.MouseButton1Click:Connect(function() setMulai(Mulai+1) end)
-mulaiBox.FocusLost:Connect(function()
- local n=tonumber(mulaiBox.Text)
- if n then setMulai(n) else mulaiBox.Text=tostring(Mulai) end
-end)
-local btnAnti=btn(menuSet,0.025,216,0.305,40,"Anti: ON",Color3.fromRGB(125,65,195))
-local btnLoop=btn(menuSet,0.345,216,0.305,40,"Loop: OFF",Color3.fromRGB(48,54,68))
-local btnJalur=btn(menuSet,0.665,216,0.31,40,"MENU JALUR",Color3.fromRGB(45,125,210))
-btnJalur.TextSize=11
-tombolKembali(menuSet)
-btnAnti.MouseButton1Click:Connect(function()
- Anti=not Anti btnAnti.Text="Anti: "..(Anti and "ON" or "OFF")
-end)
-btnLoop.MouseButton1Click:Connect(function()
- Loop=not Loop btnLoop.Text="Loop: "..(Loop and "ON" or "OFF")
-end)
-local infoSave=label(menuSave,0.025,2,0.95,"WP: 0")
-local nameBox=Instance.new("TextBox",menuSave)
-nameBox.Size=UDim2.new(0.95,0,0,44) nameBox.Position=UDim2.new(0.025,0,0,42)
-nameBox.BackgroundColor3=Color3.fromRGB(35,40,52) nameBox.Text=""
-nameBox.PlaceholderText="Nama save... contoh: Mount"
-nameBox.PlaceholderColor3=Color3.fromRGB(150,155,170)
-nameBox.TextColor3=Color3.new(1,1,1) nameBox.Font=Enum.Font.GothamBold nameBox.TextSize=14
-nameBox.ClearTextOnFocus=false
-Instance.new("UICorner",nameBox).CornerRadius=UDim.new(0,6)
-local btnSave=btn(menuSave,0.025,100,0.465,48,"SAVE",Color3.fromRGB(20,160,160))
-local btnLoad=btn(menuSave,0.51,100,0.465,48,"LOAD",Color3.fromRGB(210,170,30))
-local btnList=btn(menuSave,0.025,160,0.95,48,"LIST PRESET  >",Color3.fromRGB(90,90,110))
-btnSave.TextSize=15 btnLoad.TextSize=15 btnList.TextSize=15
-local statusSave=label(menuSave,0.025,220,0.95,"")
-statusSave.TextColor3=Color3.fromRGB(170,180,200)
-tombolKembali(menuSave)
-local panel=Instance.new("Frame",frame)
-panel.Size=UDim2.new(1,0,1,-30) panel.Position=UDim2.new(0,0,0,30)
-panel.BackgroundColor3=Color3.fromRGB(20,22,28) panel.Visible=false panel.ZIndex=5
-Instance.new("UICorner",panel).CornerRadius=UDim.new(0,10)
-local pTitle=label(panel,0.025,2,0.7,"PRESET SAVE",Color3.fromRGB(110,240,140))
-pTitle.ZIndex=6 pTitle.TextSize=14
-local btnClose=btn(panel,0.87,2,0.11,28,"X",Color3.fromRGB(190,55,55))
-btnClose.ZIndex=6
-local scroll=Instance.new("ScrollingFrame",panel)
-scroll.Size=UDim2.new(0.95,0,1,-45) scroll.Position=UDim2.new(0.025,0,0,38)
-scroll.BackgroundTransparency=1 scroll.BorderSizePixel=0 scroll.ZIndex=6
-scroll.ScrollBarThickness=4 scroll.CanvasSize=UDim2.new(0,0,0,0)
-local confirm=Instance.new("Frame",panel)
-confirm.Size=UDim2.new(0.9,0,0,130) confirm.Position=UDim2.new(0.05,0,0.5,-65)
-confirm.BackgroundColor3=Color3.fromRGB(38,42,54) confirm.Visible=false confirm.ZIndex=10
-Instance.new("UICorner",confirm).CornerRadius=UDim.new(0,10)
-local cText=Instance.new("TextLabel",confirm)
-cText.Size=UDim2.new(1,-20,0,55) cText.Position=UDim2.new(0,10,0,5)
-cText.BackgroundTransparency=1 cText.Text="Yakin hapus?" cText.ZIndex=11
-cText.TextColor3=Color3.new(1,1,1) cText.Font=Enum.Font.GothamBold cText.TextSize=14
-cText.TextWrapped=true
-local btnYa=btn(confirm,0.04,70,0.44,36,"YA, HAPUS",Color3.fromRGB(190,55,55))
-local btnBatal=btn(confirm,0.52,70,0.44,36,"BATAL",Color3.fromRGB(90,90,110))
-btnYa.ZIndex=11 btnBatal.ZIndex=11
-local mauHapus=nil
-local guiJ=Instance.new("ScreenGui",pg) guiJ.Name="ZeykunJalur" guiJ.ResetOnSpawn=false
-local frameJ=Instance.new("Frame",guiJ)
-frameJ.Size=UDim2.new(0,170,0,190) frameJ.Position=UDim2.new(0,15,0.5,-95)
-frameJ.BackgroundColor3=Color3.fromRGB(20,22,28) frameJ.Active=true frameJ.Draggable=true
-frameJ.Visible=false
-Instance.new("UICorner",frameJ).CornerRadius=UDim.new(0,10)
-local titleJ=label(frameJ,0.06,0,0.65,"JALUR",Color3.fromRGB(110,240,140))
-titleJ.Size=UDim2.new(0.65,0,0,28)
-local btnCloseJ=btn(frameJ,0.76,3,0.2,24,"X",Color3.fromRGB(190,55,55))
-local infoJ=label(frameJ,0.06,28,0.88,"WP: 0")
-infoJ.Size=UDim2.new(0.88,0,0,20) infoJ.TextSize=11
-local btnLariJ=btn(frameJ,0.06,52,0.88,38,"+ WP LARI",Color3.fromRGB(45,125,210))
-local btnLoncatJ=btn(frameJ,0.06,94,0.88,38,"+ WP LONCAT",Color3.fromRGB(205,120,35))
-local btnUndoJ=btn(frameJ,0.06,136,0.88,38,"Hapus Terakhir",Color3.fromRGB(90,90,110))
-btnJalur.MouseButton1Click:Connect(function() frameJ.Visible=not frameJ.Visible end)
-btnCloseJ.MouseButton1Click:Connect(function() frameJ.Visible=false end)
-btnMin.MouseButton1Click:Connect(function()
- Mini=not Mini
- for _,v in ipairs(semua) do v.Visible=false end
- panel.Visible=false
- if not Mini then buka(home) end
- frame.Size=Mini and UDim2.new(0,160,0,30) or UDim2.new(0,390,0,360)
- btnMin.Text=Mini and "+" or "-"
-end)
-local function setStatus(t)
- status.Text=t statusSave.Text=t
-end
-local function refreshBola()
- for i,w in ipairs(WPs) do
-  if w.Part then
-   w.Part.Position=w.Pos
-   w.Part.Color=w.Mode=="Lari" and Color3.fromRGB(80,160,255) or Color3.fromRGB(255,150,50)
-   w.Part.Transparency=Sembunyi and 1 or 0
-   local bb=w.Part:FindFirstChildOfClass("BillboardGui")
-   if bb then
-    bb.Enabled=not Sembunyi
-    local l=bb:FindFirstChildOfClass("TextLabel")
-    if l then l.Text=i.." "..w.Mode end
-   end
-  end
- end
-end
-local function upd()
- Pilih=math.clamp(Pilih,1,math.max(1,#WPs))
- Mulai=math.clamp(Mulai,1,math.max(1,#WPs-1))
- if not pilihBox:IsFocused() then pilihBox.Text=tostring(Pilih) end
- if not mulaiBox:IsFocused() then mulaiBox.Text=tostring(Mulai) end
- local t="WP: "..#WPs.." | "
- for i,w in ipairs(WPs) do t=t..i..":"..w.Mode.." " end
- info.Text=t infoWP.Text=t infoSave.Text=t infoJ.Text=t
- refreshBola()
-end
-btnSembunyi.MouseButton1Click:Connect(function()
- Sembunyi=not Sembunyi
- btnSembunyi.Text="Sembunyikan WP: "..(Sembunyi and "ON" or "OFF")
- refreshBola()
-end)
-local function bikinBola(pos,mode,nomor)
- local part=Instance.new("Part",workspace)
- part.Size=Vector3.new(1.5,1.5,1.5) part.Shape=Enum.PartType.Ball
- part.Position=pos part.Anchored=true part.CanCollide=false
- part.Material=Enum.Material.Neon part.Transparency=Sembunyi and 1 or 0
- part.Color=mode=="Lari" and Color3.fromRGB(80,160,255) or Color3.fromRGB(255,150,50)
- local bb=Instance.new("BillboardGui",part)
- bb.Size=UDim2.new(0,80,0,30) bb.StudsOffset=Vector3.new(0,2,0)
- bb.AlwaysOnTop=true bb.MaxDistance=20 bb.Enabled=not Sembunyi
- local l=Instance.new("TextLabel",bb)
- l.Size=UDim2.new(1,0,1,0) l.BackgroundTransparency=1
- l.Text=nomor.." "..mode l.TextColor3=Color3.new(1,1,1)
- l.Font=Enum.Font.GothamBold l.TextSize=14 l.TextStrokeTransparency=0
- return part
-end
-local function addWP(mode)
+for _,v in pairs(pg:GetChildren()) do if v.Name=="ZeykunText" then v:Destroy() end end
+if workspace:FindFirstChild("ZeykunTextPart") then workspace.ZeykunTextPart:Destroy() end
+
+local Jarak=3.5  -- jarak text di belakang karakter, kecilin kalo mau lebih ketutup badan
+local Tinggi=1.2 -- tinggi text dari tengah badan
+local Lebar=18   -- lebar text-nya
+local Warna=Color3.new(1,1,1)
+
+-- {detik, text} sesuai video
+local Cue={
+ {1.0,"when"},
+ {1.6,"I'm"},
+ {2.1,"back"},
+ {2.6,"in"},
+ {3.1,"Chica-"},
+ {3.6,"Chicago,"},
+ {4.7,"i"},
+ {5.0,"i feel"},
+ {5.4,"i feel it"},
+ {7.3,"A-"},
+ {7.7,"Ano-"},
+ {8.2,"Another"},
+ {8.8,"version"},
+ {9.4,"of"},
+ {9.9,"me,"},
+ {10.5,"i"},
+ {10.9,"i was"},
+ {11.4,"i was in"},
+ {11.9,"i was in it"},
+ {13.1,"Oh,"},
+ {13.6,"Oh, i"},
+ {14.1,"Oh, i wave"},
+ {14.6,"Oh, i wave goodbye"},
+ {15.2,"to"},
+ {15.6,"the"},
+ {16.1,"end"},
+ {16.7,"of"},
+ {17.2,"be-"},
+ {17.7,"beginning"},
+ {18.9,"good-"},
+ {19.4,"goodbye"},
+ {20.5,"goodbye"},
+ {23.0,""},
+}
+
+local part=Instance.new("Part",workspace)
+part.Name="ZeykunTextPart"
+part.Size=Vector3.new(Lebar,6,0.1)
+part.Anchored=true part.CanCollide=false part.CanQuery=false
+part.Transparency=1
+
+local sg=Instance.new("SurfaceGui",part)
+sg.Face=Enum.NormalId.Front
+sg.SizingMode=Enum.SurfaceGuiSizingMode.PixelsPerStud
+sg.PixelsPerStud=50
+sg.LightInfluence=0
+
+local txt=Instance.new("TextLabel",sg)
+txt.Size=UDim2.new(1,0,1,0)
+txt.BackgroundTransparency=1
+txt.Text=""
+txt.TextColor3=Warna
+txt.Font=Enum.Font.Oswald
+txt.TextScaled=true
+txt.TextStrokeTransparency=0.7
+txt.TextStrokeColor3=Color3.new(0,0,0)
+
+-- INI KUNCINYA: tiap frame text dipindah ke belakang karakter dari arah kamera
+RS:BindToRenderStep("ZeykunText",Enum.RenderPriority.Camera.Value+1,function()
  local root=plr.Character and plr.Character:FindFirstChild("HumanoidRootPart")
  if not root then return end
- local pos=root.Position
- local part=bikinBola(pos,mode,#WPs+1)
- table.insert(WPs,{Pos=pos,Mode=mode,Part=part}) upd()
-end
-local function undoWP()
- if #WPs==0 then return end
- if WPs[#WPs].Part then WPs[#WPs].Part:Destroy() end
- table.remove(WPs,#WPs) upd()
-end
-btnLari.MouseButton1Click:Connect(function() addWP("Lari") end)
-btnLoncat.MouseButton1Click:Connect(function() addWP("Loncat") end)
-btnUndo.MouseButton1Click:Connect(undoWP)
-btnLariJ.MouseButton1Click:Connect(function() addWP("Lari") end)
-btnLoncatJ.MouseButton1Click:Connect(function() addWP("Loncat") end)
-btnUndoJ.MouseButton1Click:Connect(undoWP)
-btnPindah.MouseButton1Click:Connect(function()
- local w=WPs[Pilih] local root=plr.Character and plr.Character:FindFirstChild("HumanoidRootPart")
- if not w or not root then setStatus("WP-nya gak ada") return end
- w.Pos=root.Position upd()
- setStatus("WP "..Pilih.." dipindah ke sini")
+ local arah=cam.CFrame.LookVector
+ arah=Vector3.new(arah.X,0,arah.Z)
+ if arah.Magnitude<0.01 then return end
+ arah=arah.Unit
+ local pos=root.Position+Vector3.new(0,Tinggi,0)+arah*Jarak
+ part.CFrame=CFrame.lookAt(pos,Vector3.new(cam.CFrame.Position.X,pos.Y,cam.CFrame.Position.Z))
 end)
-btnGanti.MouseButton1Click:Connect(function()
- local w=WPs[Pilih] if not w then setStatus("WP-nya gak ada") return end
- w.Mode=w.Mode=="Lari" and "Loncat" or "Lari" upd()
- setStatus("WP "..Pilih.." jadi "..w.Mode)
-end)
-local function sisip(mode)
- local root=plr.Character and plr.Character:FindFirstChild("HumanoidRootPart")
- if not root or #WPs==0 then setStatus("Bikin WP dulu bang") return end
- local pos=root.Position
- local part=bikinBola(pos,mode,Pilih+1)
- table.insert(WPs,Pilih+1,{Pos=pos,Mode=mode,Part=part})
- Pilih=Pilih+1 upd()
- setStatus("Keselip WP "..Pilih.." "..mode)
-end
-btnSisipLari.MouseButton1Click:Connect(function() sisip("Lari") end)
-btnSisipLoncat.MouseButton1Click:Connect(function() sisip("Loncat") end)
-local function clearWP()
- Playing=false Paused=false btnPause.Text="PAUSE"
- for _,w in ipairs(WPs) do if w.Part then w.Part:Destroy() end end
- WPs={}
-end
-btnClear.MouseButton1Click:Connect(function() clearWP() upd() end)
-local function namaSave()
- local n=nameBox.Text:gsub("^%s+",""):gsub("%s+$",""):gsub("[^%w%-_]","_")
- if n=="" then n="Rute1" end
- return n
-end
-local function fileDari(nama) return "ZeykunWP_"..nama..".json" end
-local function loadDari(nama)
- if not readfile or not isfile then setStatus("Executor gak support load") return false end
- if not isfile(fileDari(nama)) then setStatus("Save ["..nama.."] gak ada") return false end
- local ok,data=pcall(function() return HS:JSONDecode(readfile(fileDari(nama))) end)
- if not ok or not data then setStatus("Save-an rusak") return false end
- clearWP()
- Speed=data.Speed or 35 Busur=data.Busur or 100 Jeda=data.Jeda or 1
- Loop=data.Loop or false Anti=data.Anti Batas=data.Batas or 5000
- if Anti==nil then Anti=true end
- sL.Text="Speed: "..Speed bL.Text="Busur: "..Busur.."%"
- jL.Text="Jeda: "..string.format("%.1f",Jeda).."s"
- batasL.Text="Batas Teleport: "..Batas
- btnLoop.Text="Loop: "..(Loop and "ON" or "OFF")
- btnAnti.Text="Anti: "..(Anti and "ON" or "OFF")
- nameBox.Text=nama Mulai=1 Pilih=1
- for i,w in ipairs(data.WPs or {}) do
-  local pos=Vector3.new(w.X,w.Y,w.Z)
-  local part=bikinBola(pos,w.Mode,i)
-  table.insert(WPs,{Pos=pos,Mode=w.Mode,Part=part})
+
+local gui=Instance.new("ScreenGui",pg)
+gui.Name="ZeykunText" gui.ResetOnSpawn=false
+local btn=Instance.new("TextButton",gui)
+btn.Size=UDim2.new(0,130,0,40) btn.Position=UDim2.new(0,15,0,15)
+btn.BackgroundColor3=Color3.fromRGB(20,22,28) btn.Text="PLAY TEXT"
+btn.TextColor3=Color3.fromRGB(110,240,140) btn.Font=Enum.Font.GothamBold btn.TextSize=14
+btn.Active=true btn.Draggable=true
+Instance.new("UICorner",btn).CornerRadius=UDim.new(0,8)
+
+local main=false
+btn.MouseButton1Click:Connect(function()
+ if main then return end
+ main=true btn.Text="MAIN..."
+ local mulai=tick()
+ for _,c in ipairs(Cue) do
+  local tunggu=c[1]-(tick()-mulai)
+  if tunggu>0 then task.wait(tunggu) end
+  txt.Text=c[2]
  end
- upd()
- setStatus("KELOAD ["..nama.."] "..#WPs.." WP siap PLAY")
- return true
-end
-btnSave.MouseButton1Click:Connect(function()
- if not writefile then setStatus("Executor gak support save") return end
- if #WPs==0 then setStatus("Belum ada WP buat di-save") return end
- local data={Speed=Speed,Busur=Busur,Jeda=Jeda,Loop=Loop,Anti=Anti,Batas=Batas,WPs={}}
- for _,w in ipairs(WPs) do
-  table.insert(data.WPs,{X=w.Pos.X,Y=w.Pos.Y,Z=w.Pos.Z,Mode=w.Mode})
- end
- local ok,err=pcall(function() writefile(fileDari(namaSave()),HS:JSONEncode(data)) end)
- setStatus(ok and ("KESAVE ["..namaSave().."] "..#WPs.." WP") or "Save gagal: "..tostring(err))
+ txt.Text=""
+ main=false btn.Text="PLAY TEXT"
 end)
-btnLoad.MouseButton1Click:Connect(function()
- if loadDari(namaSave()) then buka(home) end
-end)
-local function refreshList()
- for _,v in pairs(scroll:GetChildren()) do v:Destroy() end
- confirm.Visible=false mauHapus=nil
- local nama={}
- if listfiles then
-  local ok,files=pcall(function() return listfiles("") end)
-  if not ok then ok,files=pcall(function() return listfiles(".") end) end
-  if ok and files then
-   for _,f in ipairs(files) do
-    local n=tostring(f):match("ZeykunWP_(.+)%.json")
-    if n and n~="Save" then table.insert(nama,n) end
-   end
-  end
- end
- table.sort(nama)
- if #nama==0 then
-  local l=label(scroll,0,0,1,"Belum ada save-an bang")
-  l.ZIndex=6 l.Size=UDim2.new(1,0,0,40)
-  scroll.CanvasSize=UDim2.new(0,0,0,45) return
- end
- for i,n in ipairs(nama) do
-  local r=Instance.new("Frame",scroll)
-  r.Size=UDim2.new(1,-6,0,44) r.Position=UDim2.new(0,0,0,(i-1)*50)
-  r.BackgroundColor3=Color3.fromRGB(35,40,52) r.ZIndex=6
-  Instance.new("UICorner",r).CornerRadius=UDim.new(0,8)
-  local l=label(r,0.03,0,0.42,n)
-  l.Size=UDim2.new(0.42,0,1,0) l.ZIndex=7
-  local bLoad=btn(r,0.47,5,0.25,34,"LOAD",Color3.fromRGB(210,170,30))
-  bLoad.ZIndex=7
-  local bDel=btn(r,0.74,5,0.24,34,"HAPUS",Color3.fromRGB(190,55,55))
-  bDel.ZIndex=7
-  bLoad.MouseButton1Click:Connect(function()
-   if loadDari(n) then panel.Visible=false buka(home) end
-  end)
-  bDel.MouseButton1Click:Connect(function()
-   mauHapus=n
-   cText.Text="Yakin hapus save ["..n.."]?\nGak bisa dibalikin lagi."
-   confirm.Visible=true
-  end)
- end
- scroll.CanvasSize=UDim2.new(0,0,0,#nama*50)
-end
-btnList.MouseButton1Click:Connect(function()
- panel.Visible=true refreshList()
-end)
-btnClose.MouseButton1Click:Connect(function()
- panel.Visible=false confirm.Visible=false
-end)
-btnBatal.MouseButton1Click:Connect(function()
- confirm.Visible=false mauHapus=nil
-end)
-btnYa.MouseButton1Click:Connect(function()
- if not mauHapus then confirm.Visible=false return end
- local nama=mauHapus
- if delfile then
-  local ok=pcall(function() delfile(fileDari(nama)) end)
-  setStatus(ok and ("Save ["..nama.."] kehapus") or "Hapus gagal")
- else
-  setStatus("Executor gak support hapus file")
- end
- confirm.Visible=false mauHapus=nil
- refreshList()
-end)
-btnPause.MouseButton1Click:Connect(function()
- if not Playing then setStatus("Belum PLAY bang") return end
- Paused=not Paused
- btnPause.Text=Paused and "LANJUT" or "PAUSE"
- setStatus(Paused and "PAUSE, pencet LANJUT buat jalan lagi" or "Lanjut jalan")
- local h=plr.Character and plr.Character:FindFirstChildOfClass("Humanoid")
- if h and Paused then h:Move(Vector3.zero) end
-end)
-btnStop.MouseButton1Click:Connect(function()
- Playing=false Paused=false btnPause.Text="PAUSE"
- local h=plr.Character and plr.Character:FindFirstChildOfClass("Humanoid")
- if h then h:Move(Vector3.zero) h.WalkSpeed=16 end
-end)
-local function tungguPause()
- while Playing and Paused do task.wait(0.1) end
-end
-local function terlaluJauh(target)
- local root=plr.Character and plr.Character:FindFirstChild("HumanoidRootPart")
- if not root or #WPs==0 then return false end
- local dTarget=(root.Position-target).Magnitude
- if dTarget<=Batas then return false end
- local dAwal=(root.Position-WPs[1].Pos).Magnitude
- return dAwal<dTarget
-end
-local function loncat(target)
- local char=plr.Character local root=char and char:FindFirstChild("HumanoidRootPart")
- local hum=char and char:FindFirstChildOfClass("Humanoid")
- if not root or not hum then return false end
- tungguPause() if not Playing then return false end
- if terlaluJauh(target) then return true end
- if Jeda>0 then
-  hum:Move(Vector3.zero) local w=0
-  while Playing and w<Jeda do
-   if Paused then tungguPause() else task.wait(0.05) w=w+0.05 end
-  end
-  if not Playing then return false end
-  if terlaluJauh(target) then return true end
- end
- local start=root.Position local delta=target-start
- local flat=Vector3.new(delta.X,0,delta.Z).Magnitude
- local arc=(flat/2)*(Busur/100)
- if delta.Y>0 then arc=math.max(arc,delta.Y+5) end
- arc=math.max(arc,6)
- local panjangBusur=flat*1.57*(Busur/100)
- local dur=math.clamp(panjangBusur/math.max(Speed,10),0.15,3)
- hum:ChangeState(Enum.HumanoidStateType.Jumping)
- local el=0
- while Playing and el<dur do
-  local dt=RS.Heartbeat:Wait()
-  if Paused then
-   root.AssemblyLinearVelocity=Vector3.zero
-  else
-   el=el+dt
-   local t=math.clamp(el/dur,0,1)
-   local pos=start:Lerp(target,t)+Vector3.new(0,math.sin(math.pi*t)*arc,0)
-   root.CFrame=CFrame.lookAt(pos,Vector3.new(target.X,pos.Y,target.Z))
-   root.AssemblyLinearVelocity=Vector3.zero root.AssemblyAngularVelocity=Vector3.zero
-  end
- end
- if Playing and not Paused then root.CFrame=CFrame.new(target) root.AssemblyLinearVelocity=Vector3.zero end
- return false
-end
-local function lari(target)
- local char=plr.Character local root=char and char:FindFirstChild("HumanoidRootPart")
- local hum=char and char:FindFirstChildOfClass("Humanoid")
- if not root or not hum then return false end
- tungguPause() if not Playing then return false end
- if terlaluJauh(target) then return true end
- local timeout=tick()+20
- while Playing and tick()<timeout do
-  if Paused then hum:Move(Vector3.zero) tungguPause() timeout=tick()+20
-  elseif terlaluJauh(target) then hum:Move(Vector3.zero) return true
-  else
-   local d=(Vector3.new(root.Position.X,0,root.Position.Z)-Vector3.new(target.X,0,target.Z)).Magnitude
-   if d<3 then break end
-   hum.WalkSpeed=Speed
-   hum:MoveTo(target)
-   task.wait(0.1)
-  end
- end
- hum:Move(Vector3.zero)
- return false
-end
--- LOOP SPEED TERCEPAT: tiap frame + langsung balikin kalo diubah map
-local function jagaSpeed(char)
- local hum=char and char:WaitForChild("Humanoid",5)
- if not hum then return end
- hum:GetPropertyChangedSignal("WalkSpeed"):Connect(function()
-  if Playing and not Paused and hum.WalkSpeed~=Speed then
-   hum.WalkSpeed=Speed
-  end
- end)
-end
-if plr.Character then task.spawn(jagaSpeed,plr.Character) end
-plr.CharacterAdded:Connect(function(char) task.spawn(jagaSpeed,char) end)
-task.spawn(function()
- while gui.Parent do
-  RS.Heartbeat:Wait()
-  if Playing and not Paused then
-   local hum=plr.Character and plr.Character:FindFirstChildOfClass("Humanoid")
-   if hum and hum.WalkSpeed~=Speed then hum.WalkSpeed=Speed end
-  end
- end
-end)
-btnPlay.MouseButton1Click:Connect(function()
- if #WPs<2 then setStatus("Minimal 2 WP dulu") return end
- if Playing then return end Playing=true Paused=false btnPause.Text="PAUSE"
- setStatus("Jalan dari WP "..Mulai)
- local startIdx=math.clamp(Mulai,1,#WPs-1)
- task.spawn(function()
-  local pertama=true
-  while Playing do
-   local root=plr.Character and plr.Character:FindFirstChild("HumanoidRootPart")
-   local idxAwal=pertama and startIdx or 1
-   if root and (root.Position-WPs[idxAwal].Pos).Magnitude>Batas and (root.Position-WPs[idxAwal+1].Pos).Magnitude>Batas then
-    setStatus("Terlalu jauh (>"..Batas.."), deketin WP"..idxAwal.." dulu")
-    task.wait(0.5)
-   else
-    local restart=false
-    for i=idxAwal,#WPs-1 do
-     if not Playing then break end
-     if WPs[i].Mode=="Loncat" then restart=loncat(WPs[i+1].Pos) else restart=lari(WPs[i+1].Pos) end
-     if restart then setStatus("Keteleport jauh, ulang dari WP1") break end
-    end
-    pertama=false
-    if Playing and not restart and Loop then
-     if WPs[#WPs].Mode=="Loncat" then restart=loncat(WPs[1].Pos) else restart=lari(WPs[1].Pos) end
-    end
-    if not Loop and not restart then break end
-    if not Playing then break end
-   end
-  end
-  Playing=false Paused=false btnPause.Text="PAUSE"
-  local h=plr.Character and plr.Character:FindFirstChildOfClass("Humanoid")
-  if h then h.WalkSpeed=16 end
- end)
-end)
-upd() print("V26 SELESAI")
+print("CINEMATIC TEXT SIAP")
