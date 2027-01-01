@@ -1,4 +1,5 @@
--- ZEYKUN WAYPOINT TP + FLY + NOCLIP V1
+-- ZEYKUN WAYPOINT TP + FLY + NOCLIP V1.1
+-- Added draggable Quick Waypoint mini panel + inline saved-route picker (no preset-list page).
 -- Fondasi waypoint: ZeykunWP V26 (record Pos/Mode/Part, marker lifecycle, refresh)
 -- Sistem gerak Run/Loncat diganti TP/Fly. Save slot lokal Delta.
 
@@ -9,7 +10,7 @@ local HttpService = game:GetService("HttpService")
 local player = Players.LocalPlayer
 local pg = player:WaitForChild("PlayerGui")
 
-for _, name in ipairs({"ZeykunWP","ZeykunJalur"}) do
+for _, name in ipairs({"ZeykunWP","ZeykunJalur","ZeykunQuickWaypoint"}) do
     local old = pg:FindFirstChild(name)
     if old then old:Destroy() end
 end
@@ -60,6 +61,34 @@ end
 local pages={}
 for i=1,4 do local p=Instance.new("Frame",frame); p.Size=UDim2.new(1,0,1,-30); p.Position=UDim2.new(0,0,0,30); p.BackgroundTransparency=1; p.Visible=(i==1); pages[i]=p end
 local function openPage(n) for i,p in ipairs(pages) do p.Visible=(i==n) end end
+
+-- Quick Waypoint mini panel: independent from the main window and usable while exploring.
+local quick = Instance.new("Frame",gui)
+quick.Name="QuickWaypointPanel"; quick.Size=UDim2.new(0,178,0,112); quick.Position=UDim2.new(0,12,1,-132)
+quick.BackgroundColor3=Color3.fromRGB(20,22,28); quick.Active=true; quick.ZIndex=20
+Instance.new("UICorner",quick).CornerRadius=UDim.new(0,9)
+local quickStroke=Instance.new("UIStroke",quick); quickStroke.Color=Color3.fromRGB(65,75,95); quickStroke.Thickness=1
+local quickHead=Instance.new("TextButton",quick); quickHead.Size=UDim2.new(1,0,0,27); quickHead.Position=UDim2.new(0,0,0,0)
+quickHead.BackgroundColor3=Color3.fromRGB(35,43,56); quickHead.Text="WAYPOINT CEPAT  •  GESER"
+quickHead.TextColor3=Color3.fromRGB(110,240,170); quickHead.Font=Enum.Font.GothamBold; quickHead.TextSize=10; quickHead.ZIndex=21
+Instance.new("UICorner",quickHead).CornerRadius=UDim.new(0,8)
+local quickCount=Instance.new("TextLabel",quick); quickCount.Size=UDim2.new(1,-12,0,19); quickCount.Position=UDim2.new(0,7,0,30)
+quickCount.BackgroundTransparency=1; quickCount.Text="Waypoint: 0"; quickCount.TextColor3=Color3.fromRGB(190,200,215)
+quickCount.Font=Enum.Font.GothamBold; quickCount.TextSize=11; quickCount.TextXAlignment=Enum.TextXAlignment.Left; quickCount.ZIndex=21
+local quickAdd=button(quick,.04,54,.56,48,"+ WAYPOINT",Color3.fromRGB(40,145,110)); quickAdd.ZIndex=21; quickAdd.TextSize=11
+local quickUndo=button(quick,.64,54,.32,48,"UNDO",Color3.fromRGB(90,90,110)); quickUndo.ZIndex=21; quickUndo.TextSize=11
+local qDrag,qStart,qPos=false,nil,nil
+quickHead.InputBegan:Connect(function(input)
+    if input.UserInputType==Enum.UserInputType.Touch or input.UserInputType==Enum.UserInputType.MouseButton1 then qDrag=true; qStart=input.Position; qPos=quick.Position end
+end)
+UserInputService.InputChanged:Connect(function(input)
+    if qDrag and (input.UserInputType==Enum.UserInputType.Touch or input.UserInputType==Enum.UserInputType.MouseMovement) then
+        local d=input.Position-qStart; quick.Position=UDim2.new(qPos.X.Scale,qPos.X.Offset+d.X,qPos.Y.Scale,qPos.Y.Offset+d.Y)
+    end
+end)
+UserInputService.InputEnded:Connect(function(input)
+    if input.UserInputType==Enum.UserInputType.Touch or input.UserInputType==Enum.UserInputType.MouseButton1 then qDrag=false end
+end)
 local status=label(pages[1],.03,3,.94,28,"Waypoint siap digunakan",Color3.fromRGB(175,190,205))
 local countLabel=label(pages[1],.03,30,.94,26,"Waypoint: 0")
 local bPlay=button(pages[1],.03,62,.30,42,"PLAY",Color3.fromRGB(40,145,110))
@@ -99,6 +128,7 @@ local function refreshMarkers()
 end
 local function refreshCount()
     countLabel.Text="Waypoint: "..#WPs
+    quickCount.Text="Waypoint: "..#WPs
     refreshMarkers()
 end
 local function addWaypoint()
@@ -106,11 +136,16 @@ local function addWaypoint()
     nextId+=1; local pos=root.Position
     local record={Id=nextId,Pos=pos,Part=nil}; record.Part=makeMarker(pos,#WPs+1); table.insert(WPs,record); refreshCount(); status.Text="Waypoint "..#WPs.." ditambahkan"
 end
+quickAdd.MouseButton1Click:Connect(addWaypoint)
 local function removeWaypoint(index)
     local wp=WPs[index]; if not wp then return end
     if wp.Part then wp.Part:Destroy(); wp.Part=nil end
     table.remove(WPs,index); selected=math.clamp(selected,1,math.max(1,#WPs)); refreshCount()
 end
+quickUndo.MouseButton1Click:Connect(function()
+    if #WPs==0 then status.Text="Belum ada waypoint untuk di-undo"; return end
+    removeWaypoint(#WPs); status.Text="Waypoint terakhir dihapus"
+end)
 local function clearWaypoints()
     stopRoute()
     for _,wp in ipairs(WPs) do if wp.Part then wp.Part:Destroy(); wp.Part=nil end end
@@ -249,12 +284,17 @@ bPlay.MouseButton1Click:Connect(runRoute)
 bPause.MouseButton1Click:Connect(function() if Playing then Paused=not Paused; bPause.Text=Paused and "LANJUT" or "PAUSE"; status.Text=Paused and "Rute dijeda" or "Rute dilanjutkan" end end)
 bStop.MouseButton1Click:Connect(function() stopRoute(); bPause.Text="PAUSE"; status.Text="Rute dihentikan" end)
 
--- Delta multi-slot save/load
-local saveName=textbox(pages[4],.03,5,.94,38,"Nama slot save")
-local saveBtn=button(pages[4],.03,54,.45,40,"SAVE",Color3.fromRGB(20,150,155))
-local loadBtn=button(pages[4],.52,54,.45,40,"LOAD",Color3.fromRGB(190,145,35))
-local deleteBtn=button(pages[4],.03,104,.94,36,"HAPUS SLOT",Color3.fromRGB(185,55,60))
-local saveStatus=label(pages[4],.03,150,.94,70,"Save lokal Delta",Color3.fromRGB(175,190,205)); saveStatus.TextWrapped=true
+-- Named save/load with an inline selector (no separate preset-list page).
+local saveName=textbox(pages[4],.03,5,.94,36,"Nama rute / pilih save")
+local chooseSave=button(pages[4],.03,49,.94,32,"PILIH SAVE TERSIMPAN  v",Color3.fromRGB(75,85,105))
+local saveBtn=button(pages[4],.03,90,.45,38,"SAVE",Color3.fromRGB(20,150,155))
+local loadBtn=button(pages[4],.52,90,.45,38,"LOAD",Color3.fromRGB(190,145,35))
+local deleteBtn=button(pages[4],.03,136,.94,32,"HAPUS SAVE TERPILIH",Color3.fromRGB(185,55,60))
+local savedPicker=Instance.new("ScrollingFrame",pages[4]); savedPicker.Size=UDim2.new(.94,0,0,104); savedPicker.Position=UDim2.new(.03,0,0,174)
+savedPicker.BackgroundColor3=Color3.fromRGB(27,30,38); savedPicker.BorderSizePixel=0; savedPicker.ScrollBarThickness=4
+savedPicker.CanvasSize=UDim2.new(0,0,0,0); savedPicker.Visible=false
+Instance.new("UICorner",savedPicker).CornerRadius=UDim.new(0,6)
+local saveStatus=label(pages[4],.03,280,.94,18,"Save lokal Delta",Color3.fromRGB(175,190,205)); saveStatus.TextSize=10
 local function readSlots()
     if type(readfile)~="function" or type(isfile)~="function" then return nil,"Executor tidak mendukung readfile/isfile" end
     if not isfile(SAVE_FILE) then return {} end
@@ -267,26 +307,66 @@ local function writeSlots(slots)
     local ok,raw=pcall(function() return HttpService:JSONEncode({version=1,slots=slots}) end); if not ok then return false,"Encode gagal" end
     local ok2,err=pcall(writefile,SAVE_FILE,raw); return ok2,ok2 and nil or tostring(err)
 end
-local function slotName() local n=(saveName.Text or ""):match("^%s*(.-)%s*$"); if n=="" then return nil end; return n:sub(1,32) end
+local function slotName()
+    local n=(saveName.Text or ""):match("^%s*(.-)%s*$")
+    if n=="" then return nil end
+    n=n:gsub("[^%w%s_%-]","_"):sub(1,32)
+    return n
+end
+local function refreshSavedPicker()
+    for _,child in ipairs(savedPicker:GetChildren()) do if child:IsA("TextButton") or child:IsA("TextLabel") then child:Destroy() end end
+    local slots,err=readSlots()
+    if not slots then saveStatus.Text=err; return end
+    local names={}; for name,data in pairs(slots) do if type(name)=="string" and type(data)=="table" and type(data.waypoints)=="table" then table.insert(names,name) end end
+    table.sort(names)
+    if #names==0 then
+        local empty=Instance.new("TextLabel",savedPicker); empty.Size=UDim2.new(1,-8,0,30); empty.Position=UDim2.new(0,4,0,0)
+        empty.BackgroundTransparency=1; empty.Text="Belum ada save tersimpan"; empty.TextColor3=Color3.fromRGB(170,180,195); empty.Font=Enum.Font.Gotham; empty.TextSize=11; empty.ZIndex=5
+    else
+        for i,name in ipairs(names) do
+            local item=Instance.new("TextButton",savedPicker); item.Size=UDim2.new(1,-8,0,30); item.Position=UDim2.new(0,4,0,(i-1)*34)
+            item.BackgroundColor3=Color3.fromRGB(42,49,62); item.Text="  "..name; item.TextColor3=Color3.new(1,1,1)
+            item.Font=Enum.Font.GothamBold; item.TextSize=11; item.TextXAlignment=Enum.TextXAlignment.Left; item.ZIndex=5
+            Instance.new("UICorner",item).CornerRadius=UDim.new(0,5)
+            item.MouseButton1Click:Connect(function() saveName.Text=name; savedPicker.Visible=false; chooseSave.Text="PILIH SAVE TERSIMPAN  v"; saveStatus.Text="Dipilih: "..name end)
+        end
+    end
+    savedPicker.CanvasSize=UDim2.new(0,0,0,math.max(34,#names*34))
+end
+chooseSave.MouseButton1Click:Connect(function()
+    savedPicker.Visible=not savedPicker.Visible
+    if savedPicker.Visible then refreshSavedPicker(); chooseSave.Text="TUTUP PILIHAN SAVE  ^" else chooseSave.Text="PILIH SAVE TERSIMPAN  v" end
+end)
 saveBtn.MouseButton1Click:Connect(function()
-    local name=slotName(); if not name then saveStatus.Text="Isi nama slot"; return end; if #WPs==0 then saveStatus.Text="Belum ada waypoint"; return end
+    local name=slotName(); if not name then saveStatus.Text="Isi nama rute dulu"; return end
+    if #WPs==0 then saveStatus.Text="Belum ada waypoint"; return end
     local slots,err=readSlots(); if not slots then saveStatus.Text=err; return end
     local packed={}; for _,wp in ipairs(WPs) do table.insert(packed,{x=wp.Pos.X,y=wp.Pos.Y,z=wp.Pos.Z,name=wp.Name}) end
-    slots[name]={savedAt=os.time(),waypoints=packed}; local ok,e=writeSlots(slots); saveStatus.Text=ok and ("Tersimpan: "..name.." ("..#packed.." WP)") or (e or "Save gagal")
+    slots[name]={savedAt=os.time(),waypoints=packed}
+    local ok,e=writeSlots(slots); saveStatus.Text=ok and ("Tersimpan: "..name.." ("..#packed.." WP)") or (e or "Save gagal")
+    if ok then refreshSavedPicker() end
 end)
 loadBtn.MouseButton1Click:Connect(function()
-    local name=slotName(); if not name then saveStatus.Text="Isi nama slot"; return end
+    local name=slotName(); if not name then saveStatus.Text="Pilih atau isi nama save"; return end
     local slots,err=readSlots(); if not slots then saveStatus.Text=err; return end
-    local slot=slots[name]; if type(slot)~="table" or type(slot.waypoints)~="table" then saveStatus.Text="Slot tidak ditemukan"; return end
-    local restored={}; for _,v in ipairs(slot.waypoints) do if type(v)=="table" and type(v.x)=="number" and type(v.y)=="number" and type(v.z)=="number" then nextId+=1; table.insert(restored,{Id=nextId,Pos=Vector3.new(v.x,v.y,v.z),Name=type(v.name)=="string" and v.name or nil,Part=nil}) end end
-    if #restored==0 then saveStatus.Text="Data slot kosong/tidak valid"; return end
-    clearWaypoints(); WPs=restored; refreshMarkers(); refreshCount(); refreshList(); saveStatus.Text="Berhasil memuat "..#WPs.." waypoint dari "..name
+    local slot=slots[name]; if type(slot)~="table" or type(slot.waypoints)~="table" then saveStatus.Text="Save '"..name.."' tidak ditemukan"; return end
+    local restored={}
+    for _,v in ipairs(slot.waypoints) do
+        if type(v)=="table" and type(v.x)=="number" and type(v.y)=="number" and type(v.z)=="number" then
+            nextId+=1; table.insert(restored,{Id=nextId,Pos=Vector3.new(v.x,v.y,v.z),Name=type(v.name)=="string" and v.name or nil,Part=nil})
+        end
+    end
+    if #restored==0 then saveStatus.Text="Data save kosong/tidak valid"; return end
+    clearWaypoints(); WPs=restored; refreshMarkers(); refreshCount(); refreshList(); savedPicker.Visible=false
+    saveStatus.Text="Berhasil Load: "..name.." ("..#WPs.." WP)"; status.Text="Rute "..name.." berhasil dimuat"
 end)
 deleteBtn.MouseButton1Click:Connect(function()
-    local name=slotName(); if not name then saveStatus.Text="Isi nama slot"; return end
+    local name=slotName(); if not name then saveStatus.Text="Pilih save yang mau dihapus"; return end
     local slots,err=readSlots(); if not slots then saveStatus.Text=err; return end
-    if slots[name]==nil then saveStatus.Text="Slot tidak ditemukan"; return end
-    slots[name]=nil; local ok,e=writeSlots(slots); saveStatus.Text=ok and ("Slot "..name.." dihapus") or (e or "Gagal hapus")
+    if slots[name]==nil then saveStatus.Text="Save tidak ditemukan"; return end
+    slots[name]=nil; local ok,e=writeSlots(slots)
+    saveStatus.Text=ok and ("Save '"..name.."' dihapus") or (e or "Gagal hapus")
+    if ok then saveName.Text=""; refreshSavedPicker() end
 end)
 
 -- Navigation and minimize
@@ -299,4 +379,4 @@ minBtn.MouseButton1Click:Connect(function() minimized=not minimized; for _,p in 
 player.CharacterAdded:Connect(function() task.wait(.5); if FlyEnabled then setFly(false) end; if NoclipEnabled then setNoclip(false) end end)
 
 refreshCount(); refreshList()
-print("ZEYKUN WAYPOINT TP + FLY + NOCLIP V1 READY")
+print("ZEYKUN WAYPOINT TP + FLY + NOCLIP V1.1 READY")
