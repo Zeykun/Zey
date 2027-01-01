@@ -873,7 +873,6 @@ addWpBtn.MouseButton1Click:Connect(function()
 	wpNameInput.Text = ""
 	refreshWaypointList()
 end)
-```
 
 -- Status awal fitur penyimpanan
 if type(writefile) == "function" and type(readfile) == "function" and type(isfile) == "function" then
