@@ -131,4 +131,54 @@ jarakM.MouseButton1Click:Connect(function()
 end)
 jarakP.MouseButton1Click:Connect(function()
  Jarak=math.min(12,math.floor((Jarak+0.5)*10+0.5)/10)
- jarakL.Text="J
+ jarakL.Text="Jarak: "..string.format("%.1f",Jarak)
+end)
+tinggiM.MouseButton1Click:Connect(function()
+ Tinggi=math.max(-2,math.floor((Tinggi-0.2)*10+0.5)/10)
+ tinggiL.Text="Tinggi: "..string.format("%.1f",Tinggi)
+end)
+tinggiP.MouseButton1Click:Connect(function()
+ Tinggi=math.min(6,math.floor((Tinggi+0.2)*10+0.5)/10)
+ tinggiL.Text="Tinggi: "..string.format("%.1f",Tinggi)
+end)
+
+local warna={
+ {"Putih",Color3.fromRGB(255,255,255)},
+ {"Hitam",Color3.fromRGB(0,0,0)},
+ {"Merah",Color3.fromRGB(255,60,60)},
+ {"Kuning",Color3.fromRGB(255,215,60)},
+ {"Hijau",Color3.fromRGB(90,240,140)},
+ {"Biru",Color3.fromRGB(80,170,255)},
+ {"Pink",Color3.fromRGB(255,130,200)},
+ {"Ungu",Color3.fromRGB(180,110,255)},
+}
+
+label(isi,0.025,170,0.95,"Warna Text:")
+for i,w in ipairs(warna) do
+ local b=btn(isi,0.025+(i-1)*0.12,202,0.11,32,"",w[2])
+ b.MouseButton1Click:Connect(function() txt.TextColor3=w[2] end)
+end
+
+label(isi,0.025,242,0.95,"Warna Border:")
+for i,w in ipairs(warna) do
+ local b=btn(isi,0.025+(i-1)*0.12,274,0.11,32,"",w[2])
+ b.MouseButton1Click:Connect(function()
+  txt.TextStrokeColor3=w[2]
+  txt.TextStrokeTransparency=0
+ end)
+end
+
+local main=false
+btnPlay.MouseButton1Click:Connect(function()
+ if main then return end
+ main=true btnPlay.Text="MAIN..."
+ local mulai=tick()
+ for _,c in ipairs(Cue) do
+  local tunggu=c[1]-(tick()-mulai)
+  if tunggu>0 then task.wait(tunggu) end
+  txt.Text=c[2]
+ end
+ txt.Text="goodbye"
+ main=false btnPlay.Text="PLAY TEXT"
+end)
+print("CINEMATIC TEXT V2 SIAP")
