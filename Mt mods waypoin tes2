@@ -4,52 +4,27 @@ local cam=workspace.CurrentCamera
 local RS=game:GetService("RunService")
 for _,v in pairs(pg:GetChildren()) do if v.Name=="ZeykunText" then v:Destroy() end end
 if workspace:FindFirstChild("ZeykunTextPart") then workspace.ZeykunTextPart:Destroy() end
+pcall(function() RS:UnbindFromRenderStep("ZeykunText") end)
 
-local Jarak=3.5  -- jarak text di belakang karakter, kecilin kalo mau lebih ketutup badan
-local Tinggi=1.2 -- tinggi text dari tengah badan
-local Lebar=18   -- lebar text-nya
-local Warna=Color3.new(1,1,1)
+local Jarak=3.5
+local Tinggi=1.2
+local Lebar=18
 
--- {detik, text} sesuai video
 local Cue={
- {1.0,"when"},
- {1.6,"I'm"},
- {2.1,"back"},
- {2.6,"in"},
- {3.1,"Chica-"},
- {3.6,"Chicago,"},
- {4.7,"i"},
- {5.0,"i feel"},
- {5.4,"i feel it"},
- {7.3,"A-"},
- {7.7,"Ano-"},
- {8.2,"Another"},
- {8.8,"version"},
- {9.4,"of"},
- {9.9,"me,"},
- {10.5,"i"},
- {10.9,"i was"},
- {11.4,"i was in"},
- {11.9,"i was in it"},
- {13.1,"Oh,"},
- {13.6,"Oh, i"},
- {14.1,"Oh, i wave"},
- {14.6,"Oh, i wave goodbye"},
- {15.2,"to"},
- {15.6,"the"},
- {16.1,"end"},
- {16.7,"of"},
- {17.2,"be-"},
- {17.7,"beginning"},
- {18.9,"good-"},
- {19.4,"goodbye"},
- {20.5,"goodbye"},
- {23.0,""},
+ {1.0,"when"},{1.6,"I'm"},{2.1,"back"},{2.6,"in"},{3.1,"Chica-"},
+ {3.6,"Chicago,"},{4.7,"i"},{5.0,"i feel"},{5.4,"i feel it"},
+ {7.3,"A-"},{7.7,"Ano-"},{8.2,"Another"},{8.8,"version"},
+ {9.4,"of"},{9.9,"me,"},{10.5,"i"},{10.9,"i was"},
+ {11.4,"i was in"},{11.9,"i was in it"},{13.1,"Oh,"},
+ {13.6,"Oh, i"},{14.1,"Oh, i wave"},{14.6,"Oh, i wave goodbye"},
+ {15.2,"to"},{15.6,"the"},{16.1,"end"},{16.7,"of"},
+ {17.2,"be-"},{17.7,"beginning"},{18.9,"good-"},
+ {19.4,"goodbye"},{20.5,"goodbye"},{23.0,""},
 }
 
 local part=Instance.new("Part",workspace)
 part.Name="ZeykunTextPart"
-part.Size=Vector3.new(Lebar,6,0.1)
+part.Size=Vector3.new(Lebar,Lebar/3,0.1)
 part.Anchored=true part.CanCollide=false part.CanQuery=false
 part.Transparency=1
 
@@ -62,14 +37,13 @@ sg.LightInfluence=0
 local txt=Instance.new("TextLabel",sg)
 txt.Size=UDim2.new(1,0,1,0)
 txt.BackgroundTransparency=1
-txt.Text=""
-txt.TextColor3=Warna
+txt.Text="goodbye"
+txt.TextColor3=Color3.new(1,1,1)
 txt.Font=Enum.Font.Oswald
 txt.TextScaled=true
-txt.TextStrokeTransparency=0.7
+txt.TextStrokeTransparency=0
 txt.TextStrokeColor3=Color3.new(0,0,0)
 
--- INI KUNCINYA: tiap frame text dipindah ke belakang karakter dari arah kamera
 RS:BindToRenderStep("ZeykunText",Enum.RenderPriority.Camera.Value+1,function()
  local root=plr.Character and plr.Character:FindFirstChild("HumanoidRootPart")
  if not root then return end
@@ -83,24 +57,78 @@ end)
 
 local gui=Instance.new("ScreenGui",pg)
 gui.Name="ZeykunText" gui.ResetOnSpawn=false
-local btn=Instance.new("TextButton",gui)
-btn.Size=UDim2.new(0,130,0,40) btn.Position=UDim2.new(0,15,0,15)
-btn.BackgroundColor3=Color3.fromRGB(20,22,28) btn.Text="PLAY TEXT"
-btn.TextColor3=Color3.fromRGB(110,240,140) btn.Font=Enum.Font.GothamBold btn.TextSize=14
-btn.Active=true btn.Draggable=true
-Instance.new("UICorner",btn).CornerRadius=UDim.new(0,8)
 
-local main=false
-btn.MouseButton1Click:Connect(function()
- if main then return end
- main=true btn.Text="MAIN..."
- local mulai=tick()
- for _,c in ipairs(Cue) do
-  local tunggu=c[1]-(tick()-mulai)
-  if tunggu>0 then task.wait(tunggu) end
-  txt.Text=c[2]
- end
- txt.Text=""
- main=false btn.Text="PLAY TEXT"
+local frame=Instance.new("Frame",gui)
+frame.Size=UDim2.new(0,330,0,350) frame.Position=UDim2.new(0,15,0.5,-175)
+frame.BackgroundColor3=Color3.fromRGB(20,22,28) frame.Active=true frame.Draggable=true
+Instance.new("UICorner",frame).CornerRadius=UDim.new(0,10)
+
+local title=Instance.new("TextLabel",frame)
+title.Size=UDim2.new(1,-50,0,30) title.Position=UDim2.new(0,10,0,0)
+title.BackgroundTransparency=1 title.Text="CINEMATIC TEXT"
+title.TextColor3=Color3.fromRGB(110,240,140) title.Font=Enum.Font.GothamBold
+title.TextSize=14 title.TextXAlignment=Enum.TextXAlignment.Left
+
+local btnMin=Instance.new("TextButton",frame)
+btnMin.Size=UDim2.new(0,40,0,26) btnMin.Position=UDim2.new(1,-48,0,2)
+btnMin.BackgroundColor3=Color3.fromRGB(58,66,84) btnMin.Text="-"
+btnMin.TextColor3=Color3.new(1,1,1) btnMin.Font=Enum.Font.GothamBold btnMin.TextSize=16
+Instance.new("UICorner",btnMin).CornerRadius=UDim.new(0,6)
+
+local isi=Instance.new("Frame",frame)
+isi.Size=UDim2.new(1,0,1,-30) isi.Position=UDim2.new(0,0,0,30)
+isi.BackgroundTransparency=1
+
+local mini=false
+btnMin.MouseButton1Click:Connect(function()
+ mini=not mini
+ isi.Visible=not mini
+ frame.Size=mini and UDim2.new(0,190,0,30) or UDim2.new(0,330,0,350)
+ btnMin.Text=mini and "+" or "-"
 end)
-print("CINEMATIC TEXT SIAP")
+
+local function btn(parent,x,y,w,h,teks,col)
+ local b=Instance.new("TextButton",parent)
+ b.Size=UDim2.new(w,0,0,h) b.Position=UDim2.new(x,0,0,y)
+ b.BackgroundColor3=col b.Text=teks b.TextColor3=Color3.new(1,1,1)
+ b.Font=Enum.Font.GothamBold b.TextSize=13
+ Instance.new("UICorner",b).CornerRadius=UDim.new(0,6)
+ return b
+end
+local function label(parent,x,y,w,teks)
+ local l=Instance.new("TextLabel",parent)
+ l.Size=UDim2.new(w,0,0,32) l.Position=UDim2.new(x,0,0,y)
+ l.BackgroundTransparency=1 l.Text=teks l.TextColor3=Color3.new(1,1,1)
+ l.Font=Enum.Font.GothamBold l.TextSize=12
+ l.TextXAlignment=Enum.TextXAlignment.Left
+ return l
+end
+
+local btnPlay=btn(isi,0.025,4,0.95,42,"PLAY TEXT",Color3.fromRGB(40,145,110))
+btnPlay.TextSize=15
+
+local function baris(y,teks)
+ local l=label(isi,0.025,y,0.42,teks)
+ local m=btn(isi,0.46,y,0.24,32,"-",Color3.fromRGB(58,66,84))
+ local p=btn(isi,0.715,y,0.26,32,"+",Color3.fromRGB(58,66,84))
+ m.TextSize=18 p.TextSize=18
+ return l,m,p
+end
+
+local ukuranL,ukuranM,ukuranP=baris(54,"Ukuran: 18")
+local jarakL,jarakM,jarakP=baris(92,"Jarak: 3.5")
+local tinggiL,tinggiM,tinggiP=baris(130,"Tinggi: 1.2")
+
+local function updUkuran()
+ part.Size=Vector3.new(Lebar,Lebar/3,0.1)
+ ukuranL.Text="Ukuran: "..Lebar
+end
+ukuranM.MouseButton1Click:Connect(function() Lebar=math.max(6,Lebar-1) updUkuran() end)
+ukuranP.MouseButton1Click:Connect(function() Lebar=math.min(40,Lebar+1) updUkuran() end)
+jarakM.MouseButton1Click:Connect(function()
+ Jarak=math.max(1,math.floor((Jarak-0.5)*10+0.5)/10)
+ jarakL.Text="Jarak: "..string.format("%.1f",Jarak)
+end)
+jarakP.MouseButton1Click:Connect(function()
+ Jarak=math.min(12,math.floor((Jarak+0.5)*10+0.5)/10)
+ jarakL.Text="J
