@@ -1,884 +1,302 @@
--- QA Anti-Cheat Tester (Speed 1000, Auto wp1/wp2, Clear All, & TP/Fly per Baris)
--- Tempatkan sebagai LocalScript di StarterPlayer -> StarterPlayerScripts atau StarterGui
+-- ZEYKUN WAYPOINT TP + FLY + NOCLIP V1
+-- Fondasi waypoint: ZeykunWP V26 (record Pos/Mode/Part, marker lifecycle, refresh)
+-- Sistem gerak Run/Loncat diganti TP/Fly. Save slot lokal Delta.
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 local HttpService = game:GetService("HttpService")
-
--- Penyimpanan lokal Delta (satu file berisi banyak slot)
-local SAVE_FILE = "QATester_Waypoint_Saves.json"
-
 local player = Players.LocalPlayer
-local playerGui = player:WaitForChild("PlayerGui", 10)
+local pg = player:WaitForChild("PlayerGui")
 
-local existing = playerGui:FindFirstChild("QATesterMainGUI")
-if existing then existing:Destroy() end
-
--- State Sistem
-local flyNoclipActive = false
-local flySpeed = 60
-local loopDelay = 1.5
-local isAutoFlying = false
-local isLooping = false
-local loopMode = "TP" -- "TP" atau "FLY"
-local wpCounter = 0 -- Penghitung urutan wp1, wp2, wp3...
-local waypoints = {}
-local waypointMarkers = {}
-
-local function getCharacterParts()
-	local char = player.Character
-	if not char then return nil, nil, nil end
-	return char, char:FindFirstChildOfClass("Humanoid"), char:FindFirstChild("HumanoidRootPart")
+for _, name in ipairs({"ZeykunWP","ZeykunJalur"}) do
+    local old = pg:FindFirstChild(name)
+    if old then old:Destroy() end
 end
 
--- ==========================================
--- 1. BUAT GUI
--- ==========================================
-local screenGui = Instance.new("ScreenGui")
-screenGui.Name = "QATesterMainGUI"
-screenGui.ResetOnSpawn = false
-screenGui.IgnoreGuiInset = true
-screenGui.DisplayOrder = 999
-screenGui.Parent = playerGui
+local SAVE_FILE = "Zeykun_TP_Fly_Waypoints.json"
+local WPs = {} -- Each waypoint owns Pos, Part, and stable Id.
+local nextId = 0
+local Playing, Paused, Loop = false, false, false
+local FlyEnabled, NoclipEnabled = false, false
+local FlySpeed, LoopDelay, Mode = 60, 1, "TP"
+local HideMarkers = false
+local selected = 1
+local bodyVelocity, bodyGyro, flyConnection, noclipConnection
+local savedWalkSpeed = 16
+local touchMove = {Forward=false, Back=false, Left=false, Right=false, Up=false, Down=false}
+local collisionCache = {}
 
-local reopenBtn = Instance.new("TextButton")
-reopenBtn.Name = "ReopenBtn"
-reopenBtn.Size = UDim2.new(0, 90, 0, 32)
-reopenBtn.Position = UDim2.new(0, 15, 0, 70)
-reopenBtn.BackgroundColor3 = Color3.fromRGB(32, 35, 44)
-reopenBtn.Text = "Buka QA"
-reopenBtn.TextColor3 = Color3.fromRGB(100, 220, 255)
-reopenBtn.Font = Enum.Font.GothamBold
-reopenBtn.TextSize = 12
-reopenBtn.Visible = false
-reopenBtn.Parent = screenGui
-Instance.new("UICorner", reopenBtn).CornerRadius = UDim.new(0, 8)
+local function characterParts()
+    local char = player.Character
+    if not char then return end
+    return char, char:FindFirstChildOfClass("Humanoid"), char:FindFirstChild("HumanoidRootPart")
+end
+local function stopRoute()
+    Playing, Paused = false, false
+end
 
-local mainFrame = Instance.new("Frame")
-mainFrame.Name = "MainFrame"
-mainFrame.Size = UDim2.new(0, 295, 0, 475)
-mainFrame.Position = UDim2.new(0, 20, 0, 75)
-mainFrame.BackgroundColor3 = Color3.fromRGB(24, 26, 32)
-mainFrame.BorderSizePixel = 0
-mainFrame.Parent = screenGui
+-- UI helpers
+local gui = Instance.new("ScreenGui")
+gui.Name = "ZeykunWP"; gui.ResetOnSpawn = false; gui.IgnoreGuiInset = true; gui.DisplayOrder = 999; gui.Parent = pg
+local frame = Instance.new("Frame", gui)
+frame.Size = UDim2.new(0,390,0,360); frame.Position = UDim2.new(.5,-195,.5,-180)
+frame.BackgroundColor3 = Color3.fromRGB(20,22,28); frame.Active = true
+Instance.new("UICorner",frame).CornerRadius = UDim.new(0,10)
+local stroke = Instance.new("UIStroke",frame); stroke.Color = Color3.fromRGB(65,75,95); stroke.Thickness = 1.2
+local title = Instance.new("TextLabel",frame)
+title.Size=UDim2.new(1,-58,0,30); title.Position=UDim2.new(0,10,0,0); title.BackgroundTransparency=1
+title.Text="ZEYKUN WAYPOINT | TP + FLY"; title.TextColor3=Color3.fromRGB(110,240,170); title.Font=Enum.Font.GothamBold; title.TextSize=13; title.TextXAlignment=Enum.TextXAlignment.Left
+local minBtn=Instance.new("TextButton",frame); minBtn.Size=UDim2.new(0,40,0,26); minBtn.Position=UDim2.new(1,-48,0,2); minBtn.Text="-"; minBtn.Font=Enum.Font.GothamBold; minBtn.TextSize=16; minBtn.TextColor3=Color3.new(1,1,1); minBtn.BackgroundColor3=Color3.fromRGB(58,66,84); Instance.new("UICorner",minBtn).CornerRadius=UDim.new(0,6)
+local function button(parent,x,y,w,h,txt,color)
+    local b=Instance.new("TextButton",parent); b.Size=UDim2.new(w,0,0,h); b.Position=UDim2.new(x,0,0,y); b.Text=txt; b.Font=Enum.Font.GothamBold; b.TextSize=12; b.TextColor3=Color3.new(1,1,1); b.BackgroundColor3=color; Instance.new("UICorner",b).CornerRadius=UDim.new(0,6); return b
+end
+local function label(parent,x,y,w,h,txt,color)
+    local l=Instance.new("TextLabel",parent); l.Size=UDim2.new(w,0,0,h); l.Position=UDim2.new(x,0,0,y); l.BackgroundTransparency=1; l.Text=txt; l.TextColor3=color or Color3.new(1,1,1); l.Font=Enum.Font.GothamBold; l.TextSize=12; l.TextXAlignment=Enum.TextXAlignment.Left; l.TextTruncate=Enum.TextTruncate.AtEnd; return l
+end
+local function textbox(parent,x,y,w,h,placeholder)
+    local t=Instance.new("TextBox",parent); t.Size=UDim2.new(w,0,0,h); t.Position=UDim2.new(x,0,0,y); t.BackgroundColor3=Color3.fromRGB(35,40,52); t.Text=""; t.PlaceholderText=placeholder; t.PlaceholderColor3=Color3.fromRGB(150,155,170); t.TextColor3=Color3.new(1,1,1); t.Font=Enum.Font.GothamBold; t.TextSize=13; t.ClearTextOnFocus=false; Instance.new("UICorner",t).CornerRadius=UDim.new(0,6); return t
+end
+local pages={}
+for i=1,4 do local p=Instance.new("Frame",frame); p.Size=UDim2.new(1,0,1,-30); p.Position=UDim2.new(0,0,0,30); p.BackgroundTransparency=1; p.Visible=(i==1); pages[i]=p end
+local function openPage(n) for i,p in ipairs(pages) do p.Visible=(i==n) end end
+local status=label(pages[1],.03,3,.94,28,"Waypoint siap digunakan",Color3.fromRGB(175,190,205))
+local countLabel=label(pages[1],.03,30,.94,26,"Waypoint: 0")
+local bPlay=button(pages[1],.03,62,.30,42,"PLAY",Color3.fromRGB(40,145,110))
+local bPause=button(pages[1],.35,62,.30,42,"PAUSE",Color3.fromRGB(190,145,35))
+local bStop=button(pages[1],.67,62,.30,42,"STOP",Color3.fromRGB(185,55,60))
+local bWp=button(pages[1],.03,116,.94,42,"MENU WAYPOINT  >",Color3.fromRGB(45,125,210))
+local bMove=button(pages[1],.03,166,.94,42,"PENGATURAN GERAK  >",Color3.fromRGB(125,65,195))
+local bSave=button(pages[1],.03,216,.94,42,"SAVE / LOAD  >",Color3.fromRGB(20,150,155))
+local bFlyToggle=button(pages[1],.03,270,.45,38,"FLY: OFF",Color3.fromRGB(175,55,65))
+local bNoclip=button(pages[1],.52,270,.45,38,"NOCLIP: OFF",Color3.fromRGB(175,55,65))
 
-Instance.new("UICorner", mainFrame).CornerRadius = UDim.new(0, 10)
-local stroke = Instance.new("UIStroke")
-stroke.Color = Color3.fromRGB(60, 65, 80)
-stroke.Thickness = 1.5
-stroke.Parent = mainFrame
-
--- Header
-local header = Instance.new("Frame")
-header.Size = UDim2.new(1, 0, 0, 36)
-header.BackgroundColor3 = Color3.fromRGB(32, 35, 44)
-header.BorderSizePixel = 0
-header.Parent = mainFrame
-Instance.new("UICorner", header).CornerRadius = UDim.new(0, 10)
-
-local titleLabel = Instance.new("TextLabel")
-titleLabel.Size = UDim2.new(1, -75, 1, 0)
-titleLabel.Position = UDim2.new(0, 12, 0, 0)
-titleLabel.BackgroundTransparency = 1
-titleLabel.Text = "QA Tester: Fly & Waypoint"
-titleLabel.TextColor3 = Color3.fromRGB(240, 245, 255)
-titleLabel.Font = Enum.Font.GothamBold
-titleLabel.TextSize = 13
-titleLabel.TextXAlignment = Enum.TextXAlignment.Left
-titleLabel.Parent = header
-
--- Drag System
-local dragging, dragInput, dragStart, startPos
-header.InputBegan:Connect(function(input)
-	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-		dragging = true
-		dragStart = input.Position
-		startPos = mainFrame.Position
-		input.Changed:Connect(function()
-			if input.UserInputState == Enum.UserInputState.End then
-				dragging = false
-			end
-		end)
-	end
-end)
-header.InputChanged:Connect(function(input)
-	if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
-		dragInput = input
-	end
+-- Drag support for touch and mouse
+local drag, dragStart, startPos
+frame.InputBegan:Connect(function(input)
+    if input.UserInputType==Enum.UserInputType.MouseButton1 or input.UserInputType==Enum.UserInputType.Touch then drag=true; dragStart=input.Position; startPos=frame.Position end
 end)
 UserInputService.InputChanged:Connect(function(input)
-	if input == dragInput and dragging then
-		local delta = input.Position - dragStart
-		mainFrame.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
-	end
+    if drag and (input.UserInputType==Enum.UserInputType.MouseMovement or input.UserInputType==Enum.UserInputType.Touch) then
+        local d=input.Position-dragStart; frame.Position=UDim2.new(startPos.X.Scale,startPos.X.Offset+d.X,startPos.Y.Scale,startPos.Y.Offset+d.Y)
+    end
 end)
+UserInputService.InputEnded:Connect(function(input) if input.UserInputType==Enum.UserInputType.MouseButton1 or input.UserInputType==Enum.UserInputType.Touch then drag=false end end)
 
-local minBtn = Instance.new("TextButton")
-minBtn.Size = UDim2.new(0, 26, 0, 24)
-minBtn.Position = UDim2.new(1, -62, 0.5, -12)
-minBtn.BackgroundColor3 = Color3.fromRGB(50, 55, 70)
-minBtn.Text = "-"
-minBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-minBtn.Font = Enum.Font.GothamBold
-minBtn.TextSize = 15
-minBtn.Parent = header
-Instance.new("UICorner", minBtn).CornerRadius = UDim.new(0, 6)
-
-local closeBtn = Instance.new("TextButton")
-closeBtn.Size = UDim2.new(0, 26, 0, 24)
-closeBtn.Position = UDim2.new(1, -32, 0.5, -12)
-closeBtn.BackgroundColor3 = Color3.fromRGB(185, 55, 65)
-closeBtn.Text = "X"
-closeBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-closeBtn.Font = Enum.Font.GothamBold
-closeBtn.TextSize = 13
-closeBtn.Parent = header
-Instance.new("UICorner", closeBtn).CornerRadius = UDim.new(0, 6)
-
-local contentFrame = Instance.new("Frame")
-contentFrame.Size = UDim2.new(1, -20, 1, -44)
-contentFrame.Position = UDim2.new(0, 10, 0, 40)
-contentFrame.BackgroundTransparency = 1
-contentFrame.Parent = mainFrame
-
-local isMinimized = false
-minBtn.MouseButton1Click:Connect(function()
-	isMinimized = not isMinimized
-	contentFrame.Visible = not isMinimized
-	mainFrame.Size = isMinimized and UDim2.new(0, 295, 0, 36) or UDim2.new(0, 295, 0, 475)
-	minBtn.Text = isMinimized and "+" or "-"
-end)
-
--- ==========================================
--- 2. KONTROL FLY + NOCLIP & KECEPATAN (MAX 1000)
--- ==========================================
-local flyToggleBtn = Instance.new("TextButton")
-flyToggleBtn.Size = UDim2.new(1, 0, 0, 34)
-flyToggleBtn.Position = UDim2.new(0, 0, 0, 2)
-flyToggleBtn.BackgroundColor3 = Color3.fromRGB(180, 55, 65)
-flyToggleBtn.Text = "Fly + Noclip : OFF"
-flyToggleBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-flyToggleBtn.Font = Enum.Font.GothamBold
-flyToggleBtn.TextSize = 13
-flyToggleBtn.Parent = contentFrame
-Instance.new("UICorner", flyToggleBtn).CornerRadius = UDim.new(0, 8)
-
-local speedFrame = Instance.new("Frame")
-speedFrame.Size = UDim2.new(1, 0, 0, 30)
-speedFrame.Position = UDim2.new(0, 0, 0, 42)
-speedFrame.BackgroundColor3 = Color3.fromRGB(32, 35, 44)
-speedFrame.Parent = contentFrame
-Instance.new("UICorner", speedFrame).CornerRadius = UDim.new(0, 8)
-
-local speedLabel = Instance.new("TextLabel")
-speedLabel.Size = UDim2.new(0.60, 0, 1, 0)
-speedLabel.Position = UDim2.new(0, 10, 0, 0)
-speedLabel.BackgroundTransparency = 1
-speedLabel.Text = "Fly Speed (16-1000):"
-speedLabel.TextColor3 = Color3.fromRGB(200, 205, 220)
-speedLabel.Font = Enum.Font.Gotham
-speedLabel.TextSize = 12
-speedLabel.TextXAlignment = Enum.TextXAlignment.Left
-speedLabel.Parent = speedFrame
-
-local speedBox = Instance.new("TextBox")
-speedBox.Size = UDim2.new(0.32, 0, 0, 22)
-speedBox.Position = UDim2.new(0.64, 0, 0.5, -11)
-speedBox.BackgroundColor3 = Color3.fromRGB(20, 22, 28)
-speedBox.Text = tostring(flySpeed)
-speedBox.TextColor3 = Color3.fromRGB(100, 220, 255)
-speedBox.Font = Enum.Font.GothamBold
-speedBox.TextSize = 12
-speedBox.ClearTextOnFocus = false
-speedBox.Parent = speedFrame
-Instance.new("UICorner", speedBox).CornerRadius = UDim.new(0, 6)
-
-speedBox.FocusLost:Connect(function()
-	local val = tonumber(speedBox.Text)
-	if val then flySpeed = math.clamp(val, 16, 1000) end
-	speedBox.Text = tostring(flySpeed)
-end)
-
--- ==========================================
--- 3. KONTROL WAYPOINT, CLEAR ALL, DELAY, & LOOP
--- ==========================================
-local wpNameInput = Instance.new("TextBox")
-wpNameInput.Size = UDim2.new(0.62, 0, 0, 30)
-wpNameInput.Position = UDim2.new(0, 0, 0, 80)
-wpNameInput.BackgroundColor3 = Color3.fromRGB(32, 35, 44)
-wpNameInput.PlaceholderText = "Nama (kosong = wp1..)"
-wpNameInput.Text = ""
-wpNameInput.TextColor3 = Color3.fromRGB(255, 255, 255)
-wpNameInput.Font = Enum.Font.Gotham
-wpNameInput.TextSize = 12
-wpNameInput.Parent = contentFrame
-Instance.new("UICorner", wpNameInput).CornerRadius = UDim.new(0, 6)
-
-local addWpBtn = Instance.new("TextButton")
-addWpBtn.Size = UDim2.new(0.35, 0, 0, 30)
-addWpBtn.Position = UDim2.new(0.65, 0, 0, 80)
-addWpBtn.BackgroundColor3 = Color3.fromRGB(45, 135, 220)
-addWpBtn.Text = "+ Pasang"
-addWpBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-addWpBtn.Font = Enum.Font.GothamBold
-addWpBtn.TextSize = 12
-addWpBtn.Parent = contentFrame
-Instance.new("UICorner", addWpBtn).CornerRadius = UDim.new(0, 6)
-
-local loopFrame = Instance.new("Frame")
-loopFrame.Size = UDim2.new(1, 0, 0, 68)
-loopFrame.Position = UDim2.new(0, 0, 0, 116)
-loopFrame.BackgroundColor3 = Color3.fromRGB(32, 35, 44)
-loopFrame.Parent = contentFrame
-Instance.new("UICorner", loopFrame).CornerRadius = UDim.new(0, 8)
-
-local delayLabel = Instance.new("TextLabel")
-delayLabel.Size = UDim2.new(0.45, 0, 0, 28)
-delayLabel.Position = UDim2.new(0, 8, 0, 3)
-delayLabel.BackgroundTransparency = 1
-delayLabel.Text = "Delay (detik):"
-delayLabel.TextColor3 = Color3.fromRGB(200, 205, 220)
-delayLabel.Font = Enum.Font.Gotham
-delayLabel.TextSize = 12
-delayLabel.TextXAlignment = Enum.TextXAlignment.Left
-delayLabel.Parent = loopFrame
-
-local delayBox = Instance.new("TextBox")
-delayBox.Size = UDim2.new(0.22, 0, 0, 22)
-delayBox.Position = UDim2.new(0.42, 0, 0, 6)
-delayBox.BackgroundColor3 = Color3.fromRGB(20, 22, 28)
-delayBox.Text = tostring(loopDelay)
-delayBox.TextColor3 = Color3.fromRGB(255, 210, 90)
-delayBox.Font = Enum.Font.GothamBold
-delayBox.TextSize = 12
-delayBox.ClearTextOnFocus = false
-delayBox.Parent = loopFrame
-Instance.new("UICorner", delayBox).CornerRadius = UDim.new(0, 5)
-
-delayBox.FocusLost:Connect(function()
-	local val = tonumber(delayBox.Text)
-	if val then loopDelay = math.clamp(val, 0.1, 60) end
-	delayBox.Text = tostring(loopDelay)
-end)
-
-local modeSwitchBtn = Instance.new("TextButton")
-modeSwitchBtn.Size = UDim2.new(0.3, 0, 0, 22)
-modeSwitchBtn.Position = UDim2.new(0.67, 0, 0, 6)
-modeSwitchBtn.BackgroundColor3 = Color3.fromRGB(60, 150, 90)
-modeSwitchBtn.Text = "Mode: TP"
-modeSwitchBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-modeSwitchBtn.Font = Enum.Font.GothamBold
-modeSwitchBtn.TextSize = 11
-modeSwitchBtn.Parent = loopFrame
-Instance.new("UICorner", modeSwitchBtn).CornerRadius = UDim.new(0, 5)
-
-modeSwitchBtn.MouseButton1Click:Connect(function()
-	if loopMode == "TP" then
-		loopMode = "FLY"
-		modeSwitchBtn.Text = "Mode: FLY"
-		modeSwitchBtn.BackgroundColor3 = Color3.fromRGB(45, 130, 210)
-	else
-		loopMode = "TP"
-		modeSwitchBtn.Text = "Mode: TP"
-		modeSwitchBtn.BackgroundColor3 = Color3.fromRGB(60, 150, 90)
-	end
-end)
-
-local startLoopBtn = Instance.new("TextButton")
-startLoopBtn.Size = UDim2.new(1, -16, 0, 28)
-startLoopBtn.Position = UDim2.new(0, 8, 0, 34)
-startLoopBtn.BackgroundColor3 = Color3.fromRGB(70, 80, 105)
-startLoopBtn.Text = "Mulai Auto Loop Waypoint"
-startLoopBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-startLoopBtn.Font = Enum.Font.GothamBold
-startLoopBtn.TextSize = 12
-startLoopBtn.Parent = loopFrame
-Instance.new("UICorner", startLoopBtn).CornerRadius = UDim.new(0, 6)
-
--- ==========================================
--- 3B. MENU SAVE / LOAD WAYPOINT (DELTA)
--- ==========================================
-local saveSlotBox = Instance.new("TextBox")
-saveSlotBox.Size = UDim2.new(0.62, 0, 0, 28)
-saveSlotBox.Position = UDim2.new(0, 0, 0, 190)
-saveSlotBox.BackgroundColor3 = Color3.fromRGB(32, 35, 44)
-saveSlotBox.PlaceholderText = "Nama slot (contoh: Rumah)"
-saveSlotBox.Text = "Slot 1"
-saveSlotBox.TextColor3 = Color3.fromRGB(255, 255, 255)
-saveSlotBox.Font = Enum.Font.Gotham
-saveSlotBox.TextSize = 12
-saveSlotBox.ClearTextOnFocus = false
-saveSlotBox.Parent = contentFrame
-Instance.new("UICorner", saveSlotBox).CornerRadius = UDim.new(0, 6)
-
-local saveBtn = Instance.new("TextButton")
-saveBtn.Size = UDim2.new(0.35, 0, 0, 28)
-saveBtn.Position = UDim2.new(0.65, 0, 0, 190)
-saveBtn.BackgroundColor3 = Color3.fromRGB(45, 135, 100)
-saveBtn.Text = "Save"
-saveBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-saveBtn.Font = Enum.Font.GothamBold
-saveBtn.TextSize = 12
-saveBtn.Parent = contentFrame
-Instance.new("UICorner", saveBtn).CornerRadius = UDim.new(0, 6)
-
-local loadBtn = Instance.new("TextButton")
-loadBtn.Size = UDim2.new(0.48, 0, 0, 25)
-loadBtn.Position = UDim2.new(0, 0, 0, 224)
-loadBtn.BackgroundColor3 = Color3.fromRGB(45, 110, 175)
-loadBtn.Text = "Load Slot"
-loadBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-loadBtn.Font = Enum.Font.GothamBold
-loadBtn.TextSize = 11
-loadBtn.Parent = contentFrame
-Instance.new("UICorner", loadBtn).CornerRadius = UDim.new(0, 5)
-
-local deleteSaveBtn = Instance.new("TextButton")
-deleteSaveBtn.Size = UDim2.new(0.48, 0, 0, 25)
-deleteSaveBtn.Position = UDim2.new(0.52, 0, 0, 224)
-deleteSaveBtn.BackgroundColor3 = Color3.fromRGB(150, 55, 62)
-deleteSaveBtn.Text = "Hapus Slot"
-deleteSaveBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-deleteSaveBtn.Font = Enum.Font.GothamBold
-deleteSaveBtn.TextSize = 11
-deleteSaveBtn.Parent = contentFrame
-Instance.new("UICorner", deleteSaveBtn).CornerRadius = UDim.new(0, 5)
-
-local saveStatus = Instance.new("TextLabel")
-saveStatus.Size = UDim2.new(1, 0, 0, 16)
-saveStatus.Position = UDim2.new(0, 0, 0, 251)
-saveStatus.BackgroundTransparency = 1
-saveStatus.Text = "Save lokal Delta siap digunakan."
-saveStatus.TextColor3 = Color3.fromRGB(155, 190, 175)
-saveStatus.Font = Enum.Font.Gotham
-saveStatus.TextSize = 10
-saveStatus.TextXAlignment = Enum.TextXAlignment.Left
-saveStatus.TextTruncate = Enum.TextTruncate.AtEnd
-saveStatus.Parent = contentFrame
-
--- Header Daftar Waypoint + Tombol Hapus Semua
-local listHeaderBar = Instance.new("Frame")
-listHeaderBar.Size = UDim2.new(1, 0, 0, 24)
-listHeaderBar.Position = UDim2.new(0, 0, 0, 270)
-listHeaderBar.BackgroundTransparency = 1
-listHeaderBar.Parent = contentFrame
-
-local listTitle = Instance.new("TextLabel")
-listTitle.Size = UDim2.new(0.55, 0, 1, 0)
-listTitle.BackgroundTransparency = 1
-listTitle.Text = "Daftar Waypoint (0)"
-listTitle.TextColor3 = Color3.fromRGB(200, 205, 220)
-listTitle.Font = Enum.Font.GothamBold
-listTitle.TextSize = 12
-listTitle.TextXAlignment = Enum.TextXAlignment.Left
-listTitle.Parent = listHeaderBar
-
-local clearAllBtn = Instance.new("TextButton")
-clearAllBtn.Size = UDim2.new(0.40, 0, 0, 22)
-clearAllBtn.Position = UDim2.new(0.60, 0, 0.5, -11)
-clearAllBtn.BackgroundColor3 = Color3.fromRGB(165, 50, 58)
-clearAllBtn.Text = "Hapus Semua"
-clearAllBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-clearAllBtn.Font = Enum.Font.GothamBold
-clearAllBtn.TextSize = 11
-clearAllBtn.Parent = listHeaderBar
-Instance.new("UICorner", clearAllBtn).CornerRadius = UDim.new(0, 5)
-
--- Daftar Waypoint
-local wpScroll = Instance.new("ScrollingFrame")
-wpScroll.Size = UDim2.new(1, 0, 0, 125)
-wpScroll.Position = UDim2.new(0, 0, 0, 298)
-wpScroll.BackgroundColor3 = Color3.fromRGB(18, 20, 25)
-wpScroll.BorderSizePixel = 0
-wpScroll.ScrollBarThickness = 5
-wpScroll.CanvasSize = UDim2.new(0, 0, 0, 0)
-wpScroll.Parent = contentFrame
-Instance.new("UICorner", wpScroll).CornerRadius = UDim.new(0, 8)
-
-local listLayout = Instance.new("UIListLayout")
-listLayout.Padding = UDim.new(0, 6)
-listLayout.SortOrder = Enum.SortOrder.LayoutOrder
-listLayout.Parent = wpScroll
-
-local listPadding = Instance.new("UIPadding")
-listPadding.PaddingTop = UDim.new(0, 6)
-listPadding.PaddingBottom = UDim.new(0, 6)
-listPadding.PaddingLeft = UDim.new(0, 6)
-listPadding.PaddingRight = UDim.new(0, 8)
-listPadding.Parent = wpScroll
-
-listLayout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
-	wpScroll.CanvasSize = UDim2.new(0, 0, 0, listLayout.AbsoluteContentSize.Y + 12)
-end)
-
--- ==========================================
--- 4. LOGIKA FLY + NOCLIP & AUTO-FLY PRESISI
--- ==========================================
-local bodyGyro, bodyVel
-
-local function setFlyNoclip(state)
-	flyNoclipActive = state
-	local char, hum, root = getCharacterParts()
-	
-	if bodyGyro then bodyGyro:Destroy() bodyGyro = nil end
-	if bodyVel then bodyVel:Destroy() bodyVel = nil end
-	
-	if flyNoclipActive then
-		flyToggleBtn.Text = "Fly + Noclip : ON"
-		flyToggleBtn.BackgroundColor3 = Color3.fromRGB(46, 170, 95)
-		
-		if root and hum then
-			hum.PlatformStand = true
-			
-			bodyGyro = Instance.new("BodyGyro")
-			bodyGyro.P = 9e4
-			bodyGyro.MaxTorque = Vector3.new(9e9, 9e9, 9e9)
-			bodyGyro.CFrame = root.CFrame
-			bodyGyro.Parent = root
-			
-			bodyVel = Instance.new("BodyVelocity")
-			bodyVel.Velocity = Vector3.zero
-			bodyVel.MaxForce = Vector3.new(9e9, 9e9, 9e9)
-			bodyVel.Parent = root
-		end
-	else
-		isAutoFlying = false
-		flyToggleBtn.Text = "Fly + Noclip : OFF"
-		flyToggleBtn.BackgroundColor3 = Color3.fromRGB(180, 55, 65)
-		
-		if hum then hum.PlatformStand = false end
-		
-		if char then
-			for _, part in ipairs(char:GetDescendants()) do
-				if part:IsA("BasePart") and part.Name ~= "HumanoidRootPart" then
-					part.CanCollide = true
-				end
-			end
-		end
-	end
+-- Proven waypoint pattern: marker reference lives inside its waypoint record.
+local function makeMarker(pos,number)
+    local part=Instance.new("Part"); part.Name="ZeykunWaypointMarker"; part.Size=Vector3.new(1.5,1.5,1.5); part.Shape=Enum.PartType.Ball; part.Anchored=true; part.CanCollide=false; part.Material=Enum.Material.Neon; part.Color=Color3.fromRGB(80,160,255); part.Position=pos; part.Transparency=HideMarkers and 1 or 0; part.Parent=workspace
+    local bb=Instance.new("BillboardGui",part); bb.Size=UDim2.new(0,90,0,28); bb.StudsOffset=Vector3.new(0,2,0); bb.AlwaysOnTop=true; bb.MaxDistance=250; bb.Enabled=not HideMarkers
+    local txt=Instance.new("TextLabel",bb); txt.Size=UDim2.new(1,0,1,0); txt.BackgroundTransparency=1; txt.Text=tostring(number); txt.TextColor3=Color3.new(1,1,1); txt.TextStrokeTransparency=0; txt.Font=Enum.Font.GothamBold; txt.TextSize=14
+    return part
+end
+local function refreshMarkers()
+    for i,wp in ipairs(WPs) do
+        if not wp.Part or not wp.Part.Parent then wp.Part=makeMarker(wp.Pos,i) end
+        wp.Part.Position=wp.Pos; wp.Part.Transparency=HideMarkers and 1 or 0
+        local bb=wp.Part:FindFirstChildOfClass("BillboardGui"); if bb then bb.Enabled=not HideMarkers; local t=bb:FindFirstChildOfClass("TextLabel"); if t then t.Text=tostring(i) end end
+    end
+end
+local function refreshCount()
+    countLabel.Text="Waypoint: "..#WPs
+    refreshMarkers()
+end
+local function addWaypoint()
+    local _,_,root=characterParts(); if not root then status.Text="Character belum siap"; return end
+    nextId+=1; local pos=root.Position
+    local record={Id=nextId,Pos=pos,Part=nil}; record.Part=makeMarker(pos,#WPs+1); table.insert(WPs,record); refreshCount(); status.Text="Waypoint "..#WPs.." ditambahkan"
+end
+local function removeWaypoint(index)
+    local wp=WPs[index]; if not wp then return end
+    if wp.Part then wp.Part:Destroy(); wp.Part=nil end
+    table.remove(WPs,index); selected=math.clamp(selected,1,math.max(1,#WPs)); refreshCount()
+end
+local function clearWaypoints()
+    stopRoute()
+    for _,wp in ipairs(WPs) do if wp.Part then wp.Part:Destroy(); wp.Part=nil end end
+    table.clear(WPs); selected=1; refreshCount()
 end
 
-local function stopLoop()
-	isLooping = false
-	isAutoFlying = false
-	if bodyVel then bodyVel.Velocity = Vector3.zero end
-	startLoopBtn.Text = "Mulai Auto Loop Waypoint"
-	startLoopBtn.BackgroundColor3 = Color3.fromRGB(70, 80, 105)
+-- Waypoint page
+local addName=textbox(pages[2],.03,4,.62,34,"Nama waypoint (opsional)")
+local addBtn=button(pages[2],.68,4,.29,34,"+ TAMBAH",Color3.fromRGB(40,145,110))
+local hideBtn=button(pages[2],.03,46,.45,32,"MARKER: ON",Color3.fromRGB(75,85,105))
+local clearBtn=button(pages[2],.52,46,.45,32,"HAPUS SEMUA",Color3.fromRGB(185,55,60))
+local wpScroll=Instance.new("ScrollingFrame",pages[2]); wpScroll.Size=UDim2.new(.94,0,0,205); wpScroll.Position=UDim2.new(.03,0,0,86); wpScroll.BackgroundColor3=Color3.fromRGB(27,30,38); wpScroll.BorderSizePixel=0; wpScroll.ScrollBarThickness=5; wpScroll.CanvasSize=UDim2.new(0,0,0,0); wpScroll.AutomaticCanvasSize=Enum.AutomaticSize.Y
+Instance.new("UICorner",wpScroll).CornerRadius=UDim.new(0,6)
+local wpLayout=Instance.new("UIListLayout",wpScroll); wpLayout.Padding=UDim.new(0,5); wpLayout.SortOrder=Enum.SortOrder.LayoutOrder
+local function refreshList()
+    for _,child in ipairs(wpScroll:GetChildren()) do if child:IsA("Frame") then child:Destroy() end end
+    for i,wp in ipairs(WPs) do
+        local row=Instance.new("Frame",wpScroll); row.Name="WP_"..tostring(wp.Id); row.LayoutOrder=i; row.Size=UDim2.new(1,-8,0,38); row.BackgroundColor3=Color3.fromRGB(38,43,54); row.BorderSizePixel=0; Instance.new("UICorner",row).CornerRadius=UDim.new(0,6)
+        local l=label(row,.03,0,.40,38,(i..". ")..(wp.Name or ("Waypoint "..i))); l.TextSize=11
+        local tp=button(row,.47,6,.15,26,"TP",Color3.fromRGB(45,145,90)); local fly=button(row,.64,6,.15,26,"FLY",Color3.fromRGB(45,125,210)); local del=button(row,.81,6,.15,26,"X",Color3.fromRGB(185,55,60))
+        local id=wp.Id
+        tp.MouseButton1Click:Connect(function() stopRoute(); local _,_,root=characterParts(); if root then for _,v in ipairs(WPs) do if v.Id==id then root.CFrame=CFrame.new(v.Pos+Vector3.new(0,3,0)); break end end end end)
+        fly.MouseButton1Click:Connect(function() stopRoute(); for _,v in ipairs(WPs) do if v.Id==id then task.spawn(function() local _,_,root=characterParts(); if root then local delta=v.Pos-root.Position; local dist=delta.Magnitude; local duration=math.max(.1,dist/math.max(FlySpeed,10)); local start=root.Position; local t0=os.clock(); while os.clock()-t0<duration and root.Parent do local a=math.clamp((os.clock()-t0)/duration,0,1); local p=start:Lerp(v.Pos+Vector3.new(0,2,0),a); root.CFrame=CFrame.lookAt(p,v.Pos+Vector3.new(0,2,0)); RunService.Heartbeat:Wait() end end end); break end end end)
+        del.MouseButton1Click:Connect(function() for idx,v in ipairs(WPs) do if v.Id==id then removeWaypoint(idx); refreshList(); break end end end)
+    end
+    wpScroll.CanvasSize=UDim2.new(0,0,0,wpLayout.AbsoluteContentSize.Y+8)
 end
+addBtn.MouseButton1Click:Connect(function() addWaypoint(); local wp=WPs[#WPs]; if wp and addName.Text:match("%S") then wp.Name=addName.Text:sub(1,28) end; addName.Text=""; refreshList() end)
+hideBtn.MouseButton1Click:Connect(function() HideMarkers=not HideMarkers; hideBtn.Text=HideMarkers and "MARKER: OFF" or "MARKER: ON"; refreshMarkers() end)
+clearBtn.MouseButton1Click:Connect(function() clearWaypoints(); refreshList(); status.Text="Semua waypoint dan marker dihapus" end)
 
-closeBtn.MouseButton1Click:Connect(function()
-	stopLoop()
-	if flyNoclipActive then setFlyNoclip(false) end
-	mainFrame.Visible = false
-	reopenBtn.Visible = true
+-- Movement settings
+local modeBtn=button(pages[3],.03,5,.94,38,"MODE: TELEPORT",Color3.fromRGB(45,125,210))
+local speedLabel=label(pages[3],.03,52,.55,30,"Fly Speed: 60")
+local speedMinus=button(pages[3],.62,50,.15,32,"-",Color3.fromRGB(58,66,84)); local speedPlus=button(pages[3],.80,50,.17,32,"+",Color3.fromRGB(58,66,84))
+local delayLabel=label(pages[3],.03,94,.55,30,"Jeda Loop: 1.0s")
+local delayMinus=button(pages[3],.62,92,.15,32,"-",Color3.fromRGB(58,66,84)); local delayPlus=button(pages[3],.80,92,.17,32,"+",Color3.fromRGB(58,66,84))
+local loopBtn=button(pages[3],.03,140,.45,38,"LOOP: OFF",Color3.fromRGB(58,66,84))
+local flyInfo=label(pages[3],.03,190,.94,55,"Fly/Noclip dapat diaktifkan dari halaman utama. Mode FLY untuk perjalanan waypoint memakai gerak langsung.",Color3.fromRGB(175,185,200)); flyInfo.TextWrapped=true
+modeBtn.MouseButton1Click:Connect(function() Mode=(Mode=="TP") and "FLY" or "TP"; modeBtn.Text="MODE: "..(Mode=="TP" and "TELEPORT" or "FLY") end)
+speedMinus.MouseButton1Click:Connect(function() FlySpeed=math.max(10,FlySpeed-10); speedLabel.Text="Fly Speed: "..FlySpeed end)
+speedPlus.MouseButton1Click:Connect(function() FlySpeed=math.min(250,FlySpeed+10); speedLabel.Text="Fly Speed: "..FlySpeed end)
+delayMinus.MouseButton1Click:Connect(function() LoopDelay=math.max(0,math.floor((LoopDelay-.2)*10+.5)/10); delayLabel.Text=string.format("Jeda Loop: %.1fs",LoopDelay) end)
+delayPlus.MouseButton1Click:Connect(function() LoopDelay=math.min(10,math.floor((LoopDelay+.2)*10+.5)/10); delayLabel.Text=string.format("Jeda Loop: %.1fs",LoopDelay) end)
+loopBtn.MouseButton1Click:Connect(function() Loop=not Loop; loopBtn.Text="LOOP: "..(Loop and "ON" or "OFF"); loopBtn.BackgroundColor3=Loop and Color3.fromRGB(40,145,110) or Color3.fromRGB(58,66,84) end)
+
+-- Fly + noclip toggle (standalone)
+local function setNoclip(state)
+    NoclipEnabled=state
+    if noclipConnection then noclipConnection:Disconnect(); noclipConnection=nil end
+    local char=player.Character
+    if state then
+        collisionCache={}
+        noclipConnection=RunService.Stepped:Connect(function()
+            local current=player.Character
+            if current then for _,p in ipairs(current:GetDescendants()) do if p:IsA("BasePart") then if collisionCache[p]==nil then collisionCache[p]=p.CanCollide end; p.CanCollide=false end end end
+        end)
+    else
+        for part,oldValue in pairs(collisionCache) do if part and part.Parent then part.CanCollide=oldValue end end
+        collisionCache={}
+    end
+    bNoclip.Text="NOCLIP: "..(state and "ON" or "OFF"); bNoclip.BackgroundColor3=state and Color3.fromRGB(40,145,110) or Color3.fromRGB(175,55,65)
+end
+local function setFly(state)
+    FlyEnabled=state
+    if flyConnection then flyConnection:Disconnect(); flyConnection=nil end
+    if bodyVelocity then bodyVelocity:Destroy(); bodyVelocity=nil end
+    if bodyGyro then bodyGyro:Destroy(); bodyGyro=nil end
+    local char,hum,root=characterParts()
+    if state and root and hum then
+        savedWalkSpeed=hum.WalkSpeed; hum.PlatformStand=true
+        bodyVelocity=Instance.new("BodyVelocity",root); bodyVelocity.MaxForce=Vector3.new(1e9,1e9,1e9); bodyVelocity.Velocity=Vector3.zero
+        bodyGyro=Instance.new("BodyGyro",root); bodyGyro.MaxTorque=Vector3.new(1e9,1e9,1e9); bodyGyro.P=1e5
+        flyConnection=RunService.RenderStepped:Connect(function()
+            if not FlyEnabled or not root.Parent then return end
+            local cam=workspace.CurrentCamera; if not cam then return end
+            local dir=Vector3.zero
+            if UserInputService:IsKeyDown(Enum.KeyCode.W) or touchMove.Forward then dir+=cam.CFrame.LookVector end
+            if UserInputService:IsKeyDown(Enum.KeyCode.S) or touchMove.Back then dir-=cam.CFrame.LookVector end
+            if UserInputService:IsKeyDown(Enum.KeyCode.A) or touchMove.Left then dir-=cam.CFrame.RightVector end
+            if UserInputService:IsKeyDown(Enum.KeyCode.D) or touchMove.Right then dir+=cam.CFrame.RightVector end
+            if UserInputService:IsKeyDown(Enum.KeyCode.Space) or touchMove.Up then dir+=Vector3.yAxis end
+            if UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) or touchMove.Down then dir-=Vector3.yAxis end
+            bodyVelocity.Velocity=(dir.Magnitude>0 and dir.Unit*FlySpeed or Vector3.zero); bodyGyro.CFrame=cam.CFrame
+        end)
+    elseif hum then hum.PlatformStand=false; hum.WalkSpeed=savedWalkSpeed end
+    bFlyToggle.Text="FLY: "..(state and "ON" or "OFF"); bFlyToggle.BackgroundColor3=state and Color3.fromRGB(40,145,110) or Color3.fromRGB(175,55,65)
+end
+bFlyToggle.MouseButton1Click:Connect(function() setFly(not FlyEnabled) end)
+bNoclip.MouseButton1Click:Connect(function() setNoclip(not NoclipEnabled) end)
+
+-- Touch flight pad for Android/Delta; hold a direction to move, release to stop.
+local touchPad=Instance.new("Frame",gui); touchPad.Name="MobileFlyPad"; touchPad.Size=UDim2.new(0,166,0,154); touchPad.Position=UDim2.new(1,-180,1,-174); touchPad.BackgroundColor3=Color3.fromRGB(20,22,28); touchPad.BackgroundTransparency=.12; touchPad.Visible=false; touchPad.Active=true
+Instance.new("UICorner",touchPad).CornerRadius=UDim.new(0,12)
+local function touchButton(key,x,y,caption)
+    local b=button(touchPad,x,y,.30,42,caption,Color3.fromRGB(55,75,105)); b.TextSize=15
+    b.InputBegan:Connect(function(input) if input.UserInputType==Enum.UserInputType.Touch or input.UserInputType==Enum.UserInputType.MouseButton1 then touchMove[key]=true end end)
+    b.InputEnded:Connect(function(input) if input.UserInputType==Enum.UserInputType.Touch or input.UserInputType==Enum.UserInputType.MouseButton1 then touchMove[key]=false end end)
+end
+touchButton("Forward",.35,.04,"▲"); touchButton("Back",.35,.68,"▼"); touchButton("Left",.03,.36,"◀"); touchButton("Right",.67,.36,"▶")
+touchButton("Up",.67,.04,"UP"); touchButton("Down",.67,.68,"DN")
+local oldSetFly=setFly
+setFly=function(state) oldSetFly(state); touchPad.Visible=state end
+
+-- Route runner
+local function flyTo(pos)
+    local _,hum,root=characterParts(); if not root then return end
+    local target=pos+Vector3.new(0,2,0)
+    while Playing and (root.Position-target).Magnitude>2 do
+        if Paused then task.wait(.1) else
+            local delta=target-root.Position; local step=math.min(delta.Magnitude,FlySpeed*RunService.Heartbeat:Wait()); if delta.Magnitude>0 then root.CFrame=CFrame.lookAt(root.Position+delta.Unit*step,target) end
+        end
+    end
+end
+local function runRoute()
+    if #WPs==0 then status.Text="Tambahkan waypoint dulu"; return end
+    if Playing then stopRoute(); status.Text="Rute dihentikan"; return end
+    Playing=true; Paused=false; status.Text="Rute berjalan: "..Mode
+    task.spawn(function()
+        local index=1
+        while Playing and #WPs>0 do
+            if index>#WPs then if Loop then index=1 else break end end
+            local target=WPs[index]
+            if target then
+                if Mode=="TP" then local _,_,root=characterParts(); if root then root.CFrame=CFrame.new(target.Pos+Vector3.new(0,3,0)) end
+                else flyTo(target.Pos) end
+            end
+            local waited=0
+            while Playing and waited<LoopDelay do if Paused then task.wait(.1) else task.wait(.1); waited+=.1 end end
+            index+=1
+        end
+        Playing=false; Paused=false; status.Text="Rute selesai"
+    end)
+end
+bPlay.MouseButton1Click:Connect(runRoute)
+bPause.MouseButton1Click:Connect(function() if Playing then Paused=not Paused; bPause.Text=Paused and "LANJUT" or "PAUSE"; status.Text=Paused and "Rute dijeda" or "Rute dilanjutkan" end end)
+bStop.MouseButton1Click:Connect(function() stopRoute(); bPause.Text="PAUSE"; status.Text="Rute dihentikan" end)
+
+-- Delta multi-slot save/load
+local saveName=textbox(pages[4],.03,5,.94,38,"Nama slot save")
+local saveBtn=button(pages[4],.03,54,.45,40,"SAVE",Color3.fromRGB(20,150,155))
+local loadBtn=button(pages[4],.52,54,.45,40,"LOAD",Color3.fromRGB(190,145,35))
+local deleteBtn=button(pages[4],.03,104,.94,36,"HAPUS SLOT",Color3.fromRGB(185,55,60))
+local saveStatus=label(pages[4],.03,150,.94,70,"Save lokal Delta",Color3.fromRGB(175,190,205)); saveStatus.TextWrapped=true
+local function readSlots()
+    if type(readfile)~="function" or type(isfile)~="function" then return nil,"Executor tidak mendukung readfile/isfile" end
+    if not isfile(SAVE_FILE) then return {} end
+    local ok,raw=pcall(readfile,SAVE_FILE); if not ok then return nil,"Gagal membaca file" end
+    local ok2,data=pcall(function() return HttpService:JSONDecode(raw) end); if not ok2 or type(data)~="table" then return nil,"File save rusak" end
+    return type(data.slots)=="table" and data.slots or {}
+end
+local function writeSlots(slots)
+    if type(writefile)~="function" then return false,"Executor tidak mendukung writefile" end
+    local ok,raw=pcall(function() return HttpService:JSONEncode({version=1,slots=slots}) end); if not ok then return false,"Encode gagal" end
+    local ok2,err=pcall(writefile,SAVE_FILE,raw); return ok2,ok2 and nil or tostring(err)
+end
+local function slotName() local n=(saveName.Text or ""):match("^%s*(.-)%s*$"); if n=="" then return nil end; return n:sub(1,32) end
+saveBtn.MouseButton1Click:Connect(function()
+    local name=slotName(); if not name then saveStatus.Text="Isi nama slot"; return end; if #WPs==0 then saveStatus.Text="Belum ada waypoint"; return end
+    local slots,err=readSlots(); if not slots then saveStatus.Text=err; return end
+    local packed={}; for _,wp in ipairs(WPs) do table.insert(packed,{x=wp.Pos.X,y=wp.Pos.Y,z=wp.Pos.Z,name=wp.Name}) end
+    slots[name]={savedAt=os.time(),waypoints=packed}; local ok,e=writeSlots(slots); saveStatus.Text=ok and ("Tersimpan: "..name.." ("..#packed.." WP)") or (e or "Save gagal")
+end)
+loadBtn.MouseButton1Click:Connect(function()
+    local name=slotName(); if not name then saveStatus.Text="Isi nama slot"; return end
+    local slots,err=readSlots(); if not slots then saveStatus.Text=err; return end
+    local slot=slots[name]; if type(slot)~="table" or type(slot.waypoints)~="table" then saveStatus.Text="Slot tidak ditemukan"; return end
+    local restored={}; for _,v in ipairs(slot.waypoints) do if type(v)=="table" and type(v.x)=="number" and type(v.y)=="number" and type(v.z)=="number" then nextId+=1; table.insert(restored,{Id=nextId,Pos=Vector3.new(v.x,v.y,v.z),Name=type(v.name)=="string" and v.name or nil,Part=nil}) end end
+    if #restored==0 then saveStatus.Text="Data slot kosong/tidak valid"; return end
+    clearWaypoints(); WPs=restored; refreshMarkers(); refreshCount(); refreshList(); saveStatus.Text="Berhasil memuat "..#WPs.." waypoint dari "..name
+end)
+deleteBtn.MouseButton1Click:Connect(function()
+    local name=slotName(); if not name then saveStatus.Text="Isi nama slot"; return end
+    local slots,err=readSlots(); if not slots then saveStatus.Text=err; return end
+    if slots[name]==nil then saveStatus.Text="Slot tidak ditemukan"; return end
+    slots[name]=nil; local ok,e=writeSlots(slots); saveStatus.Text=ok and ("Slot "..name.." dihapus") or (e or "Gagal hapus")
 end)
 
-reopenBtn.MouseButton1Click:Connect(function()
-	mainFrame.Visible = true
-	reopenBtn.Visible = false
-end)
+-- Navigation and minimize
+bWp.MouseButton1Click:Connect(function() refreshList(); openPage(2) end)
+bMove.MouseButton1Click:Connect(function() openPage(3) end)
+bSave.MouseButton1Click:Connect(function() openPage(4) end)
+for _,p in ipairs({pages[2],pages[3],pages[4]}) do local back=button(p,.03,300,.94,30,"< KEMBALI",Color3.fromRGB(58,66,84)); back.MouseButton1Click:Connect(function() openPage(1) end) end
+local minimized=false
+minBtn.MouseButton1Click:Connect(function() minimized=not minimized; for _,p in ipairs(pages) do p.Visible=false end; frame.Size=minimized and UDim2.new(0,190,0,30) or UDim2.new(0,390,0,360); minBtn.Text=minimized and "+" or "-"; if not minimized then openPage(1) end end)
+player.CharacterAdded:Connect(function() task.wait(.5); if FlyEnabled then setFly(false) end; if NoclipEnabled then setNoclip(false) end end)
 
-flyToggleBtn.MouseButton1Click:Connect(function()
-	if flyNoclipActive and isLooping then stopLoop() end
-	isAutoFlying = false
-	setFlyNoclip(not flyNoclipActive)
-end)
-
-player.CharacterAdded:Connect(function()
-	isAutoFlying = false
-	if flyNoclipActive then
-		task.wait(0.25)
-		setFlyNoclip(true)
-	end
-end)
-
-RunService.Stepped:Connect(function()
-	if not flyNoclipActive and not isAutoFlying then return end
-	local char = getCharacterParts()
-	if char then
-		for _, part in ipairs(char:GetDescendants()) do
-			if part:IsA("BasePart") then
-				part.CanCollide = false
-			end
-		end
-	end
-end)
-
-RunService.RenderStepped:Connect(function()
-	if not flyNoclipActive or isAutoFlying then return end
-	local _, hum, root = getCharacterParts()
-	local cam = workspace.CurrentCamera
-	if not root or not hum or not cam or not bodyVel or not bodyGyro then return end
-	
-	local camCF = cam.CFrame
-	local moveDir = Vector3.zero
-	
-	local humMove = hum.MoveDirection
-	if humMove.Magnitude > 0 then
-		local camLookFlat = Vector3.new(camCF.LookVector.X, 0, camCF.LookVector.Z)
-		local camRightFlat = Vector3.new(camCF.RightVector.X, 0, camCF.RightVector.Z)
-		if camLookFlat.Magnitude > 0 then camLookFlat = camLookFlat.Unit end
-		if camRightFlat.Magnitude > 0 then camRightFlat = camRightFlat.Unit end
-		
-		local forwardAmount = humMove:Dot(camLookFlat)
-		local rightAmount = humMove:Dot(camRightFlat)
-		moveDir = (camCF.LookVector * forwardAmount) + (camCF.RightVector * rightAmount)
-	end
-	
-	if UserInputService:IsKeyDown(Enum.KeyCode.Space) then moveDir += Vector3.new(0, 1, 0) end
-	if UserInputService:IsKeyDown(Enum.KeyCode.LeftShift) then moveDir -= Vector3.new(0, 1, 0) end
-	
-	if moveDir.Magnitude > 0 then
-		moveDir = moveDir.Unit
-	end
-	
-	bodyVel.Velocity = moveDir * flySpeed
-	bodyGyro.CFrame = camCF
-end)
-
-local function flyToWaypointAsync(targetCFrame)
-	if not flyNoclipActive then
-		setFlyNoclip(true)
-	end
-	isAutoFlying = true
-	
-	while isAutoFlying and flyNoclipActive do
-		local dt = RunService.Heartbeat:Wait()
-		local _, _, root = getCharacterParts()
-		if not root or not bodyVel or not bodyGyro then break end
-		
-		local currentPos = root.Position
-		local targetPos = targetCFrame.Position
-		local diff = targetPos - currentPos
-		local dist = diff.Magnitude
-		local stepDist = flySpeed * dt
-		
-		if dist <= math.max(stepDist, 2.5) then
-			root.CFrame = targetCFrame
-			root.AssemblyLinearVelocity = Vector3.zero
-			bodyVel.Velocity = Vector3.zero
-			isAutoFlying = false
-			break
-		end
-		
-		local direction = diff.Unit
-		bodyVel.Velocity = direction * flySpeed
-		bodyGyro.CFrame = CFrame.lookAt(currentPos, targetPos)
-	end
-end
-
-startLoopBtn.MouseButton1Click:Connect(function()
-	if isLooping then stopLoop() return end
-	if #waypoints == 0 then return end
-	
-	isLooping = true
-	startLoopBtn.Text = "Stop Auto Loop"
-	startLoopBtn.BackgroundColor3 = Color3.fromRGB(190, 65, 65)
-	
-	task.spawn(function()
-		local index = 1
-		while isLooping do
-			if #waypoints == 0 then stopLoop() break end
-			if index > #waypoints then index = 1 end
-			
-			local targetWP = waypoints[index]
-			local _, _, root = getCharacterParts()
-			if targetWP and root then
-				if loopMode == "TP" then
-					isAutoFlying = false
-					root.CFrame = targetWP.CFrame
-				elseif loopMode == "FLY" then
-					flyToWaypointAsync(targetWP.CFrame)
-				end
-			end
-			
-			local elapsed = 0
-			while elapsed < loopDelay and isLooping do
-				elapsed += task.wait(0.1)
-			end
-			index += 1
-		end
-	end)
-end)
-
--- ==========================================
--- 5. VISUAL MARKER & DAFTAR WAYPOINT
--- ==========================================
-local function createMarker(name, cf)
-	local part = Instance.new("Part")
-	part.Name = "QAWaypointMarker"
-	part.Size = Vector3.new(1.5, 1.5, 1.5)
-	part.Shape = Enum.PartType.Ball
-	part.Material = Enum.Material.Neon
-	part.Color = Color3.fromRGB(0, 210, 255)
-	part.Anchored = true
-	part.CanCollide = false
-	part.CFrame = cf
-	part.Parent = workspace
-	
-	local billboard = Instance.new("BillboardGui")
-	billboard.Size = UDim2.new(0, 120, 0, 30)
-	billboard.StudsOffset = UDim2.new(0, 0, 2, 0)
-	billboard.AlwaysOnTop = true
-	billboard.Parent = part
-	
-	local lbl = Instance.new("TextLabel")
-	lbl.Size = UDim2.new(1, 0, 1, 0)
-	lbl.BackgroundTransparency = 1
-	lbl.Text = name
-	lbl.TextColor3 = Color3.fromRGB(255, 255, 255)
-	lbl.TextStrokeTransparency = 0.3
-	lbl.Font = Enum.Font.GothamBold
-	lbl.TextSize = 12
-	lbl.Parent = billboard
-	
-	return part
-end
-
-local function refreshWaypointList()
-	listTitle.Text = "Daftar Waypoint (" .. tostring(#waypoints) .. ")"
-	
-	for _, child in ipairs(wpScroll:GetChildren()) do
-		if child:IsA("Frame") then child:Destroy() end
-	end
-	
-	for i, wp in ipairs(waypoints) do
-		local item = Instance.new("Frame")
-		item.Name = "WPItem_" .. tostring(i)
-		item.LayoutOrder = i
-		item.Size = UDim2.new(1, 0, 0, 36)
-		item.BackgroundColor3 = Color3.fromRGB(36, 40, 50)
-		item.BorderSizePixel = 0
-		item.Parent = wpScroll
-		Instance.new("UICorner", item).CornerRadius = UDim.new(0, 6)
-		
-		local nameLbl = Instance.new("TextLabel")
-		nameLbl.Size = UDim2.new(0.42, 0, 1, 0)
-		nameLbl.Position = UDim2.new(0, 8, 0, 0)
-		nameLbl.BackgroundTransparency = 1
-		nameLbl.Text = wp.Name
-		nameLbl.TextColor3 = Color3.fromRGB(240, 240, 245)
-		nameLbl.Font = Enum.Font.GothamSemibold
-		nameLbl.TextSize = 12
-		nameLbl.TextXAlignment = Enum.TextXAlignment.Left
-		nameLbl.TextTruncate = Enum.TextTruncate.AtEnd
-		nameLbl.Parent = item
-		
-
-		-- Menu Teleport per Baris (Skip ke WP ini)
-		local tpBtn = Instance.new("TextButton")
-		tpBtn.Size = UDim2.new(0, 36, 0, 24)
-		tpBtn.Position = UDim2.new(0.46, 0, 0.5, -12)
-		tpBtn.BackgroundColor3 = Color3.fromRGB(60, 150, 90)
-		tpBtn.Text = "TP"
-		tpBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-		tpBtn.Font = Enum.Font.GothamBold
-		tpBtn.TextSize = 11
-		tpBtn.Parent = item
-		Instance.new("UICorner", tpBtn).CornerRadius = UDim.new(0, 5)
-		
-		tpBtn.MouseButton1Click:Connect(function()
-			stopLoop()
-			local _, _, root = getCharacterParts()
-			if root then root.CFrame = wp.CFrame end
-		end)
-		
-		-- Menu Fly per Baris
-		local flyBtn = Instance.new("TextButton")
-		flyBtn.Size = UDim2.new(0, 36, 0, 24)
-		flyBtn.Position = UDim2.new(0.64, 0, 0.5, -12)
-		flyBtn.BackgroundColor3 = Color3.fromRGB(45, 130, 210)
-		flyBtn.Text = "Fly"
-		flyBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-		flyBtn.Font = Enum.Font.GothamBold
-		flyBtn.TextSize = 11
-		flyBtn.Parent = item
-		Instance.new("UICorner", flyBtn).CornerRadius = UDim.new(0, 5)
-		
-		flyBtn.MouseButton1Click:Connect(function()
-			stopLoop()
-			task.spawn(function() flyToWaypointAsync(wp.CFrame) end)
-		end)
-		
-		-- Tombol Hapus WP Satuan
-		local delBtn = Instance.new("TextButton")
-		delBtn.Size = UDim2.new(0, 26, 0, 24)
-		delBtn.Position = UDim2.new(0.84, 0, 0.5, -12)
-		delBtn.BackgroundColor3 = Color3.fromRGB(185, 60, 65)
-		delBtn.Text = "X"
-		delBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-		delBtn.Font = Enum.Font.GothamBold
-		delBtn.TextSize = 11
-		delBtn.Parent = item
-		Instance.new("UICorner", delBtn).CornerRadius = UDim.new(0, 5)
-		
-		delBtn.MouseButton1Click:Connect(function()
-			if waypointMarkers[i] then
-				waypointMarkers[i]:Destroy()
-				table.remove(waypointMarkers, i)
-			end
-			table.remove(waypoints, i)
-			refreshWaypointList()
-		end)
-	end
-end
-
--- ==========================================
--- 6. SISTEM FILE SAVE / LOAD DELTA
--- ==========================================
-local function setSaveStatus(message, success)
-	saveStatus.Text = message
-	saveStatus.TextColor3 = success and Color3.fromRGB(125, 220, 160) or Color3.fromRGB(255, 150, 130)
-end
-
-local function getSaveSlots()
-	if type(isfile) ~= "function" or type(readfile) ~= "function" then
-		return nil, "API baca file tidak tersedia di executor ini."
-	end
-	if not isfile(SAVE_FILE) then return {}, nil end
-	local ok, raw = pcall(readfile, SAVE_FILE)
-	if not ok or type(raw) ~= "string" then
-		return nil, "Gagal membaca file save."
-	end
-	local decodeOK, data = pcall(function() return HttpService:JSONDecode(raw) end)
-	if not decodeOK or type(data) ~= "table" then
-		return nil, "File save rusak atau formatnya tidak valid."
-	end
-	if type(data.slots) ~= "table" then data.slots = {} end
-	return data.slots, nil
-end
-
-local function writeSaveSlots(slots)
-	if type(writefile) ~= "function" then
-		return false, "API writefile tidak tersedia di Delta."
-	end
-	local okEncode, encoded = pcall(function()
-		return HttpService:JSONEncode({version = 1, slots = slots})
-	end)
-	if not okEncode then return false, "Gagal mengubah data save." end
-	local okWrite, err = pcall(writefile, SAVE_FILE, encoded)
-	if not okWrite then return false, "Gagal menulis file: " .. tostring(err) end
-	return true
-end
-
-local function cleanSlotName()
-	local name = tostring(saveSlotBox.Text or ""):match("^%s*(.-)%s*$")
-	if name == "" then return nil end
-	return string.sub(name, 1, 32)
-end
-
-local function saveCurrentWaypoints()
-	local slotName = cleanSlotName()
-	if not slotName then setSaveStatus("Isi nama slot terlebih dahulu.", false) return end
-	if #waypoints == 0 then setSaveStatus("Belum ada waypoint untuk disimpan.", false) return end
-	local slots, loadErr = getSaveSlots()
-	if not slots then setSaveStatus(loadErr, false) return end
-	local packed = {}
-	for _, wp in ipairs(waypoints) do
-		local components = {wp.CFrame:GetComponents()}
-		table.insert(packed, {name = tostring(wp.Name), cframe = components})
-	end
-	slots[slotName] = {savedAt = os.time(), waypoints = packed}
-	local ok, err = writeSaveSlots(slots)
-	if ok then
-		setSaveStatus("Tersimpan: " .. slotName .. " (" .. #packed .. " waypoint).", true)
-	else
-		setSaveStatus(err or "Save gagal.", false)
-	end
-end
-
-local function loadWaypointsFromSlot()
-	local unpackValues = table.unpack or unpack
-	local slotName = cleanSlotName()
-	if not slotName then setSaveStatus("Isi nama slot yang ingin dimuat.", false) return end
-	local slots, loadErr = getSaveSlots()
-	if not slots then setSaveStatus(loadErr, false) return end
-	local slot = slots[slotName]
-	if type(slot) ~= "table" or type(slot.waypoints) ~= "table" then
-		setSaveStatus("Slot tidak ditemukan: " .. slotName, false)
-		return
-	end
-	local restored = {}
-	for _, item in ipairs(slot.waypoints) do
-		if type(item) == "table" and type(item.name) == "string" and type(item.cframe) == "table" and #item.cframe == 12 then
-			local valid = true
-			for i = 1, 12 do
-				if type(item.cframe[i]) ~= "number" then valid = false break end
-			end
-			if valid then
-				local okCF, cf = pcall(function() return CFrame.new(unpackValues(item.cframe)) end)
-				if okCF then table.insert(restored, {Name = item.name, CFrame = cf}) end
-			end
-		end
-	end
-	if #restored == 0 then setSaveStatus("Slot kosong atau datanya tidak valid.", false) return end
-	stopLoop()
-	for _, marker in ipairs(waypointMarkers) do
-		if marker then marker:Destroy() end
-	end
-	table.clear(waypointMarkers)
-	waypoints = restored
-	wpCounter = #waypoints
-	for _, wp in ipairs(waypoints) do
-		table.insert(waypointMarkers, createMarker(wp.Name, wp.CFrame))
-	end
-	refreshWaypointList()
-	setSaveStatus("Berhasil memuat " .. #waypoints .. " waypoint dari " .. slotName .. ".", true)
-end
-
-local function deleteSaveSlot()
-	local slotName = cleanSlotName()
-	if not slotName then setSaveStatus("Isi nama slot yang ingin dihapus.", false) return end
-	local slots, loadErr = getSaveSlots()
-	if not slots then setSaveStatus(loadErr, false) return end
-	if slots[slotName] == nil then setSaveStatus("Slot tidak ditemukan: " .. slotName, false) return end
-	slots[slotName] = nil
-	local ok, err = writeSaveSlots(slots)
-	if ok then setSaveStatus("Slot " .. slotName .. " berhasil dihapus.", true)
-	else setSaveStatus(err or "Gagal menghapus slot.", false) end
-end
-
-saveBtn.MouseButton1Click:Connect(saveCurrentWaypoints)
-loadBtn.MouseButton1Click:Connect(loadWaypointsFromSlot)
-deleteSaveBtn.MouseButton1Click:Connect(deleteSaveSlot)
-
--- Tombol Hapus Semua Waypoint
-clearAllBtn.MouseButton1Click:Connect(function()
-	stopLoop()
-	for _, marker in ipairs(waypointMarkers) do
-		if marker then marker:Destroy() end
-	end
-	table.clear(waypointMarkers)
-	table.clear(waypoints)
-	wpCounter = 0
-	refreshWaypointList()
-end)
-
--- Tambah Waypoint Baru (Otomatis wp1, wp2, wp3... jika nama kosong)
-addWpBtn.MouseButton1Click:Connect(function()
-	local _, _, root = getCharacterParts()
-	if not root then return end
-	
-	wpCounter += 1
-	local customName = wpNameInput.Text
-	if customName == "" or customName:match("^%s*$") then
-		customName = "wp" .. tostring(wpCounter)
-	end
-	
-	local savedCF = root.CFrame
-	table.insert(waypoints, {Name = customName, CFrame = savedCF})
-	table.insert(waypointMarkers, createMarker(customName, savedCF))
-	
-	wpNameInput.Text = ""
-	refreshWaypointList()
-end)
-
--- Status awal fitur penyimpanan
-if type(writefile) == "function" and type(readfile) == "function" and type(isfile) == "function" then
-	setSaveStatus("Delta save aktif. File: " .. SAVE_FILE, true)
-else
-	setSaveStatus("API file tidak tersedia; fitur save tidak aktif.", false)
-end
-
-refreshWaypointList()
+refreshCount(); refreshList()
+print("ZEYKUN WAYPOINT TP + FLY + NOCLIP V1 READY")
