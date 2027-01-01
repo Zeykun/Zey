@@ -13,7 +13,7 @@ frame.BackgroundColor3=Color3.fromRGB(20,22,28) frame.Active=true frame.Draggabl
 Instance.new("UICorner",frame).CornerRadius=UDim.new(0,10)
 local title=Instance.new("TextLabel",frame)
 title.Size=UDim2.new(1,-50,0,30) title.Position=UDim2.new(0,10,0,0)
-title.BackgroundTransparency=1 title.Text="WAYPOINT V24"
+title.BackgroundTransparency=1 title.Text="WAYPOINT V25"
 title.TextColor3=Color3.fromRGB(110,240,140) title.Font=Enum.Font.GothamBold
 title.TextSize=14 title.TextXAlignment=Enum.TextXAlignment.Left
 local btnMin=Instance.new("TextButton",frame)
@@ -76,10 +76,18 @@ local btnLari=btn(menuWP,0.025,38,0.465,40,"+ WP LARI",Color3.fromRGB(45,125,210
 local btnLoncat=btn(menuWP,0.51,38,0.465,40,"+ WP LONCAT",Color3.fromRGB(205,120,35))
 local btnUndo=btn(menuWP,0.025,86,0.465,36,"Hapus Terakhir",Color3.fromRGB(90,90,110))
 local btnClear=btn(menuWP,0.51,86,0.465,36,"Hapus Semua",Color3.fromRGB(190,55,55))
-local pilihL=label(menuWP,0.025,130,0.34,"Edit WP: 1",Color3.fromRGB(255,210,90))
-local pilihM=btn(menuWP,0.37,130,0.13,34,"-",Color3.fromRGB(58,66,84))
-local pilihP=btn(menuWP,0.51,130,0.13,34,"+",Color3.fromRGB(58,66,84))
-local btnPindah=btn(menuWP,0.655,130,0.32,34,"Pindah ke Sini",Color3.fromRGB(40,145,110))
+local pilihL=label(menuWP,0.025,130,0.28,"Edit WP:",Color3.fromRGB(255,210,90))
+local pilihBox=Instance.new("TextBox",menuWP)
+pilihBox.Size=UDim2.new(0.17,0,0,34) pilihBox.Position=UDim2.new(0.31,0,0,130)
+pilihBox.BackgroundColor3=Color3.fromRGB(35,40,52) pilihBox.Text="1"
+pilihBox.PlaceholderText="600"
+pilihBox.PlaceholderColor3=Color3.fromRGB(150,155,170)
+pilihBox.TextColor3=Color3.fromRGB(255,210,90) pilihBox.Font=Enum.Font.GothamBold pilihBox.TextSize=14
+pilihBox.ClearTextOnFocus=false
+Instance.new("UICorner",pilihBox).CornerRadius=UDim.new(0,6)
+local pilihM=btn(menuWP,0.49,130,0.10,34,"-",Color3.fromRGB(58,66,84))
+local pilihP=btn(menuWP,0.60,130,0.10,34,"+",Color3.fromRGB(58,66,84))
+local btnPindah=btn(menuWP,0.715,130,0.26,34,"Pindah ke Sini",Color3.fromRGB(40,145,110))
 btnPindah.TextSize=11
 local btnGanti=btn(menuWP,0.025,172,0.305,36,"Ganti Mode",Color3.fromRGB(125,65,195))
 local btnSisipLari=btn(menuWP,0.345,172,0.305,36,"Sisip Lari",Color3.fromRGB(45,125,210))
@@ -87,8 +95,16 @@ local btnSisipLoncat=btn(menuWP,0.665,172,0.31,36,"Sisip Loncat",Color3.fromRGB(
 btnGanti.TextSize=11 btnSisipLari.TextSize=11 btnSisipLoncat.TextSize=11
 local btnSembunyi=btn(menuWP,0.025,216,0.95,40,"Sembunyikan WP: OFF",Color3.fromRGB(90,90,110))
 tombolKembali(menuWP)
-pilihM.MouseButton1Click:Connect(function() Pilih=math.max(1,Pilih-1) pilihL.Text="Edit WP: "..Pilih end)
-pilihP.MouseButton1Click:Connect(function() Pilih=math.min(math.max(1,#WPs),Pilih+1) pilihL.Text="Edit WP: "..Pilih end)
+local function setPilih(n)
+ Pilih=math.clamp(math.floor(n or 1),1,math.max(1,#WPs))
+ pilihBox.Text=tostring(Pilih)
+end
+pilihM.MouseButton1Click:Connect(function() setPilih(Pilih-1) end)
+pilihP.MouseButton1Click:Connect(function() setPilih(Pilih+1) end)
+pilihBox.FocusLost:Connect(function()
+ local n=tonumber(pilihBox.Text)
+ if n then setPilih(n) else pilihBox.Text=tostring(Pilih) end
+end)
 local function rowSet(y,txt)
  local l=label(menuSet,0.025,y,0.42,txt)
  local m=btn(menuSet,0.46,y,0.24,34,"-",Color3.fromRGB(58,66,84))
@@ -213,7 +229,8 @@ end
 local function upd()
  Pilih=math.clamp(Pilih,1,math.max(1,#WPs))
  Mulai=math.clamp(Mulai,1,math.max(1,#WPs-1))
- pilihL.Text="Edit WP: "..Pilih mulaiL.Text="Mulai WP: "..Mulai
+ if not pilihBox:IsFocused() then pilihBox.Text=tostring(Pilih) end
+ mulaiL.Text="Mulai WP: "..Mulai
  local t="WP: "..#WPs.." | "
  for i,w in ipairs(WPs) do t=t..i..":"..w.Mode.." " end
  info.Text=t infoWP.Text=t infoSave.Text=t infoJ.Text=t
@@ -402,7 +419,7 @@ end)
 btnStop.MouseButton1Click:Connect(function()
  Playing=false Paused=false btnPause.Text="PAUSE"
  local h=plr.Character and plr.Character:FindFirstChildOfClass("Humanoid")
- if h then h:Move(Vector3.zero) end
+ if h then h:Move(Vector3.zero) h.WalkSpeed=16 end
 end)
 local function tungguPause()
  while Playing and Paused do task.wait(0.1) end
@@ -459,13 +476,14 @@ local function lari(target)
  if not root or not hum then return false end
  tungguPause() if not Playing then return false end
  if terlaluJauh(target) then return true end
- local timeout=tick()+30
+ local timeout=tick()+20
  while Playing and tick()<timeout do
-  if Paused then hum:Move(Vector3.zero) tungguPause() timeout=tick()+30
+  if Paused then hum:Move(Vector3.zero) tungguPause() timeout=tick()+20
   elseif terlaluJauh(target) then hum:Move(Vector3.zero) return true
   else
    local d=(Vector3.new(root.Position.X,0,root.Position.Z)-Vector3.new(target.X,0,target.Z)).Magnitude
    if d<3 then break end
+   hum.WalkSpeed=Speed
    hum:MoveTo(target)
    task.wait(0.1)
   end
@@ -473,6 +491,16 @@ local function lari(target)
  hum:Move(Vector3.zero)
  return false
 end
+-- LOOP SPEED: pasang ulang tiap 0,5 detik selama PLAY
+task.spawn(function()
+ while gui.Parent do
+  task.wait(0.5)
+  if Playing and not Paused then
+   local hum=plr.Character and plr.Character:FindFirstChildOfClass("Humanoid")
+   if hum then hum.WalkSpeed=Speed end
+  end
+ end
+end)
 btnPlay.MouseButton1Click:Connect(function()
  if #WPs<2 then setStatus("Minimal 2 WP dulu") return end
  if Playing then return end Playing=true Paused=false btnPause.Text="PAUSE"
@@ -503,7 +531,7 @@ btnPlay.MouseButton1Click:Connect(function()
   end
   Playing=false Paused=false btnPause.Text="PAUSE"
   local h=plr.Character and plr.Character:FindFirstChildOfClass("Humanoid")
-  if h then h:Move(Vector3.zero) end
+  if h then h.WalkSpeed=16 end
  end)
 end)
-upd() print("V24 SELESAI")
+upd() print("V25 SELESAI")
