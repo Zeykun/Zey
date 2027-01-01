@@ -8,7 +8,7 @@ pcall(function() RS:UnbindFromRenderStep("ZeykunText") end)
 
 local Jarak=3.5
 local Tinggi=1.2
-local Lebar=18
+local Ukuran=260 -- gede hurufnya, ini yang diatur tombol Ukuran
 
 local Cue={
  {1.0,"when"},{1.6,"I'm"},{2.1,"back"},{2.6,"in"},{3.1,"Chica-"},
@@ -24,14 +24,14 @@ local Cue={
 
 local part=Instance.new("Part",workspace)
 part.Name="ZeykunTextPart"
-part.Size=Vector3.new(Lebar,Lebar/3,0.1)
+part.Size=Vector3.new(40,14,0.1)
 part.Anchored=true part.CanCollide=false part.CanQuery=false
 part.Transparency=1
 
 local sg=Instance.new("SurfaceGui",part)
 sg.Face=Enum.NormalId.Front
-sg.SizingMode=Enum.SurfaceGuiSizingMode.PixelsPerStud
-sg.PixelsPerStud=50
+sg.SizingMode=Enum.SurfaceGuiSizingMode.FixedSize
+sg.CanvasSize=Vector2.new(2400,840)
 sg.LightInfluence=0
 
 local txt=Instance.new("TextLabel",sg)
@@ -40,7 +40,8 @@ txt.BackgroundTransparency=1
 txt.Text="goodbye"
 txt.TextColor3=Color3.new(1,1,1)
 txt.Font=Enum.Font.Oswald
-txt.TextScaled=true
+txt.TextScaled=false
+txt.TextSize=Ukuran
 txt.TextStrokeTransparency=0
 txt.TextStrokeColor3=Color3.new(0,0,0)
 
@@ -115,16 +116,20 @@ local function baris(y,teks)
  return l,m,p
 end
 
-local ukuranL,ukuranM,ukuranP=baris(54,"Ukuran: 18")
+local ukuranL,ukuranM,ukuranP=baris(54,"Ukuran: 260")
 local jarakL,jarakM,jarakP=baris(92,"Jarak: 3.5")
 local tinggiL,tinggiM,tinggiP=baris(130,"Tinggi: 1.2")
 
-local function updUkuran()
- part.Size=Vector3.new(Lebar,Lebar/3,0.1)
- ukuranL.Text="Ukuran: "..Lebar
-end
-ukuranM.MouseButton1Click:Connect(function() Lebar=math.max(6,Lebar-1) updUkuran() end)
-ukuranP.MouseButton1Click:Connect(function() Lebar=math.min(40,Lebar+1) updUkuran() end)
+ukuranM.MouseButton1Click:Connect(function()
+ Ukuran=math.max(60,Ukuran-20)
+ txt.TextSize=Ukuran
+ ukuranL.Text="Ukuran: "..Ukuran
+end)
+ukuranP.MouseButton1Click:Connect(function()
+ Ukuran=math.min(600,Ukuran+20)
+ txt.TextSize=Ukuran
+ ukuranL.Text="Ukuran: "..Ukuran
+end)
 jarakM.MouseButton1Click:Connect(function()
  Jarak=math.max(1,math.floor((Jarak-0.5)*10+0.5)/10)
  jarakL.Text="Jarak: "..string.format("%.1f",Jarak)
@@ -143,27 +148,21 @@ tinggiP.MouseButton1Click:Connect(function()
 end)
 
 local warna={
- {"Putih",Color3.fromRGB(255,255,255)},
- {"Hitam",Color3.fromRGB(0,0,0)},
- {"Merah",Color3.fromRGB(255,60,60)},
- {"Kuning",Color3.fromRGB(255,215,60)},
- {"Hijau",Color3.fromRGB(90,240,140)},
- {"Biru",Color3.fromRGB(80,170,255)},
- {"Pink",Color3.fromRGB(255,130,200)},
- {"Ungu",Color3.fromRGB(180,110,255)},
+ Color3.fromRGB(255,255,255),Color3.fromRGB(0,0,0),
+ Color3.fromRGB(255,60,60),Color3.fromRGB(255,215,60),
+ Color3.fromRGB(90,240,140),Color3.fromRGB(80,170,255),
+ Color3.fromRGB(255,130,200),Color3.fromRGB(180,110,255),
 }
-
 label(isi,0.025,170,0.95,"Warna Text:")
 for i,w in ipairs(warna) do
- local b=btn(isi,0.025+(i-1)*0.12,202,0.11,32,"",w[2])
- b.MouseButton1Click:Connect(function() txt.TextColor3=w[2] end)
+ local b=btn(isi,0.025+(i-1)*0.12,202,0.11,32,"",w)
+ b.MouseButton1Click:Connect(function() txt.TextColor3=w end)
 end
-
 label(isi,0.025,242,0.95,"Warna Border:")
 for i,w in ipairs(warna) do
- local b=btn(isi,0.025+(i-1)*0.12,274,0.11,32,"",w[2])
+ local b=btn(isi,0.025+(i-1)*0.12,274,0.11,32,"",w)
  b.MouseButton1Click:Connect(function()
-  txt.TextStrokeColor3=w[2]
+  txt.TextStrokeColor3=w
   txt.TextStrokeTransparency=0
  end)
 end
@@ -181,4 +180,4 @@ btnPlay.MouseButton1Click:Connect(function()
  txt.Text="goodbye"
  main=false btnPlay.Text="PLAY TEXT"
 end)
-print("CINEMATIC TEXT V2 SIAP")
+print("CINEMATIC TEXT V3 SIAP")
