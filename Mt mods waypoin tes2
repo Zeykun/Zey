@@ -8,7 +8,7 @@ pcall(function() RS:UnbindFromRenderStep("ZeykunText") end)
 
 local Jarak=3.5
 local Tinggi=1.2
-local Ukuran=260 -- gede hurufnya, ini yang diatur tombol Ukuran
+local Ukuran=34 -- lebar kotak text dalam stud, INI yang bikin huruf gede
 
 local Cue={
  {1.0,"when"},{1.6,"I'm"},{2.1,"back"},{2.6,"in"},{3.1,"Chica-"},
@@ -24,14 +24,14 @@ local Cue={
 
 local part=Instance.new("Part",workspace)
 part.Name="ZeykunTextPart"
-part.Size=Vector3.new(40,14,0.1)
+part.Size=Vector3.new(Ukuran,Ukuran*0.35,0.1)
 part.Anchored=true part.CanCollide=false part.CanQuery=false
 part.Transparency=1
 
 local sg=Instance.new("SurfaceGui",part)
 sg.Face=Enum.NormalId.Front
 sg.SizingMode=Enum.SurfaceGuiSizingMode.FixedSize
-sg.CanvasSize=Vector2.new(2400,840)
+sg.CanvasSize=Vector2.new(1000,350)
 sg.LightInfluence=0
 
 local txt=Instance.new("TextLabel",sg)
@@ -40,8 +40,7 @@ txt.BackgroundTransparency=1
 txt.Text="goodbye"
 txt.TextColor3=Color3.new(1,1,1)
 txt.Font=Enum.Font.Oswald
-txt.TextScaled=false
-txt.TextSize=Ukuran
+txt.TextScaled=true
 txt.TextStrokeTransparency=0
 txt.TextStrokeColor3=Color3.new(0,0,0)
 
@@ -116,20 +115,16 @@ local function baris(y,teks)
  return l,m,p
 end
 
-local ukuranL,ukuranM,ukuranP=baris(54,"Ukuran: 260")
+local ukuranL,ukuranM,ukuranP=baris(54,"Ukuran: 34")
 local jarakL,jarakM,jarakP=baris(92,"Jarak: 3.5")
 local tinggiL,tinggiM,tinggiP=baris(130,"Tinggi: 1.2")
 
-ukuranM.MouseButton1Click:Connect(function()
- Ukuran=math.max(60,Ukuran-20)
- txt.TextSize=Ukuran
+local function updUkuran()
+ part.Size=Vector3.new(Ukuran,Ukuran*0.35,0.1)
  ukuranL.Text="Ukuran: "..Ukuran
-end)
-ukuranP.MouseButton1Click:Connect(function()
- Ukuran=math.min(600,Ukuran+20)
- txt.TextSize=Ukuran
- ukuranL.Text="Ukuran: "..Ukuran
-end)
+end
+ukuranM.MouseButton1Click:Connect(function() Ukuran=math.max(10,Ukuran-4) updUkuran() end)
+ukuranP.MouseButton1Click:Connect(function() Ukuran=math.min(90,Ukuran+4) updUkuran() end)
 jarakM.MouseButton1Click:Connect(function()
  Jarak=math.max(1,math.floor((Jarak-0.5)*10+0.5)/10)
  jarakL.Text="Jarak: "..string.format("%.1f",Jarak)
@@ -180,4 +175,4 @@ btnPlay.MouseButton1Click:Connect(function()
  txt.Text="goodbye"
  main=false btnPlay.Text="PLAY TEXT"
 end)
-print("CINEMATIC TEXT V3 SIAP")
+print("CINEMATIC TEXT V4 SIAP")
